@@ -29,6 +29,14 @@ final class BrokerImportViewModel {
     self.loadPortfolios = loadPortfolios
   }
 
+  /// Deliberately nonisolated. Under the app's default MainActor isolation the
+  /// compiler otherwise synthesises an isolated deinit, and the iOS 18/26
+  /// Concurrency runtime aborts in it ("pointer being freed was not allocated")
+  /// when the object is released on the main thread outside a task while a
+  /// task-local is bound (swiftlang/swift 29245e4, fixed in the iOS 27 runtime).
+  /// The deinit touches no state, so it needs no isolation.
+  nonisolated deinit {}
+
   convenience init(initialPortfolioListId: String?, allowsAskQ: Bool) {
     self.init(
       initialPortfolioListId: initialPortfolioListId,

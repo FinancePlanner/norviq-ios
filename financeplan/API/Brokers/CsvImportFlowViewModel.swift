@@ -31,6 +31,11 @@ final class CsvImportFlowViewModel: ObservableObject {
     self.lockedProvider = lockedProvider
   }
 
+  /// Deliberately nonisolated: see `BrokerImportViewModel`'s deinit. The
+  /// synthesised isolated deinit aborts on the iOS 18/26 runtime when released
+  /// outside a task while a task-local is bound.
+  nonisolated deinit {}
+
   /// The provider preview and commit send. Always fixed by the caller (the
   /// broker picker uses `generic`), so the user cannot relabel the import.
   private let lockedProvider: String
