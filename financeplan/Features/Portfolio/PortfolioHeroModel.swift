@@ -41,6 +41,9 @@ struct PortfolioHeroModel: Equatable {
   let seriesCurrencyCode: String?
   /// "Excludes 1 unpriced holding": the total leaves out holdings with no price.
   let unpricedCaption: String?
+  /// True when the figures could not be loaded or trusted (a failed fetch, or
+  /// mixed currencies with no subtotals). The view shows a retry, not zeros.
+  var loadFailed = false
 
   /// Fewer points than this is "too little history" for a line or a change.
   static let minimumTrendPoints = 3
@@ -176,6 +179,48 @@ struct PortfolioHeroModel: Equatable {
       locale: locale,
       liveTotal: reportTotal
     )
+  }
+
+  /// Today's hero: the unscoped series for `range`, labelled with `account.code`
+  /// (never `performance.baseCurrency`, which the backend always reports as USD).
+  /// For `account.mixed` it carries `subtotals` (sorted by code), no chart and no
+  /// delta. An empty or stale series falls back to the live total, the single
+  /// entry of `subtotals` in `account.code` (D12).
+  static func forToday(
+    performance: PortfolioPerformanceResponse?,
+    range: PortfolioScreen.TimeRange,
+    account: AccountCurrency,
+    subtotals: [String: Double],
+    now: Date,
+    locale: Locale
+  ) -> PortfolioHeroModel {
+    if account.mixed {
+      return make(
+        performance: performance, holdingsByCurrency: subtotals, range: range, now: now, locale: locale)
+    }
+    // The live total exists only when every summed portfolio is in the account currency.
+    let liveTotal = account.code.flatMap { code in subtotals.count == 1 ? subtotals[code] : nil }
+    let relabelled = performance.map {
+      PortfolioPerformanceResponse(
+        baseCurrency: account.code ?? "", points: $0.points, range: $0.range, asOf: $0.asOf,
+        changes: $0.changes)
+    }
+    // Naming the code in `holdingsByCurrency` labels the live total even when
+    // there is no series to take a currency from (a failed fetch).
+    let holdings = account.code.flatMap { code in liveTotal.map { [code: $0] } } ?? [:]
+    let model = make(
+      performance: relabelled, holdingsByCurrency: holdings, range: range, now: now, locale: locale,
+      liveTotal: liveTotal)
+    // Two points are drawn, without a change: a slope, not a trend.
+    guard model.points.isEmpty, model.asOfText == nil, let relabelled, relabelled.points.count == 2 else {
+      return model
+    }
+    return PortfolioHeroModel(
+      valueText: model.valueText, subtotalTexts: model.subtotalTexts, deltaText: nil, basisText: nil,
+      direction: .flat, asOfText: nil, historyCaption: model.historyCaption,
+      points: parse(relabelled.points).map { ChartDataPoint(date: $0.date, value: $0.value) },
+      currencyCode: model.currencyCode, seriesCurrencyCode: model.seriesCurrencyCode,
+      unpricedCaption: model.unpricedCaption)
   }
 
   /// One holding as the rows know it.

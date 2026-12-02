@@ -632,6 +632,36 @@
         }
       }
     },
+    "Your portfolio rose %@ today." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A sua carteira subiu %@ hoje."
+          }
+        }
+      }
+    },
+    "Your portfolio fell %@ today." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A sua carteira desceu %@ hoje."
+          }
+        }
+      }
+    },
+    "Your portfolio was flat today." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A sua carteira ficou estável hoje."
+          }
+        }
+      }
+    },
     "Not applied" : {
       "localizations" : {
         "pt-PT" : {
