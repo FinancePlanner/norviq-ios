@@ -11,7 +11,13 @@ struct PlanHubScreen: View {
   var body: some View {
     NavigationStack(path: $path) {
       List {
-        HubSectionsView(sections: PlanHubModel.sections(), userIsPro: billingManager.isPro, onTap: handle)
+        HubSectionsView(
+          sections: PlanHubModel.sections(), userIsPro: billingManager.isPro, onTap: handle,
+          decorate: { row, button in
+            // The guided goal step frames this row; it pushes into Goals, where the
+            // create button takes over.
+            if row.id == "goals" { AnyView(button.guidedTarget(.goalCard, in: .plan)) } else { AnyView(button) }
+          })
       }
       .vigilListChrome()
       .navigationTitle(Text(AppTab.plan.title))

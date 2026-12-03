@@ -69,9 +69,8 @@ final class NavigationStructureTests: XCTestCase {
   func testGoalsLeavesItsCloseButtonToThePresenter() async throws {
     await Task.yield()
     XCTAssertFalse(try code("Features/GoalPlanning/GoalPlanningScreen.swift").contains("xmark"))
-    XCTAssertTrue(
-      try code("Features/Home/DashboardRoot.swift").contains("Close goals"),
-      "the full-screen cover still needs a way out")
+    // Goals is a push inside Plan, so no cover remains that would need its own close.
+    XCTAssertFalse(try code("Features/Home/DashboardRoot.swift").contains("Close goals"))
   }
 
   /// §4.4: one name everywhere. The Today teasers moved to their hubs (DS 2.0

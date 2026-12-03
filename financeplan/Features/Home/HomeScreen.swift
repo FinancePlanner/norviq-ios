@@ -107,6 +107,8 @@ struct HomeScreen: View {
       let tab = AppTab(guided: requested)
       // Like Show me around: a step on Today starts from its root.
       if tab == .today { todayPath = NavigationPath() }
+      // Goals is pushed on Plan; the step starts from the hub, where its row is.
+      if tab == .plan { planPath = NavigationPath() }
       selectedTab = tab
     }
     // Keep the card's ticks current: a latch can flip on another device, or

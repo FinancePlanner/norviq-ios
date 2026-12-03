@@ -27,7 +27,6 @@ struct DashboardRoot: View {
   @State private var marketBriefViewModel = MarketBriefViewModel()
   /// Created on first load, when the guided coordinator can be read from the environment.
   @State private var loader: TodayLoader?
-  @State private var isGoalPlanningPresented = false
   @State private var isEarningsCalendarPresented = false
   @State private var hasLoadedContent = false
   @State private var profile = UserProfileViewModel()
@@ -35,10 +34,6 @@ struct DashboardRoot: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @InjectedObservable(\Container.marketBriefRouter) private var marketBriefRouter
   @InjectedObservable(\Container.socialStore) private var socialStore
-
-  /// The goal row sits below the fold; set_goal scrolls it into view so its
-  /// spotlight has something to point at.
-  static let goalCardScrollID = "guided.goalCard"
 
   private let dashboardService: any DashboardServicing = Container.shared.dashboardService()
 
@@ -64,12 +59,6 @@ struct DashboardRoot: View {
             // Center the dashboard column on iPad rather than stretching data
             // edge-to-edge (Guideline 4). Background below still fills the screen.
             .maxContentWidth(regularSizeClass: ContentWidth.dense)
-        }
-        .onChange(of: guided?.activeStep == .setGoal, initial: true) { _, isSettingGoal in
-          guard isSettingGoal else { return }
-          withAnimation(reduceMotion ? AppMotion.reduced : AppMotion.structural) {
-            scrollProxy.scrollTo(Self.goalCardScrollID, anchor: .center)
-          }
         }
         // A brief push or link: bring the card into view. A search in progress
         // gives way first, since results replace the card.
@@ -172,21 +161,6 @@ struct DashboardRoot: View {
       .sheet(isPresented: $isEarningsCalendarPresented) {
         EarningsCalendarScreen()
       }
-      .fullScreenCover(isPresented: $isGoalPlanningPresented) {
-        NavigationStack {
-          GoalPlanningScreen()
-            .toolbar {
-              ToolbarItem(placement: .topBarLeading) {
-                Button("Close", systemImage: "xmark") { isGoalPlanningPresented = false }
-                  .labelStyle(.iconOnly)
-                  .accessibilityLabel("Close goals")
-              }
-            }
-        }
-        // Anchors do not leave a presentation, so the cover spotlights its own.
-        .guidedSpotlight(step: guided?.activeStep, activeTab: .goalPlanning, onSkip: { guided?.skip() })
-        .environment(guided)
-      }
     }
   }
 
@@ -231,7 +205,7 @@ struct DashboardRoot: View {
           TodayThisMonthSection(
             month: state.thisMonth,
             onOpenBudget: { onNavigate(.budget) },
-            onOpenGoals: { isGoalPlanningPresented = true },
+            onOpenGoals: { onNavigate(.goals) },
             onRetry: retry
           )
         }

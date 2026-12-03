@@ -80,9 +80,6 @@ struct TodayThisMonthSection: View {
     } else {
       Button(action: onOpenGoals) { goalsContent }
         .buttonStyle(.plain)
-        // The guided goal step frames this row until it moves to Plan.
-        .guidedTarget(.goalCard, in: .dashboard)
-        .id(DashboardRoot.goalCardScrollID)
     }
   }
 

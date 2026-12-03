@@ -193,17 +193,28 @@ final class TodayAssemblyTests: XCTestCase {
 
   func testTodayDropsTeasers() throws {
     let src = try dashboard()
-    // `isGoalPlanningPresented` is not listed: the Goals cover and its state stay
-    // until Task 6 moves the guided goal step to Plan (its own test asserts it).
     let gone = [
       "NewsTickerStrip(", "GamificationDashboardCard(", "WhyMovedCard(", "DcaCapacityCard(",
       "MacroTeaserCard(", "TaxForecasterTeaserCard(", "ToolsDashboardCard(", "GoalPlanningDashboardCard(",
-      "TerminalDashboardCard(", "ChartBuilderDashboardCard(",
+      "TerminalDashboardCard(", "ChartBuilderDashboardCard(", "isGoalPlanningPresented",
       "\"More Insights\""
     ]
     for marker in gone {
       XCTAssertFalse(src.contains(marker), "DashboardRoot still has \(marker)")
     }
+  }
+
+  func testGoalStepGuidesToPlan() throws {
+    XCTAssertEqual(AppTab(guided: .plan), .plan)
+    XCTAssertEqual(AppTab(guided: .goalPlanning), .plan)
+    XCTAssertEqual(AppTab.plan.guidedTab, .plan)
+    XCTAssertEqual(GuidedStartStep.setGoal.tab, .plan)
+    XCTAssertTrue(try source("Features/Home/PlanHubScreen.swift").contains(".guidedTarget(.goalCard, in: .plan)"))
+    XCTAssertTrue(try source("Features/GoalPlanning/GoalPlanningScreen.swift").contains(".guidedTarget(.goalCreate, in: .plan)"))
+    let src = try dashboard()
+    XCTAssertFalse(src.contains("isGoalPlanningPresented"))
+    XCTAssertFalse(src.contains("goalCardScrollID"))
+    XCTAssertFalse(try source("Features/Home/Today/TodayThisMonthSection.swift").contains("guidedTarget"))
   }
 
   func testSearchReplacesContent() throws {

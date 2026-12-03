@@ -10,12 +10,14 @@ nonisolated enum GuidedTarget: String, Sendable, CaseIterable {
   case goalCreate = "goal-create"
 }
 
-/// Where an anchor lives. `goalPlanning` is the full-screen cover, which has
-/// its own overlay because anchors do not cross a presentation.
+/// Where an anchor lives. `goalPlanning` is a full-screen presentation of the
+/// goals screen, which would need its own overlay because anchors do not cross
+/// a presentation; none exists now that Goals is a push inside Plan.
 nonisolated enum GuidedTab: String, Sendable {
   case dashboard
   case portfolio
   case expenses
+  case plan
   case goalPlanning
 }
 
@@ -56,7 +58,7 @@ nonisolated enum GuidedStartStep: String, CaseIterable, Identifiable, Sendable {
     switch self {
     case .addHolding: .portfolio
     case .setBudget: .expenses
-    case .setGoal: .dashboard
+    case .setGoal: .plan
     }
   }
 
