@@ -31,6 +31,13 @@ private let todayLoaderLogger = Logger(
   private let now: @MainActor () -> Date
   private let calendar: Calendar
   private var raw: TodayRaw?
+  /// The range `raw.performance` was fetched for; the hero is built with this, not the live `range`.
+  private var fetchedRange: ChartRange = .oneMonth
+  /// Bumped per performance request; only the newest response is committed.
+  private var heroGeneration = 0
+  /// A `reloadHero()` that arrived while the initial load ran. It is queued and
+  /// runs when the load finishes, so the user's range choice is never lost.
+  private var heroReloadQueued = false
 
   init(
     reporting: any PortfolioReportingServicing = Container.shared.portfolioReportingService(),
@@ -63,12 +70,13 @@ private let todayLoaderLogger = Logger(
   // freed was not allocated) on the iOS 26 simulator.
   nonisolated deinit {}
 
-  /// Everything, in parallel; each failure becomes nil.
+  /// Everything, in parallel; each failure becomes nil. A cancelled load commits nothing.
   func load() async {
     isLoading = true
-    defer { isLoading = false }
     let today = now()
-    let wireRange = wireRange()
+    let fetched = range
+    let wireRange = Self.wireRange(fetched)
+    heroGeneration += 1
     let ymd = Self.dayString(today, calendar: calendar)
     let weekEnd = calendar.date(byAdding: .day, value: 7, to: today) ?? today
     let monthStart = Self.dayString(
@@ -102,27 +110,47 @@ private let todayLoaderLogger = Logger(
     next.guidedCardVisible = guided?.isCardVisible ?? false
     next.guidedDone = guided.map { $0.progress.completed.map(\.rawValue).sorted() } ?? []
     next.briefHeadline = Self.briefHeadline(brief?.latest)
-    raw = next
-    rebuild()
+    // A cancelled load's nils are not failures: drop them.
+    if !Task.isCancelled {
+      raw = next
+      fetchedRange = fetched
+      rebuild()
+    }
+    isLoading = false
+    if heroReloadQueued {
+      heroReloadQueued = false
+      if !Task.isCancelled { await reloadHero() }
+    }
   }
 
-  /// Performance only, for a range change.
+  /// Performance only, for a range change. While the initial load runs it is
+  /// queued and runs right after it; overlapping reloads keep only the newest response.
   func reloadHero() async {
+    if isLoading {
+      heroReloadQueued = true
+      return
+    }
     guard var current = raw else { return }
-    let perf = await fetchPerformance(range: wireRange())
+    let requested = range
+    heroGeneration += 1
+    let generation = heroGeneration
+    let perf = await fetchPerformance(range: Self.wireRange(requested))
+    guard !Task.isCancelled, generation == heroGeneration else { return }
+    current = raw ?? current
     current.performance = perf
     current.performanceFailed = perf == nil
     raw = current
+    fetchedRange = requested
     rebuild()
   }
 
   private func rebuild() {
     guard let raw else { return }
     state = TodayState.make(
-      raw, range: range, today: now(), calendar: calendar, locale: MoneyFormatter.defaultLocale)
+      raw, range: fetchedRange, today: now(), calendar: calendar, locale: MoneyFormatter.defaultLocale)
   }
 
-  private func wireRange() -> String {
+  private static func wireRange(_ range: ChartRange) -> String {
     (PortfolioScreen.TimeRange(range) ?? .month).rawValue
   }
 
@@ -175,35 +203,37 @@ private let todayLoaderLogger = Logger(
     }
   }
 
-  /// Summaries summed per currency (D12). Empty unless every portfolio's summary
-  /// arrived, in that portfolio's own currency, and there are at most 10.
+  /// Fetches one summary per portfolio (a failed one is nil) and sums them (D12).
   private func fetchSubtotals(_ portfolios: [Portfolio]?) async -> [String: Double] {
     guard let portfolios, !portfolios.isEmpty, portfolios.count <= Self.maxSummaryPortfolios else { return [:] }
     let stocks = stocks
-    do {
-      let summaries = try await withThrowingTaskGroup(of: (String?, PortfolioSummaryResponse).self) { group in
-        for portfolio in portfolios {
-          group.addTask {
-            let summary = try await stocks.fetchPortfolioSummary(portfolioListId: portfolio.id)
-            return (MoneyFormatter.resolvedCode(portfolio.baseCurrency), summary)
-          }
-        }
-        var all: [(String?, PortfolioSummaryResponse)] = []
-        for try await item in group { all.append(item) }
-        return all
+    let summaries = await withTaskGroup(of: (Int, PortfolioSummaryResponse?).self) { group in
+      for (index, portfolio) in portfolios.enumerated() {
+        group.addTask { (index, try? await stocks.fetchPortfolioSummary(portfolioListId: portfolio.id)) }
       }
-      var totals: [String: Double] = [:]
-      for (portfolioCode, summary) in summaries {
-        guard let code = MoneyFormatter.resolvedCode(summary.baseCurrency), code == portfolioCode else {
-          return [:]
-        }
-        totals[code, default: 0] += summary.totalValue
-      }
-      return totals
-    } catch {
-      todayLoaderLogger.error("summaries failed: \(error.localizedDescription, privacy: .public)")
-      return [:]
+      var all = [PortfolioSummaryResponse?](repeating: nil, count: portfolios.count)
+      for await (index, summary) in group { all[index] = summary }
+      return all
     }
+    return Self.subtotals(portfolioCurrencies: portfolios.map(\.baseCurrency), summaries: summaries)
+  }
+
+  /// Summaries summed per currency: the mixed subtotals and the D12 live total.
+  /// Empty (never a silently low total) when there are no portfolios or more than
+  /// 10, when any summary failed (nil), or when a summary is in another currency
+  /// than its portfolio. `summaries[i]` belongs to `portfolioCurrencies[i]`.
+  static func subtotals(portfolioCurrencies: [String?], summaries: [PortfolioSummaryResponse?]) -> [String: Double] {
+    guard !portfolioCurrencies.isEmpty, portfolioCurrencies.count <= maxSummaryPortfolios,
+      summaries.count == portfolioCurrencies.count
+    else { return [:] }
+    var totals: [String: Double] = [:]
+    for (portfolioCurrency, summary) in zip(portfolioCurrencies, summaries) {
+      guard let summary, let code = MoneyFormatter.resolvedCode(summary.baseCurrency),
+        code == MoneyFormatter.resolvedCode(portfolioCurrency)
+      else { return [:] }
+      totals[code, default: 0] += summary.totalValue
+    }
+    return totals
   }
 
   private func fetchBudgetSummaries(from: String, to: String) async -> [BudgetMonthSummaryResponse]? {

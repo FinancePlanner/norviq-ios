@@ -239,4 +239,58 @@ final class TodayStateTests: XCTestCase {
     XCTAssertEqual(AccountCurrency.from(["EURO"]), AccountCurrency(code: nil, mixed: false))
     XCTAssertEqual(AccountCurrency.from([" eur ", "EUR"]), AccountCurrency(code: "EUR", mixed: false))
   }
+
+  // MARK: - Review fixes
+
+  func testMixedWithZeroSubtotalNeverUsesSeriesCurrency() {
+    var raw = TodayRaw()
+    raw.baseCurrencies = ["EUR", "USD"]
+    raw.performance = performance([100, 105, 110])
+    raw.subtotals = ["EUR": 61210.40, "USD": 0]
+    let hero = make(raw).hero
+    XCTAssertEqual(hero.subtotalTexts, ["€61,210.40", "$0.00"])
+    XCTAssertNil(hero.valueText)
+    XCTAssertNil(hero.deltaText)
+    XCTAssertTrue(hero.points.isEmpty)
+    XCTAssertFalse(hero.loadFailed)
+    XCTAssertEqual(hero.historyCaption, "Not converted. A combined total needs exchange rates (coming).")
+  }
+
+  func testMixedHeroSurvivesFailedPerformance() {
+    var raw = TodayRaw()
+    raw.baseCurrencies = ["EUR", "USD"]
+    raw.performanceFailed = true
+    raw.subtotals = ["EUR": 5, "USD": 6]
+    XCTAssertFalse(make(raw).hero.loadFailed)
+    XCTAssertEqual(make(raw).hero.subtotalTexts.count, 2)
+  }
+
+  func testZeroLiveTotalKeepsAccountCurrency() {
+    var raw = TodayRaw()
+    raw.baseCurrencies = ["EUR"]
+    raw.performance = performance([])
+    raw.subtotals = ["EUR": 0]
+    XCTAssertEqual(make(raw).hero.valueText, "€0.00")
+    raw.performance = nil
+    raw.performanceFailed = true
+    XCTAssertEqual(make(raw).hero.valueText, "€0.00")
+  }
+
+  private func summary(_ code: String, _ value: Double) -> PortfolioSummaryResponse {
+    PortfolioSummaryResponse(baseCurrency: code, totalValue: value, totalCost: 0, unrealizedPnl: 0, realizedPnl: 0, allocation: [])
+  }
+
+  func testSubtotalAggregation() {
+    XCTAssertEqual(
+      TodayLoader.subtotals(portfolioCurrencies: ["EUR", "eur", "USD"], summaries: [summary("EUR", 1), summary("EUR", 2), summary("USD", 5)]),
+      ["EUR": 3, "USD": 5])
+    // One failed summary: none.
+    XCTAssertTrue(TodayLoader.subtotals(portfolioCurrencies: ["EUR", "EUR"], summaries: [summary("EUR", 1), nil]).isEmpty)
+    // Mismatched currency: none.
+    XCTAssertTrue(TodayLoader.subtotals(portfolioCurrencies: ["EUR"], summaries: [summary("USD", 1)]).isEmpty)
+    // More than 10 portfolios: none.
+    let many = Array(repeating: "EUR" as String?, count: 11)
+    XCTAssertTrue(TodayLoader.subtotals(portfolioCurrencies: many, summaries: many.map { _ in summary("EUR", 1) }).isEmpty)
+    XCTAssertTrue(TodayLoader.subtotals(portfolioCurrencies: [], summaries: []).isEmpty)
+  }
 }

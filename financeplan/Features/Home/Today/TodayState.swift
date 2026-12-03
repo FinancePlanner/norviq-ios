@@ -39,7 +39,7 @@ nonisolated struct TodayRaw: Sendable {
 }
 
 // Declared at file scope (and aliased inside `ThisMonth`) to keep nesting to one level.
-struct TodayThisMonthSpending: Sendable, Equatable {
+nonisolated struct TodayThisMonthSpending: Sendable, Equatable {
   var spent: Double
   var planned: Double
   var remaining: Double
@@ -47,19 +47,19 @@ struct TodayThisMonthSpending: Sendable, Equatable {
   var currency: String?
 }
 
-struct TodayThisMonthGoals: Sendable, Equatable {
+nonisolated struct TodayThisMonthGoals: Sendable, Equatable {
   var active: Int
   var behind: Int
 }
 
-struct TodayState: Sendable {
+nonisolated struct TodayState: Sendable {
   /// "Your portfolio rose 1.2% today." + " " + headline.
   var summary: String?
   var hero: PortfolioHeroModel
   var focusInput: FocusInput
   var thisMonth: ThisMonth
 
-  struct ThisMonth: Sendable, Equatable {
+  nonisolated struct ThisMonth: Sendable, Equatable {
     /// "yyyy-MM" of today.
     var month: String
     /// nil = no budget: "Set your {Month} budget".
@@ -71,7 +71,7 @@ struct TodayState: Sendable {
     typealias Goals = TodayThisMonthGoals  // swiftlint:disable:this nesting
   }
 
-  static func make(
+  @MainActor static func make(
     _ raw: TodayRaw, range: ChartRange, today: Date, calendar: Calendar, locale: Locale
   ) -> TodayState {
     let account = AccountCurrency.from(raw.baseCurrencies ?? [])
@@ -82,8 +82,10 @@ struct TodayState: Sendable {
     var hero = PortfolioHeroModel.forToday(
       performance: raw.baseCurrencies == nil ? nil : raw.performance,
       range: timeRange, account: account, subtotals: raw.subtotals, now: today, locale: locale)
-    let mixedWithoutSubtotals = account.mixed && raw.subtotals.count < 2
-    hero.loadFailed = raw.baseCurrencies == nil || raw.performanceFailed || mixedWithoutSubtotals
+    let mixedWithoutSubtotals = account.mixed && raw.subtotals.isEmpty
+    // A mixed hero has no chart, so a failed performance fetch does not fail it.
+    hero.loadFailed =
+      raw.baseCurrencies == nil || mixedWithoutSubtotals || (!account.mixed && raw.performanceFailed)
 
     let ymd = dayString(today, calendar: calendar)
     return TodayState(

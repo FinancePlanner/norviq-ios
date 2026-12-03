@@ -195,24 +195,32 @@ struct PortfolioHeroModel: Equatable {
     locale: Locale
   ) -> PortfolioHeroModel {
     if account.mixed {
-      return make(
-        performance: performance, holdingsByCurrency: subtotals, range: range, now: now, locale: locale)
+      // Mixed is decided by the account alone. The unscoped series is in one
+      // currency, so it never feeds a mixed hero: no chart, no change, no
+      // series-derived headline. A zero subtotal is a subtotal, not a gap.
+      let texts = subtotals.keys.compactMap { key in MoneyFormatter.resolvedCode(key) }.sorted().map { code in
+        MoneyFormatter.string(subtotals[code] ?? 0, currencyCode: code, locale: locale)
+      }
+      return PortfolioHeroModel(
+        valueText: nil, subtotalTexts: texts, deltaText: nil, basisText: nil, direction: .flat,
+        asOfText: nil,
+        historyCaption: String(localized: "Not converted. A combined total needs exchange rates (coming)."),
+        points: [], currencyCode: nil, seriesCurrencyCode: nil, unpricedCaption: nil)
     }
     // The live total exists only when every summed portfolio is in the account currency.
     let liveTotal = account.code.flatMap { code in subtotals.count == 1 ? subtotals[code] : nil }
-    let relabelled = performance.map {
-      PortfolioPerformanceResponse(
-        baseCurrency: account.code ?? "", points: $0.points, range: $0.range, asOf: $0.asOf,
-        changes: $0.changes)
-    }
-    // Naming the code in `holdingsByCurrency` labels the live total even when
-    // there is no series to take a currency from (a failed fetch).
+    // Always relabelled (even with no series) so a zero live total still prints
+    // in the account currency, never "0.00 —".
+    let relabelled = PortfolioPerformanceResponse(
+      baseCurrency: account.code ?? "", points: performance?.points ?? [], range: performance?.range,
+      asOf: performance?.asOf, changes: performance?.changes)
+    // Naming the code in `holdingsByCurrency` labels a non-zero live total too.
     let holdings = account.code.flatMap { code in liveTotal.map { [code: $0] } } ?? [:]
     let model = make(
       performance: relabelled, holdingsByCurrency: holdings, range: range, now: now, locale: locale,
       liveTotal: liveTotal)
     // Two points are drawn, without a change: a slope, not a trend.
-    guard model.points.isEmpty, model.asOfText == nil, let relabelled, relabelled.points.count == 2 else {
+    guard model.points.isEmpty, model.asOfText == nil, relabelled.points.count == 2 else {
       return model
     }
     return PortfolioHeroModel(

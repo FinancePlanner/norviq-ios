@@ -662,6 +662,16 @@
         }
       }
     },
+    "Not converted. A combined total needs exchange rates (coming)." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sem conversão. Um total combinado precisa de taxas de câmbio (em breve)."
+          }
+        }
+      }
+    },
     "Not applied" : {
       "localizations" : {
         "pt-PT" : {
