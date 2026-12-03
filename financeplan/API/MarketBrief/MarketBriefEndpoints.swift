@@ -2,7 +2,7 @@ import AnyAPI
 import Foundation
 import StockPlanShared
 
-// Shared AI market briefs: a pre-market brief at 08:15 Lisbon and a
+// Shared AI market briefs: a pre-market brief at 08:25 Lisbon and a
 // market-close recap at 22:30, in `en` and `pt-PT`. The same for every user;
 // only the language varies. Spec: norviq-backend
 // docs/superpowers/specs/2026-10-08-market-brief-design.md.
