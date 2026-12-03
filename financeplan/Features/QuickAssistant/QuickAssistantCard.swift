@@ -82,8 +82,9 @@ struct QuickAssistantCard: View {
         }
     }
 
-    /// Long answers scroll inside the card, short ones keep it small. A maximum
-    /// rather than a fixed height, so the keyboard can squeeze it on small phones.
+    /// Long answers scroll inside the card, short ones keep it small. A chart gets
+    /// more room, or it would never be in view whole. A maximum rather than a fixed
+    /// height, so the keyboard can squeeze it on small phones.
     @ViewBuilder private var exchange: some View {
         if viewModel.question != nil || viewModel.phase != .idle {
             ScrollView {
@@ -92,7 +93,7 @@ struct QuickAssistantCard: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
-            .frame(maxHeight: min(exchangeHeight, 320))
+            .frame(maxHeight: min(exchangeHeight, viewModel.chart == nil ? 320 : 480))
         }
     }
 
@@ -128,6 +129,9 @@ struct QuickAssistantCard: View {
                     .font(.body)
                     .foregroundStyle(AppTheme.Colors.foreground)
                     .textSelection(.enabled)
+            }
+            if let chart = viewModel.chart {
+                AssistantChartCard(chart: chart)
             }
             if let action = viewModel.pendingAction {
                 AssistantPendingActionCard(

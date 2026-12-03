@@ -7,7 +7,8 @@ struct AIAssistantChartDecodingTests {
     /// The backend's golden turn, byte for byte. The app's tests own the copy, so there is only one.
     private func goldenData() throws -> Data {
         let repository = (0 ..< 5).reduce(URL(filePath: #filePath)) { url, _ in url.deletingLastPathComponent() }
-        return try Data(contentsOf: repository.appending(path: "financeplanTests/Fixtures/assistant_chart_turn.golden.json"))
+        return try Data(contentsOf: repository
+            .appending(path: "financeplanTests/Fixtures/assistant_chart_turn.golden.json"))
     }
 
     /// The golden turn with its chart changed, as `message.chart` and as `chart`.
@@ -19,7 +20,10 @@ struct AIAssistantChartDecodingTests {
         message["chart"] = chart
         turn["message"] = message
         turn["chart"] = chart
-        return try JSONDecoder().decode(AIAssistantTurnResponse.self, from: JSONSerialization.data(withJSONObject: turn))
+        return try JSONDecoder().decode(
+            AIAssistantTurnResponse.self,
+            from: JSONSerialization.data(withJSONObject: turn)
+        )
     }
 
     /// The same with one panel changed. The last one, so that a check of only the first panel fails.
@@ -58,7 +62,7 @@ struct AIAssistantChartDecodingTests {
         object["memo"] = ["id": "memo1", "symbol": "AAPL", "title": "T", "verdict": "V", "bookmarked": true]
         object["pendingAction"] = [
             "id": "a1", "toolName": "delete_expense", "summary": "S", "arguments": "{}",
-            "status": "pending", "expiresAt": "2026-12-02T10:30:00Z", "createdAt": "2026-12-02T09:30:00Z"
+            "status": "pending", "expiresAt": "2026-12-02T10:30:00Z", "createdAt": "2026-12-02T09:30:00Z",
         ]
         let turn = try JSONDecoder().decode(
             AIAssistantTurnResponse.self, from: JSONSerialization.data(withJSONObject: object)
@@ -141,25 +145,28 @@ struct AIAssistantChartDecodingTests {
 
     @Test("A null or missing list drops the chart and keeps the text", arguments: ["periods", "series"])
     func panelListMissing(key: String) throws {
-        try expectTextOnly(turnChangingLastPanel({ $0[key] = NSNull() }), "null \(key)")
-        try expectTextOnly(turnChangingLastPanel({ $0[key] = nil }), "missing \(key)")
+        try expectTextOnly(turnChangingLastPanel { $0[key] = NSNull() }, "null \(key)")
+        try expectTextOnly(turnChangingLastPanel { $0[key] = nil }, "missing \(key)")
     }
 
     @Test("Null or missing values drop the chart and keep the text")
     func valuesMissing() throws {
         for value in [NSNull(), nil] as [Any?] {
-            try expectTextOnly(turnChangingLastPanel({ panel in
+            try expectTextOnly(turnChangingLastPanel { panel in
                 var series = panel["series"] as? [[String: Any]] ?? []
                 series[0]["values"] = value
                 panel["series"] = series
-            }), "values = \(String(describing: value))")
+            }, "values = \(String(describing: value))")
         }
     }
 
     @Test("A null panel or a null series drops the chart and keeps the text")
     func nullElements() throws {
         try expectTextOnly(turn { $0["panels"] = ($0["panels"] as? [Any] ?? []) + [NSNull()] }, "null panel")
-        try expectTextOnly(turnChangingLastPanel({ $0["series"] = ($0["series"] as? [Any] ?? []) + [NSNull()] }), "null series")
+        try expectTextOnly(
+            turnChangingLastPanel { $0["series"] = ($0["series"] as? [Any] ?? []) + [NSNull()] },
+            "null series"
+        )
     }
 
     @Test("A malformed chart in a stored message does not fail the conversation")
@@ -176,7 +183,7 @@ struct AIAssistantChartDecodingTests {
 
     @Test("An unknown kind or format keeps the chart")
     func unknownKindAndFormat() throws {
-        let decoded = try turnChangingLastPanel({ $0["kind"] = "candlestick"; $0["format"] = "basisPoints" })
+        let decoded = try turnChangingLastPanel { $0["kind"] = "candlestick"; $0["format"] = "basisPoints" }
         let panel = try #require(decoded.message.chart?.panels.last)
         #expect(panel.kind == .line)
         #expect(panel.format == .other)
@@ -185,11 +192,11 @@ struct AIAssistantChartDecodingTests {
     @Test("A values array shorter or longer than the periods still decodes")
     func lengthMismatch() throws {
         for values in [[0.4], [0.1, 0.2, 0.3, 0.4, 0.5], []] as [[Double]] {
-            let decoded = try turnChangingLastPanel({ panel in
+            let decoded = try turnChangingLastPanel { panel in
                 var series = panel["series"] as? [[String: Any]] ?? []
                 series[0]["values"] = values
                 panel["series"] = series
-            })
+            }
             #expect(decoded.message.chart?.panels.last?.series.first?.values == values)
         }
     }
