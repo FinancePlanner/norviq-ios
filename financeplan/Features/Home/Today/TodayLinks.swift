@@ -1,28 +1,30 @@
 import Foundation
 
+/// What a focus item opens.
+nonisolated enum TodayLink: Equatable, Sendable {
+  /// A tab (and path) the shell lands.
+  case navigate(NavigationRequest)
+  /// The guided step a setup item names.
+  case startGuided(GuidedStartStep)
+  /// The earnings calendar, presented from Today. Wealth has no Earnings
+  /// segment any more; the calendar is the same screen Wealth presents.
+  case earningsCalendar
+}
+
 /// Where a focus item leads on iOS (plan "Focus rules", iOS link targets).
-/// The shell lands the request; setup starts its guided step instead.
 nonisolated enum TodayLinks {
   /// - Parameter alertPortfolio: the portfolio an alert belongs to, so
   ///   Rebalancing opens on it.
-  /// - Returns: nil for setup, which navigates nowhere.
-  static func request(
+  /// - Returns: nil for a setup item naming no known step.
+  static func link(
     for item: FocusItem, alertPortfolio: (String) -> String? = { _ in nil }
-  ) -> NavigationRequest? {
+  ) -> TodayLink? {
     switch item.kind {
-    case .budget: .budget
-    case .goals: .goals
-    case .rebalance: .rebalancing(portfolioID: item.params.alertId.flatMap(alertPortfolio))
-    // Wealth has no Earnings segment any more: its root carries the Earnings
-    // calendar row, and the calendar sheet is private to PortfolioScreen.
-    case .earnings: .portfolio(automation: nil)
-    case .setup: nil
+    case .budget: .navigate(.budget)
+    case .goals: .navigate(.goals)
+    case .rebalance: .navigate(.rebalancing(portfolioID: item.params.alertId.flatMap(alertPortfolio)))
+    case .earnings: .earningsCalendar
+    case .setup: item.params.step.flatMap(GuidedStartStep.init(rawValue:)).map(TodayLink.startGuided)
     }
-  }
-
-  /// The guided step a setup item starts.
-  static func setupStep(_ item: FocusItem) -> GuidedStartStep? {
-    guard item.kind == .setup, let step = item.params.step else { return nil }
-    return GuidedStartStep(rawValue: step)
   }
 }

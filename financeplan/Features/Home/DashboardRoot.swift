@@ -28,6 +28,7 @@ struct DashboardRoot: View {
   /// Created on first load, when the guided coordinator can be read from the environment.
   @State private var loader: TodayLoader?
   @State private var isGoalPlanningPresented = false
+  @State private var isEarningsCalendarPresented = false
   @State private var hasLoadedContent = false
   @State private var profile = UserProfileViewModel()
   @Environment(GuidedStartCoordinator.self) private var guided: GuidedStartCoordinator?
@@ -167,6 +168,10 @@ struct DashboardRoot: View {
       .onSubmit(of: .search) {
         handleSearchSubmit()
       }
+      // The earnings focus item opens the calendar itself (it owns its stack and Done).
+      .sheet(isPresented: $isEarningsCalendarPresented) {
+        EarningsCalendarScreen()
+      }
       .fullScreenCover(isPresented: $isGoalPlanningPresented) {
         NavigationStack {
           GoalPlanningScreen()
@@ -255,14 +260,14 @@ struct DashboardRoot: View {
     }
   }
 
-  /// A focus item: setup starts its guided step; the rest land on their tab.
+  /// A focus item: its tab, its guided step, or the earnings calendar.
   private func open(_ item: FocusItem) {
-    if let step = TodayLinks.setupStep(item) {
-      Task { await guided?.start(step) }
-      return
+    switch TodayLinks.link(for: item, alertPortfolio: { loader?.portfolioID(forAlert: $0) }) {
+    case let .navigate(request): onNavigate(request)
+    case let .startGuided(step): Task { await guided?.start(step) }
+    case .earningsCalendar: isEarningsCalendarPresented = true
+    case nil: break
     }
-    let request = TodayLinks.request(for: item) { loader?.portfolioID(forAlert: $0) }
-    if let request { onNavigate(request) }
   }
 
   private func retry() {

@@ -24341,6 +24341,26 @@
     "XP" : {
 
     },
+    "Check in" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fazer check-in"
+          }
+        }
+      }
+    },
+    "Checked in today" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check-in feito hoje"
+          }
+        }
+      }
+    },
     "XP history" : {
       "localizations" : {
         "pt-PT" : {

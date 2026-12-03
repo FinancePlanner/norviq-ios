@@ -58,6 +58,11 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
     self.selectedMonthStart = self.calendar.startOfMonth(for: now())
   }
 
+  // Without this, releasing a MainActor class hops to the main executor through the
+  // iOS 18.0 back-deployed isolated-deinit path, which aborts (malloc: pointer being
+  // freed was not allocated) on the iOS 26 simulator.
+  nonisolated deinit {}
+
   init(
     monthlySnapshots: [MonthlyBudgetSnapshot],
     activities: [BudgetActivity],

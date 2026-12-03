@@ -1,8 +1,10 @@
 import Factory
 import SwiftUI
 
-/// Where the user's XP came from, newest first.
+/// Where the user's XP came from, newest first, with the daily check-in on
+/// top (it left Today with the XP card in DS 2.0 P4).
 struct XPHistoryView: View {
+  @InjectedObservable(\Container.gamificationStore) private var store
   @State private var events: [XPEvent] = []
   @State private var nextCursor: String?
   @State private var isLoading = false
@@ -13,6 +15,7 @@ struct XPHistoryView: View {
 
   var body: some View {
     List {
+      Section { checkInRow }
       if hasLoaded, events.isEmpty {
         ContentUnavailableView(
           "No XP yet",
@@ -57,6 +60,37 @@ struct XPHistoryView: View {
     .task {
       if !hasLoaded { await reload() }
     }
+    // The streaks say whether today's check-in already happened on another device.
+    .task { await store.load() }
+  }
+
+  /// Once a day, the server's rule; disabled once today's is done.
+  private var checkInRow: some View {
+    Button {
+      Task { await checkIn() }
+    } label: {
+      HStack(spacing: 12) {
+        if store.hasCheckedInToday {
+          Label("Checked in today", systemImage: "checkmark.circle")
+        } else {
+          Label("Check in", systemImage: "flame")
+        }
+        Spacer()
+        if store.isCheckingIn { ProgressView() }
+      }
+      .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+      .contentShape(.rect)
+    }
+    .disabled(store.hasCheckedInToday || store.isCheckingIn)
+  }
+
+  private func checkIn() async {
+    guard await store.checkIn() != nil else {
+      errorMessage = store.errorMessage
+      return
+    }
+    // The check-in's XP is a new event at the top.
+    await reload()
   }
 
   private func reload() async {

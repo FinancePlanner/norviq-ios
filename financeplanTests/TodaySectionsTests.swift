@@ -240,15 +240,31 @@ final class TodayAssemblyTests: XCTestCase {
     }
     XCTAssertEqual(target(.goals), NavigationTarget(tab: .plan, path: [.goals]))
     XCTAssertEqual(target(.rebalancing(portfolioID: "P1")), NavigationTarget(tab: .wealth, path: []))
-    XCTAssertEqual(TodayLinks.request(for: item(.budget)), .budget)
-    XCTAssertEqual(TodayLinks.request(for: item(.goals)), .goals)
+    XCTAssertEqual(TodayLinks.link(for: item(.budget)), .navigate(.budget))
+    XCTAssertEqual(TodayLinks.link(for: item(.goals)), .navigate(.goals))
     XCTAssertEqual(
-      TodayLinks.request(for: item(.rebalance, FocusParams(alertId: "A1")), alertPortfolio: { _ in "P9" }),
-      .rebalancing(portfolioID: "P9"))
-    XCTAssertEqual(TodayLinks.request(for: item(.earnings)), .portfolio(automation: nil))
+      TodayLinks.link(for: item(.rebalance, FocusParams(alertId: "A1")), alertPortfolio: { _ in "P9" }),
+      .navigate(.rebalancing(portfolioID: "P9")))
+    // Earnings opens the calendar itself, not the Wealth root.
+    XCTAssertEqual(TodayLinks.link(for: item(.earnings)), .earningsCalendar)
     // Setup starts the guided step instead of navigating.
-    XCTAssertNil(TodayLinks.request(for: item(.setup, FocusParams(step: "set_budget"))))
-    XCTAssertEqual(TodayLinks.setupStep(item(.setup, FocusParams(step: "set_budget"))), .setBudget)
+    XCTAssertEqual(TodayLinks.link(for: item(.setup, FocusParams(step: "set_budget"))), .startGuided(.setBudget))
+    XCTAssertNil(TodayLinks.link(for: item(.setup, FocusParams(step: "nope"))))
+  }
+
+  func testEarningsFocusItemPresentsTheCalendar() throws {
+    let src = try dashboard()
+    XCTAssertTrue(src.contains("case .earningsCalendar:"))
+    XCTAssertTrue(src.contains("EarningsCalendarScreen()"))
+  }
+
+  /// The daily check-in left Today with the XP card; XP history carries it now.
+  func testXPHistoryOffersTheDailyCheckIn() throws {
+    let src = try source("Features/Gamification/XPHistoryView.swift")
+    XCTAssertTrue(src.contains("store.checkIn()"))
+    XCTAssertTrue(src.contains("store.hasCheckedInToday"))
+    XCTAssertTrue(src.contains("\"Checked in today\""))
+    XCTAssertTrue(src.contains("minHeight: 44"))
   }
 
   private func item(_ kind: FocusKind, _ params: FocusParams = FocusParams()) -> FocusItem {
