@@ -131,4 +131,25 @@ final class TodaySectionsTests: XCTestCase {
       TodayThisMonthSection.goalsText(.init(active: 3, behind: 1), locale: locale), "3 active, 1 behind")
     XCTAssertEqual(TodayThisMonthSection.goalsText(nil, locale: locale), "No goals yet")
   }
+
+  // MARK: - Recent activity feed
+
+  func testLimitedFeedDropsSpendAndHealthExtras() {
+    XCTAssertFalse(UnifiedActivityFeed.showsExtras(limit: 5))
+    XCTAssertTrue(UnifiedActivityFeed.showsExtras(limit: nil))
+  }
+
+  func testFailedActivityLoadIsNotTheEmptyState() {
+    typealias Feed = UnifiedActivityFeed
+    XCTAssertEqual(Feed.rowsState(isLoading: false, hasActivities: false, errorMessage: "x"), .failed)
+    XCTAssertEqual(Feed.rowsState(isLoading: false, hasActivities: false, errorMessage: nil), .empty)
+    XCTAssertEqual(Feed.rowsState(isLoading: true, hasActivities: false, errorMessage: nil), .loading)
+    XCTAssertEqual(Feed.rowsState(isLoading: false, hasActivities: true, errorMessage: "x"), .rows)
+  }
+
+  func testFeedRetryRerunsTheLoad() throws {
+    let src = try source("Features/Home/UnifiedActivityFeed.swift")
+    XCTAssertTrue(src.contains("ErrorRetryView"))
+    XCTAssertTrue(src.contains("await viewModel.loadActivities()"))
+  }
 }
