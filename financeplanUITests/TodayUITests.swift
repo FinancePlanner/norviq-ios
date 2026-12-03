@@ -35,14 +35,33 @@ final class TodayUITests: XCTestCase {
         """.utf8
     )
 
-    private static let performance = Data(
-        """
-        {"baseCurrency":"EUR","range":"1M","points":[\
-        {"date":"2026-11-01","value":10000,"costBasis":9000,"source":"live"},\
-        {"date":"2026-11-15","value":10400,"costBasis":9000,"source":"live"},\
-        {"date":"2026-12-01","value":10900,"costBasis":9000,"source":"live"}]}
-        """.utf8
-    )
+    /// "yyyy-MM-dd" in UTC, `offset` days from now: the hero judges freshness in UTC.
+    private static func utcDay(_ offset: Int) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+        let date = calendar.date(byAdding: .day, value: offset, to: Date()) ?? Date()
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    /// Three points ending today, so the hero is fresh and draws a line with a
+    /// change. Fixed dates would turn stale (no line, no change) four days later.
+    private static var performance: Data {
+        Data(
+            """
+            {"baseCurrency":"EUR","range":"1M","points":[\
+            {"date":"\(utcDay(-30))","value":10000,"costBasis":9000,"source":"live"},\
+            {"date":"\(utcDay(-15))","value":10400,"costBasis":9000,"source":"live"},\
+            {"date":"\(utcDay(0))","value":10900,"costBasis":9000,"source":"live"}]}
+            """.utf8
+        )
+    }
+
+    /// The start of the figure block's VoiceOver summary for the stub's series
+    /// (10,000 to 10,900) over `basis`; the amounts after it follow the locale.
+    private static func changeSummary(over basis: String) -> String {
+        "Portfolio up 9.0 percent over \(basis), from"
+    }
 
     /// Onboarding finished, with the goal step the only one left open.
     private static let onboardingGoalOpen = Data(
@@ -79,6 +98,12 @@ final class TodayUITests: XCTestCase {
         app.descendants(matching: .any)[id].firstMatch
     }
 
+    private func waitForLabel(_ element: XCUIElement, containing text: String, timeout: TimeInterval = 10) -> Bool {
+        let predicate = NSPredicate(format: "label CONTAINS %@", text)
+        let expectation = XCTNSPredicateExpectation(predicate: predicate, object: element)
+        return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
+    }
+
     /// The page is a lazy list: a section below the fold does not exist until scrolled to.
     @MainActor
     private func scrollTo(_ id: String, in app: XCUIApplication) -> Bool {
@@ -111,12 +136,30 @@ final class TodayUITests: XCTestCase {
             }
             XCTAssertEqual(buttons.count, 5, "Range picker should have 5 buttons (\(appearance))")
 
+            // The chart and its change are drawn: the summary only exists for a fresh line.
+            let figure = element(app, "today.hero.figure")
+            XCTAssertTrue(figure.waitForExistence(timeout: 5), "No hero figure (\(appearance))")
+            XCTAssertTrue(
+                waitForLabel(figure, containing: Self.changeSummary(over: "1 month")),
+                "No 1-month change summary (\(appearance)): \(figure.label)")
+
             buttons["3M"].tap()
             XCTAssertTrue(hero.waitForExistence(timeout: 5), "Hero gone after 3M (\(appearance))")
             XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 2), "An alert appeared after 3M (\(appearance))")
+            XCTAssertTrue(
+                waitForLabel(figure, containing: Self.changeSummary(over: "3 months")),
+                "The change did not follow 3M (\(appearance)): \(figure.label)")
 
             XCTAssertTrue(scrollTo("today.thisMonth", in: app), "No This month section (\(appearance))")
             XCTAssertTrue(scrollTo("today.activity", in: app), "No Activity section (\(appearance))")
+
+            // "See all" pushes the full feed; back returns to Today.
+            let seeAll = element(app, "today.activity.seeAll")
+            XCTAssertTrue(seeAll.waitForExistence(timeout: 5), "No See all (\(appearance))")
+            seeAll.tap()
+            XCTAssertTrue(element(app, "today.activity.all").waitForExistence(timeout: 5), "See all did not open (\(appearance))")
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            XCTAssertTrue(seeAll.waitForExistence(timeout: 5), "Back did not return to Today (\(appearance))")
 
             // Scroll back: the search field is the list's first row.
             let search = app.searchFields.firstMatch
