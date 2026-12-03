@@ -1,5 +1,6 @@
 import Foundation
 import StockPlanShared
+import SwiftUI
 import XCTest
 
 @testable import financeplan
@@ -351,9 +352,27 @@ final class TodayAssemblyTests: XCTestCase {
     FocusItem(kind: kind, key: kind.rawValue, params: params)
   }
 
-  func testActivityFeedHasNoSeeAllWithoutADestination() throws {
-    // No full-activity screen exists on iOS, so Today passes no "See all".
-    XCTAssertTrue(try dashboard().contains("onSeeAll: nil"))
+  /// Review I5: "See all" pushes the full feed (rows, recent spend, Financial
+  /// Health) onto Today's stack, so nothing the old Today showed is out of reach.
+  func testActivitySeeAllPushesTheFullFeed() throws {
+    var path = NavigationPath()
+    let binding = Binding(get: { path }, set: { path = $0 })
+    DashboardRoot.seeAllActivity(path: binding)()
+    var expected = NavigationPath()
+    expected.append(TodayRoute.activity)
+    XCTAssertEqual(path, expected)
+    XCTAssertEqual(TodayRoute.allCases, [.activity])
+
+    let src = try dashboard()
+    XCTAssertTrue(src.contains("onSeeAll: Self.seeAllActivity(path: $path)"), "Today passes a See all action")
+    XCTAssertFalse(src.contains("onSeeAll: nil"))
+    XCTAssertTrue(src.contains(".navigationDestination(for: TodayRoute.self)"), "Today's stack can show it")
+    let screen = try source("Features/Home/Today/TodayActivityScreen.swift")
+    XCTAssertTrue(screen.contains("limit: nil"), "the full feed, not Today's five rows")
+    XCTAssertTrue(screen.contains("financialHealth: health"))
+    XCTAssertTrue(screen.contains("recentExpenses: budgetStore.recentExpenseActivities"))
+    XCTAssertTrue(screen.contains("\"today.activity.all\""))
+    XCTAssertTrue(UnifiedActivityFeed.showsExtras(limit: nil))
   }
 
   // MARK: Rulings carried from the web review

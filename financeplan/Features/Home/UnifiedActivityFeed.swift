@@ -159,10 +159,8 @@ struct UnifiedActivityFeed: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      if limit == nil {
-        Text("Activity")
-          .font(.title2.bold())
-      } else {
+      // The full feed is a screen of its own, titled in the navigation bar.
+      if limit != nil {
         HStack {
           Text("Recent activity")
             .typography(.headline)
@@ -177,6 +175,7 @@ struct UnifiedActivityFeed: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(AppTheme.Colors.tint)
+            .accessibilityIdentifier("today.activity.seeAll")
           }
         }
       }

@@ -41,6 +41,11 @@ struct DashboardRoot: View {
     TodayGreeting.text(hour: Calendar.current.component(.hour, from: Date()))
   }
 
+  /// "See all" on Recent activity: pushes the full feed onto Today's stack.
+  static func seeAllActivity(path: Binding<NavigationPath>) -> () -> Void {
+    { path.wrappedValue.append(TodayRoute.activity) }
+  }
+
   /// Today is loaded only when a load ran to the end, uncancelled, and left a
   /// state to show. A `.task` cancelled by a push (bell, avatar, a notification)
   /// therefore loads again when Today reappears, instead of a lasting skeleton.
@@ -88,6 +93,17 @@ struct DashboardRoot: View {
       // Friends and Groups live in More, so Today has no invite or section to hand on.
       .navigationDestination(for: AppDestination.self) {
         destinationView($0, path: $path, pendingInviteCode: .constant(nil), pendingSocialSection: .constant(nil))
+      }
+      // Screens only Today opens; they read Today's own models.
+      .navigationDestination(for: TodayRoute.self) { route in
+        switch route {
+        case .activity:
+          TodayActivityScreen(
+            activityViewModel: activityViewModel,
+            budgetStore: budgetStore,
+            portfolioCurrencyCode: loader?.state?.hero.seriesCurrencyCode
+          )
+        }
       }
       .task {
         await handleInitialTask()
@@ -221,8 +237,8 @@ struct DashboardRoot: View {
           viewModel: activityViewModel,
           portfolioCurrencyCode: loader?.state?.hero.seriesCurrencyCode,
           spendingCurrencyCode: budgetStore.budgetCurrencyCode,
-          // iOS has no full activity screen yet, so there is no "See all".
-          onSeeAll: nil
+          // The full feed, with recent spend and the Financial Health score.
+          onSeeAll: Self.seeAllActivity(path: $path)
         )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("today.activity")
