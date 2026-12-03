@@ -44,6 +44,9 @@ struct PortfolioHeroModel: Equatable {
   /// True when the figures could not be loaded or trusted (a failed fetch, or
   /// mixed currencies with no subtotals). The view shows a retry, not zeros.
   var loadFailed = false
+  /// Today only: a fresh series of one or two points, drawn as points with no
+  /// line, fill or change (§ 5.5.6). Empty whenever `points` is not.
+  var sparsePoints: [ChartDataPoint] = []
 
   /// What VoiceOver says for the chart: "Portfolio up 10.0 percent over 1 month,
   /// from €100.00 to €110.00" (§ 5.6). Nil when there is no change to describe.
@@ -237,16 +240,15 @@ struct PortfolioHeroModel: Equatable {
     let model = make(
       performance: relabelled, holdingsByCurrency: holdings, range: range, now: now, locale: locale,
       liveTotal: liveTotal)
-    // Two points are drawn, without a change: a slope, not a trend.
-    guard model.points.isEmpty, model.asOfText == nil, relabelled.points.count == 2 else {
+    // Fewer than three fresh points: the points only, one or two alike (§ 5.5.6).
+    // No line and no change; the caption says why.
+    let series = parse(relabelled.points)
+    guard model.points.isEmpty, model.asOfText == nil, !series.isEmpty, series.count < minimumTrendPoints else {
       return model
     }
-    return PortfolioHeroModel(
-      valueText: model.valueText, subtotalTexts: model.subtotalTexts, deltaText: nil, basisText: nil,
-      direction: .flat, asOfText: nil, historyCaption: model.historyCaption,
-      points: parse(relabelled.points).map { ChartDataPoint(date: $0.date, value: $0.value) },
-      currencyCode: model.currencyCode, seriesCurrencyCode: model.seriesCurrencyCode,
-      unpricedCaption: model.unpricedCaption)
+    var sparse = model
+    sparse.sparsePoints = series.map { ChartDataPoint(date: $0.date, value: $0.value) }
+    return sparse
   }
 
   /// One holding as the rows know it.

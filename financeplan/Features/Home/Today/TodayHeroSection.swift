@@ -74,7 +74,8 @@ struct TodayHeroSection: View {
         chartArea(model)
       }
       .accessibilityElement(children: .ignore)
-      .accessibilityLabel(Text(verbatim: accessibilityText(model)))
+      .accessibilityLabel(Text(verbatim: Self.accessibilityText(model)))
+      .accessibilityIdentifier("today.hero.figure")
 
       RangePicker(Self.ranges, selection: $loader.range, label: "Chart range")
         .accessibilityElement(children: .contain)
@@ -120,6 +121,11 @@ struct TodayHeroSection: View {
   private func chartArea(_ model: PortfolioHeroModel) -> some View {
     if model.points.isEmpty {
       // Not shown while the figure is a failure: that state never reaches here.
+      if !model.sparsePoints.isEmpty {
+        SparsePoints(values: model.sparsePoints.map(\.value), color: color(model.direction))
+          .frame(height: Self.chartHeight)
+          .redacted(reason: isReloadingChart ? .placeholder : [])
+      }
       if let caption = model.historyCaption {
         Text(verbatim: caption)
           .typography(.caption)
@@ -148,12 +154,33 @@ struct TodayHeroSection: View {
     }
   }
 
-  private func accessibilityText(_ model: PortfolioHeroModel) -> String {
+  /// What VoiceOver reads for the figure block: the total, the change, then
+  /// every caption the eye sees under it, as-of date included. With no line,
+  /// the caption that says why (no history, too little, not converted).
+  static func accessibilityText(_ model: PortfolioHeroModel) -> String {
     let total = model.valueText ?? model.subtotalTexts.joined(separator: " + ")
-    return [String(localized: "Portfolio value"), total, model.accessibilitySummary ?? model.deltaText, model.unpricedCaption]
-      .compactMap { $0 }
-      .filter { !$0.isEmpty }
-      .joined(separator: ". ")
+    return [
+      String(localized: "Portfolio value"), total, model.accessibilitySummary ?? model.deltaText,
+      model.unpricedCaption, model.asOfText, model.points.isEmpty ? model.historyCaption : nil
+    ]
+    .compactMap { $0 }
+    .filter { !$0.isEmpty }
+    .joined(separator: ". ")
+  }
+
+  /// Where the dots of a one- or two-point series sit: spread across the width,
+  /// higher value higher. One point, or equal values, sit on the middle line.
+  static func dotPositions(_ values: [Double], in size: CGSize, inset: CGFloat) -> [CGPoint] {
+    guard !values.isEmpty else { return [] }
+    let width = max(size.width - 2 * inset, 0)
+    let height = max(size.height - 2 * inset, 0)
+    let low = values.min() ?? 0
+    let span = (values.max() ?? 0) - low
+    return values.enumerated().map { index, value in
+      let x = values.count == 1 ? size.width / 2 : inset + width * CGFloat(index) / CGFloat(values.count - 1)
+      let y = span > 0 ? inset + height * CGFloat(1 - (value - low) / span) : size.height / 2
+      return CGPoint(x: x, y: y)
+    }
   }
 
   private func glyph(_ direction: PortfolioHeroModel.Direction) -> String {
@@ -170,5 +197,24 @@ struct TodayHeroSection: View {
     case .down: AppTheme.Colors.loss
     case .flat: AppTheme.Colors.flat
     }
+  }
+}
+
+/// One or two points, drawn as dots: too few for a line or a fill (§ 5.5.6).
+/// Hidden from VoiceOver; the figure block's label carries the caption.
+private struct SparsePoints: View {
+  let values: [Double]
+  let color: Color
+  private static let diameter: CGFloat = 8
+
+  var body: some View {
+    Canvas { context, size in
+      for point in TodayHeroSection.dotPositions(values, in: size, inset: Self.diameter * 2) {
+        let dot = CGRect(
+          x: point.x - Self.diameter / 2, y: point.y - Self.diameter / 2, width: Self.diameter, height: Self.diameter)
+        context.fill(Path(ellipseIn: dot), with: .color(color))
+      }
+    }
+    .accessibilityHidden(true)
   }
 }

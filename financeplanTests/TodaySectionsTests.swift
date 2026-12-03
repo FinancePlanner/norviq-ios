@@ -48,6 +48,67 @@ final class TodaySectionsTests: XCTestCase {
       hero.accessibilitySummary, "Portfolio up 10.0 percent over 1 month, from €100.00 to €110.00")
   }
 
+  /// VoiceOver hears what the eye sees under the figure: the as-of line, and
+  /// with no line the caption that says why (§ 5.6).
+  func testHeroAccessibilityTextCarriesTheCaptions() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .gmt
+    let now = calendar.date(from: DateComponents(year: 2026, month: 11, day: 20, hour: 12)) ?? Date()
+    func series(_ values: [Double], endingOffset: Int) -> PortfolioPerformanceResponse {
+      let points = values.enumerated().map { index, value in
+        let date = calendar.date(byAdding: .day, value: endingOffset - (values.count - 1 - index), to: now) ?? now
+        return PerformancePoint(date: TodayLoader.dayString(date, calendar: calendar), value: value)
+      }
+      return PortfolioPerformanceResponse(baseCurrency: "USD", points: points)
+    }
+    let eur = AccountCurrency(code: "EUR", mixed: false)
+
+    let fresh = PortfolioHeroModel.forToday(
+      performance: series([100, 105, 110], endingOffset: 0), range: .month, account: eur, subtotals: [:], now: now,
+      locale: locale)
+    XCTAssertTrue(
+      TodayHeroSection.accessibilityText(fresh).contains(
+        "Portfolio up 10.0 percent over 1 month, from €100.00 to €110.00"))
+
+    let stale = PortfolioHeroModel.forToday(
+      performance: series([100, 105, 110], endingOffset: -6), range: .month, account: eur,
+      subtotals: ["EUR": 1250], now: now, locale: locale)
+    XCTAssertNotNil(stale.asOfText)
+    XCTAssertTrue(TodayHeroSection.accessibilityText(stale).contains(stale.asOfText ?? "<no as-of>"))
+
+    let empty = PortfolioHeroModel.forToday(
+      performance: series([], endingOffset: 0), range: .month, account: eur, subtotals: [:], now: now,
+      locale: locale)
+    XCTAssertTrue(
+      TodayHeroSection.accessibilityText(empty).contains(
+        String(localized: "No history yet. Your first snapshot is taken tonight.")))
+
+    let sparse = PortfolioHeroModel.forToday(
+      performance: series([100, 102], endingOffset: 0), range: .month, account: eur, subtotals: [:], now: now,
+      locale: locale)
+    XCTAssertTrue(
+      TodayHeroSection.accessibilityText(sparse).contains(String(localized: "Too little history for a trend yet.")))
+
+    let mixed = PortfolioHeroModel.forToday(
+      performance: nil, range: .month, account: AccountCurrency(code: nil, mixed: true),
+      subtotals: ["EUR": 10, "USD": 20], now: now, locale: locale)
+    XCTAssertTrue(
+      TodayHeroSection.accessibilityText(mixed).contains(
+        String(localized: "Not converted. A combined total needs exchange rates (coming).")))
+  }
+
+  /// One point sits in the middle; two spread across the width, higher value
+  /// higher; equal values (no range) sit on the middle line.
+  func testSparseDotPositions() {
+    let size = CGSize(width: 200, height: 100)
+    XCTAssertEqual(TodayHeroSection.dotPositions([5], in: size, inset: 10), [CGPoint(x: 100, y: 50)])
+    XCTAssertEqual(
+      TodayHeroSection.dotPositions([100, 110], in: size, inset: 10), [CGPoint(x: 10, y: 90), CGPoint(x: 190, y: 10)])
+    XCTAssertEqual(
+      TodayHeroSection.dotPositions([7, 7], in: size, inset: 10), [CGPoint(x: 10, y: 50), CGPoint(x: 190, y: 50)])
+    XCTAssertEqual(TodayHeroSection.dotPositions([], in: size, inset: 10), [])
+  }
+
   func testNoSummaryWithoutAChange() {
     let hero = PortfolioHeroModel.forToday(
       performance: nil, range: .month, account: AccountCurrency(code: "EUR", mixed: false),

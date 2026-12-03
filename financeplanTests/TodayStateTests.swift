@@ -101,10 +101,32 @@ final class TodayStateTests: XCTestCase {
     XCTAssertNil(hero.valueText)
     XCTAssertEqual(hero.historyCaption, "No history yet. Your first snapshot is taken tonight.")
 
-    raw.performance = performance([100, 102])
+    // Fewer than three points: the points only (§ 5.5.6), one and two alike.
+    for values in [[100.0], [100, 102]] {
+      raw.performance = performance(values)
+      hero = make(raw).hero
+      XCTAssertTrue(hero.points.isEmpty, "\(values.count) point(s) draw no line")
+      XCTAssertEqual(hero.sparsePoints.map(\.value), values, "\(values.count) point(s) are drawn as points")
+      XCTAssertNil(hero.deltaText)
+      XCTAssertNil(hero.basisText)
+      XCTAssertEqual(hero.historyCaption, "Too little history for a trend yet.")
+    }
+
+    // Three points are a line, never points.
+    raw.performance = performance([100, 102, 104])
     hero = make(raw).hero
-    XCTAssertEqual(hero.points.count, 2)
-    XCTAssertNil(hero.deltaText)
+    XCTAssertEqual(hero.points.count, 3)
+    XCTAssertTrue(hero.sparsePoints.isEmpty)
+  }
+
+  func testStaleSparseSeriesDrawsNothing() {
+    var raw = TodayRaw()
+    raw.baseCurrencies = ["EUR"]
+    raw.performance = performance([100, 102], endingOffset: -6)
+    let hero = make(raw).hero
+    XCTAssertTrue(hero.points.isEmpty)
+    XCTAssertTrue(hero.sparsePoints.isEmpty)
+    XCTAssertNotNil(hero.asOfText)
   }
 
   func testStaleUsesLiveTotal() {
