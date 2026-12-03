@@ -94,10 +94,6 @@ private struct AssistantChartPanelView: View, Equatable {
   let colors: [String: Color]
   let locale: Locale
 
-  nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-    lhs.panel == rhs.panel && lhs.colors == rhs.colors && lhs.locale == rhs.locale
-  }
-
   var body: some View {
     VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
       AssistantChartHeading(panel: panel, colors: colors, locale: locale)
