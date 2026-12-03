@@ -39,7 +39,7 @@ struct GoalPlanningScreen: View {
         Button("New goal", systemImage: "plus") { isCreatingGoal = true }
           .disabled(!model.canCreateActiveGoal)
           .accessibilityHint(model.canCreateActiveGoal ? "Opens the goal setup wizard" : "The free active-goal limit is reached")
-          .guidedTarget(.goalCreate, in: .goalPlanning)
+          .guidedTarget(.goalCreate, in: .plan)
       }
     }
     .overlay { if model.isLoading { ProgressView("Loading your plan…") } }
@@ -132,7 +132,7 @@ struct GoalPlanningScreen: View {
     } actions: {
       Button("Create your first goal") { isCreatingGoal = true }
         .buttonStyle(.borderedProminent)
-        .guidedTarget(.goalCreate, in: .goalPlanning)
+        .guidedTarget(.goalCreate, in: .plan)
     }
   }
 

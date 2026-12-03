@@ -48,14 +48,16 @@ nonisolated extension AppTab {
     case .today: .dashboard
     case .money: .expenses
     case .wealth: .portfolio
-    case .plan, .more: nil
+    case .plan: .plan
+    case .more: nil
     }
   }
 
-  /// The tab a guided step asks for. The Goals cover sits on Today until P4.
+  /// The tab a guided step asks for.
   init(guided tab: GuidedTab) {
     switch tab {
-    case .dashboard, .goalPlanning: self = .today
+    case .dashboard: self = .today
+    case .plan, .goalPlanning: self = .plan
     case .portfolio: self = .wealth
     case .expenses: self = .money
     }

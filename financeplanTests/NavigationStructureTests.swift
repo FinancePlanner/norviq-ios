@@ -69,24 +69,25 @@ final class NavigationStructureTests: XCTestCase {
   func testGoalsLeavesItsCloseButtonToThePresenter() async throws {
     await Task.yield()
     XCTAssertFalse(try code("Features/GoalPlanning/GoalPlanningScreen.swift").contains("xmark"))
-    XCTAssertTrue(
-      try code("Features/Home/DashboardRoot.swift").contains("Close goals"),
-      "the full-screen cover still needs a way out")
+    // Goals is a push inside Plan, so no cover remains that would need its own close.
+    XCTAssertFalse(try code("Features/Home/DashboardRoot.swift").contains("Close goals"))
   }
 
-  /// §4.4: one name everywhere. Today's cards use the hub rows' names.
+  /// §4.4: one name everywhere. The Today teasers moved to their hubs (DS 2.0
+  /// P4), so the hub rows carry the names: Goals and Terminal sizing in Plan,
+  /// Chart builder in More.
   func testTodayCardsUseTheHubNames() async throws {
     await Task.yield()
-    let cards = [
-      ("Features/GoalPlanning/GoalPlanningDashboardCard.swift", "\"Goals\"", "\"Financial goals\""),
-      ("Features/TerminalPositions/TerminalDashboardCard.swift", "\"Terminal sizing\"", "\"Terminal positions\""),
-      ("Features/Stocks/ChartBuilder/ChartBuilderDashboardCard.swift", "\"Chart builder\"", "\"Chart Builder\"")
-    ]
-    for (path, name, old) in cards {
-      let src = try code(path)
-      XCTAssertTrue(src.contains(name), "\(path) should say \(name)")
-      XCTAssertFalse(src.contains(old), "\(path) still says \(old)")
-    }
+    let plan = PlanHubModel.sections().flatMap(\.rows).map(\.title.key)
+    XCTAssertTrue(plan.contains("Goals"), "Plan lacks Goals: \(plan)")
+    XCTAssertTrue(plan.contains("Terminal sizing"), "Plan lacks Terminal sizing: \(plan)")
+    XCTAssertFalse(plan.contains("Financial goals"))
+    XCTAssertFalse(plan.contains("Terminal positions"))
+    let social = SocialConfig(
+      enabled: true, contactsDiscovery: false, xImport: false, leaderboards: false, messaging: false)
+    let more = MoreHubModel.sections(social: social, groupsBadge: 0, friendsBadge: 0).flatMap(\.rows).map(\.title.key)
+    XCTAssertTrue(more.contains("Chart builder"), "More lacks Chart builder: \(more)")
+    XCTAssertFalse(more.contains("Chart Builder"))
   }
 
   /// pt-PT values the review found wrong, read from the catalog itself.

@@ -4,7 +4,9 @@ import SwiftUI
 // space silently resolves to window coordinates. A tab the user has left keeps
 // publishing stale anchors, so every key carries the tab its view lives on, and
 // the overlay only reads the active tab's keys. Anchors raised inside a
-// presented sheet or cover never reach an overlay outside it.
+// presented sheet or cover never reach an overlay outside it. A pushed screen
+// does not hide its parent's anchors, so a parent must stop publishing a target
+// once the step has moved on to the next one.
 
 nonisolated struct GuidedAnchorID: Hashable, Sendable {
   let tab: GuidedTab
@@ -34,5 +36,11 @@ extension Dictionary where Key == GuidedAnchorID, Value == Anchor<CGRect> {
   func anchor(for targets: [GuidedTarget], on tab: GuidedTab?) -> Anchor<CGRect>? {
     guard let tab else { return nil }
     return targets.lazy.compactMap { self[GuidedAnchorID(tab: tab, target: $0)] }.first
+  }
+
+  /// The first of `targets` that is present on `tab`: the one `anchor(for:on:)` frames.
+  func target(for targets: [GuidedTarget], on tab: GuidedTab?) -> GuidedTarget? {
+    guard let tab else { return nil }
+    return targets.first { self[GuidedAnchorID(tab: tab, target: $0)] != nil }
   }
 }

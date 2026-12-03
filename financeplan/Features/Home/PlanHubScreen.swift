@@ -11,7 +11,14 @@ struct PlanHubScreen: View {
   var body: some View {
     NavigationStack(path: $path) {
       List {
-        HubSectionsView(sections: PlanHubModel.sections(), userIsPro: billingManager.isPro, onTap: handle)
+        HubSectionsView(
+          sections: PlanHubModel.sections(), userIsPro: billingManager.isPro, onTap: handle,
+          decorate: { row, button in
+            // The guided goal step frames this row, but only while the hub is on
+            // screen: a pushed screen leaves the root's anchors published, and the
+            // spotlight would stay on the hidden row instead of reaching Goals' button.
+            if row.id == "goals", Self.publishesGoalAnchor(pathIsEmpty: path.isEmpty) { AnyView(button.guidedTarget(.goalCard, in: .plan)) } else { AnyView(button) }
+          })
       }
       .vigilListChrome()
       .navigationTitle(Text(AppTab.plan.title))
@@ -35,6 +42,9 @@ struct PlanHubScreen: View {
       }
     }
   }
+
+  /// The hub root is the only place the Goals row is visible.
+  static func publishesGoalAnchor(pathIsEmpty: Bool) -> Bool { pathIsEmpty }
 
   private func handle(_ row: HubRow) {
     switch row.tap(userIsPro: billingManager.isPro) {

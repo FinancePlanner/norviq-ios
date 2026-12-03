@@ -107,6 +107,8 @@ struct HomeScreen: View {
       let tab = AppTab(guided: requested)
       // Like Show me around: a step on Today starts from its root.
       if tab == .today { todayPath = NavigationPath() }
+      // Goals is pushed on Plan; the step starts from the hub, where its row is.
+      if tab == .plan { planPath = NavigationPath() }
       selectedTab = tab
     }
     // Keep the card's ticks current: a latch can flip on another device, or
@@ -193,6 +195,15 @@ struct HomeScreen: View {
     } else {
       navigate(to: request)
     }
+  }
+
+  /// A Today focus item or This month row. Rebalancing opens on the alert's
+  /// portfolio through the same pending route an automation push uses.
+  private func openFromToday(_ request: NavigationRequest) {
+    if case let .rebalancing(portfolioID) = request {
+      pendingAutomationDestination = .rebalancing(portfolioID)
+    }
+    navigate(to: request)
   }
 
   /// Summaries are server-driven rather than a raw `isPro` read, so they can
@@ -348,7 +359,8 @@ struct HomeScreen: View {
         selectedTab: $selectedTab,
         path: $todayPath,
         isCapturePresented: $isCapturePresented,
-        budgetStore: budgetPlannerViewModel
+        budgetStore: budgetPlannerViewModel,
+        onNavigate: openFromToday
       )
     case .money:
       ExpensesPlannerScreen(viewModel: budgetPlannerViewModel)

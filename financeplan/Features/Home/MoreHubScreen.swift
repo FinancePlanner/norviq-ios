@@ -105,12 +105,14 @@ struct HubSectionsView: View {
   let sections: [HubSection]
   let userIsPro: Bool
   let onTap: (HubRow) -> Void
+  /// Lets a hub wrap one row, such as to publish a guided-start anchor.
+  var decorate: (HubRow, HubRowButton) -> AnyView = { _, button in AnyView(button) }
 
   var body: some View {
     ForEach(sections) { section in
       Section {
         ForEach(section.rows) { row in
-          HubRowButton(row: row, isLocked: row.tap(userIsPro: userIsPro) == .paywall) { onTap(row) }
+          decorate(row, HubRowButton(row: row, isLocked: row.tap(userIsPro: userIsPro) == .paywall) { onTap(row) })
         }
       } header: {
         Text(section.title)

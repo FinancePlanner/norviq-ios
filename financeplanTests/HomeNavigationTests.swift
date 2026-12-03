@@ -57,12 +57,12 @@ final class HomeNavigationTests: XCTestCase {
   }
 
   func testGuidedStartTabsMapBothWays() {
-    XCTAssertEqual(AppTab.allCases.map(\.guidedTab), [.dashboard, .expenses, .portfolio, nil, nil])
+    XCTAssertEqual(AppTab.allCases.map(\.guidedTab), [.dashboard, .expenses, .portfolio, .plan, nil])
     XCTAssertEqual(AppTab(guided: .dashboard), .today)
     XCTAssertEqual(AppTab(guided: .portfolio), .wealth)
     XCTAssertEqual(AppTab(guided: .expenses), .money)
-    // The Goals cover sits on Today until P4.
-    XCTAssertEqual(AppTab(guided: .goalPlanning), .today)
+    XCTAssertEqual(AppTab(guided: .plan), .plan)
+    XCTAssertEqual(AppTab(guided: .goalPlanning), .plan)
   }
 
   // MARK: - Every destination has a way in

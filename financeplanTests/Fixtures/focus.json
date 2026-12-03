@@ -1,0 +1,612 @@
+{
+  "version": "2026-12-02b",
+  "source": "docs/superpowers/specs/2026-11-24-norviq-design-system-2-design.md §9.1 item 4; rules in docs/superpowers/plans/2026-12-02-ds2-p4-today-web.md 'Focus rules'",
+  "rules": [
+    "Inputs are evaluated on the calendar date `today` (the user's local date). Dates are yyyy-MM-dd.",
+    "budget: only when planned > 0. state 'over' when spent >= planned, else 'near' when spent >= 0.9 * planned, else no item. month = today's yyyy-MM. remaining = planned - spent (negative when over). daysLeft = days from today to the last day of the month, both inclusive. key = 'budget:<month>:<state>'.",
+    "goals: the goals whose driftState is 'behind', in input order. One item at most. goalId and title are the first such goal's; count is how many. key = 'goals-behind:' + the behind ids sorted ascending and joined with ','.",
+    "rebalance: alerts with status 'open' (the backend opens an alert at |drift| >= threshold and keeps it open until |drift| < 0.8 x threshold, so an open alert is the signal; no client threshold check). driftBasisPoints is signed (negative = under target). One item at most: the largest |driftBasisPoints| (ties: input order). params carry the signed value; copy shows the absolute value. key = 'rebalance:<alertId>'.",
+    "earnings: events whose symbol, upper-cased, is in heldSymbols upper-cased, and whose date is between today and today + 7 days, both inclusive (a window may cross a month or year end). One item at most. symbols = distinct upper-case symbols ordered by date, then symbol. date = the earliest date. key = 'earnings:<date>:' + symbols sorted ascending and joined with ','.",
+    "setup: only when setup.cardVisible is false. The first step not done, in the order add_holding, set_budget, set_goal. No item when all are done. key = 'setup:<step>'.",
+    "Priority: budget, goals, rebalance, earnings, setup. Items whose key is in `dismissed` are dropped first; then the first 3 are kept.",
+    "The fixture pins kind, key and params. Copy is per platform and is not pinned here."
+  ],
+  "cases": [
+    {
+      "name": "nothing to show",
+      "today": "2026-11-20",
+      "input": {
+        "budget": null,
+        "goals": [],
+        "alerts": [],
+        "earnings": [],
+        "heldSymbols": [],
+        "setup": {
+          "cardVisible": true,
+          "done": []
+        }
+      },
+      "dismissed": [],
+      "expected": []
+    },
+    {
+      "name": "budget near its limit",
+      "today": "2026-11-20",
+      "input": {
+        "budget": {
+          "spent": 1800,
+          "planned": 2000
+        },
+        "goals": [],
+        "alerts": [],
+        "earnings": [],
+        "heldSymbols": [],
+        "setup": {
+          "cardVisible": true,
+          "done": []
+        }
+      },
+      "dismissed": [],
+      "expected": [
+        {
+          "kind": "budget",
+          "key": "budget:2026-11:near",
+          "params": {
+            "state": "near",
+            "month": "2026-11",
+            "spent": 1800,
+            "planned": 2000,
+            "remaining": 200,
+            "daysLeft": 11
+          }
+        }
+      ]
+    },
+    {
+      "name": "budget over",
+      "today": "2026-11-30",
+      "input": {
+        "budget": {
+          "spent": 2100,
+          "planned": 2000
+        },
+        "goals": [],
+        "alerts": [],
+        "earnings": [],
+        "heldSymbols": [],
+        "setup": {
+          "cardVisible": true,
+          "done": []
+        }
+      },
+      "dismissed": [],
+      "expected": [
+        {
+          "kind": "budget",
+          "key": "budget:2026-11:over",
+          "params": {
+            "state": "over",
+            "month": "2026-11",
+            "spent": 2100,
+            "planned": 2000,
+            "remaining": -100,
+            "daysLeft": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "budget just under 90 percent shows nothing",
+      "today": "2026-11-20",
+      "input": {
+        "budget": {
+          "spent": 1799.99,
+          "planned": 2000
+        },
+        "goals": [],
+        "alerts": [],
+        "earnings": [],
+        "heldSymbols": [],
+        "setup": {
+          "cardVisible": true,
+          "done": []
+        }
+      },
+      "dismissed": [],
+      "expected": []
+    },
+    {
+      "name": "no planned budget",
+      "today": "2026-11-20",
+      "input": {
+        "budget": {
+          "spent": 500,
+          "planned": 0
+        },
+        "goals": [],
+        "alerts": [],
+        "earnings": [],
+        "heldSymbols": [],
+        "setup": {
+          "cardVisible": true,
+          "done": []
+        }
+      },
+      "dismissed": [],
+      "expected": []
+    },
+    {
+      "name": "two goals behind become one item",
+      "today": "2026-11-20",
+      "input": {
+        "budget": null,
+        "goals": [
+          {
+            "id": "g2",
+            "title": "House deposit",
+            "driftState": "behind"
+          },
+          {
+            "id": "g3",
+            "title": "Car",
+            "driftState": "on_track"
+          },
+          {
+            "id": "g1",
+            "title": "Emergency fund",
+            "driftState": "behind"
+          }
+        ],
+        "alerts": [],
+        "earnings": [],
+        "heldSymbols": [],
+        "setup": {
+          "cardVisible": true,
+          "done": []
+        }
+      },
+      "dismissed": [],
+      "expected": [
+        {
+          "kind": "goals",
+          "key": "goals-behind:g1,g2",
+          "params": {
+            "count": 2,
+            "goalId": "g2",
+            "title": "House deposit"
+          }
+        }
+      ]
+    },
+    {
+      "name": "rebalance picks the open alert with the largest absolute drift",
+      "today": "2026-11-20",
+      "input": {
+        "budget": null,
+        "goals": [],
+        "alerts": [
+          {
+            "id": "a1",
+            "scopeName": "Main",
+            "driftBasisPoints": 620,
+            "thresholdBasisPoints": 500,
+            "status": "open"
+          },
+          {
+            "id": "a2",
+            "scopeName": "Joint",
+            "driftBasisPoints": 900,
+            "thresholdBasisPoints": 500,
+            "status": "acknowledged"
+          },
+          {
+            "id": "a3",
+            "scopeName": "US dividend",
+            "driftBasisPoints": 500,
+            "thresholdBasisPoints": 500,
+            "status": "open"
+          },
+          {
+            "id": "a4",
+            "scopeName": "Tech",
+            "driftBasisPoints": 700,
+            "thresholdBasisPoints": 500,
+            "status": "open"
+          },
+          {
+            "id": "a5",
+            "scopeName": "Bonds",
+            "driftBasisPoints": -950,
+            "thresholdBasisPoints": 500,
+            "status": "open"
+          }
+        ],
+        "earnings": [],
+        "heldSymbols": [],
+        "setup": {
+          "cardVisible": true,
+          "done": []
+        }
+      },
+      "dismissed": [],
+      "expected": [
+        {
+          "kind": "rebalance",
+          "key": "rebalance:a5",
+          "params": {
+            "alertId": "a5",
+            "scopeName": "Bonds",
+            "driftBasisPoints": -950,
+            "thresholdBasisPoints": 500
+          }
+        }
+      ]
+    },
+    {
+      "name": "an open alert inside the hysteresis band still counts",
+      "today": "2026-11-20",
+      "input": {
+        "budget": null,
+        "goals": [],
+        "alerts": [
+          {
+            "id": "a6",
+            "scopeName": "Main",
+            "driftBasisPoints": 450,
+            "thresholdBasisPoints": 500,
+            "status": "open"
+          }
+        ],
+        "earnings": [],
+        "heldSymbols": [],
+        "setup": {
+          "cardVisible": true,
+          "done": []
+        }
+      },
+      "dismissed": [],
+      "expected": [
+        {
+          "kind": "rebalance",
+          "key": "rebalance:a6",
+          "params": {
+            "alertId": "a6",
+            "scopeName": "Main",
+            "driftBasisPoints": 450,
+            "thresholdBasisPoints": 500
+          }
+        }
+      ]
+    },
+    {
+      "name": "earnings for held symbols within seven days",
+      "today": "2026-11-20",
+      "input": {
+        "budget": null,
+        "goals": [],
+        "alerts": [],
+        "earnings": [
+          {
+            "symbol": "amd",
+            "date": "2026-11-25"
+          },
+          {
+            "symbol": "NVDA",
+            "date": "2026-11-21"
+          },
+          {
+            "symbol": "AAPL",
+            "date": "2026-11-22"
+          },
+          {
+            "symbol": "MSFT",
+            "date": "2026-11-28"
+          },
+          {
+            "symbol": "NVDA",
+            "date": "2026-11-19"
+          },
+          {
+            "symbol": "AMD",
+            "date": "2026-11-27"
+          }
+        ],
+        "heldSymbols": [
+          "NVDA",
+          "AMD",
+          "MSFT"
+        ],
+        "setup": {
+          "cardVisible": true,
+          "done": []
+        }
+      },
+      "dismissed": [],
+      "expected": [
+        {
+          "kind": "earnings",
+          "key": "earnings:2026-11-21:AMD,NVDA",
+          "params": {
+            "symbols": [
+              "NVDA",
+              "AMD"
+            ],
+            "date": "2026-11-21"
+          }
+        }
+      ]
+    },
+    {
+      "name": "earnings window crosses the month end; held symbols in lower case",
+      "today": "2026-11-28",
+      "input": {
+        "budget": null,
+        "goals": [],
+        "alerts": [],
+        "earnings": [
+          {
+            "symbol": "NVDA",
+            "date": "2026-12-04"
+          },
+          {
+            "symbol": "AMD",
+            "date": "2026-12-01"
+          },
+          {
+            "symbol": "NVDA",
+            "date": "2026-12-06"
+          }
+        ],
+        "heldSymbols": [
+          "nvda"
+        ],
+        "setup": {
+          "cardVisible": true,
+          "done": []
+        }
+      },
+      "dismissed": [],
+      "expected": [
+        {
+          "kind": "earnings",
+          "key": "earnings:2026-12-04:NVDA",
+          "params": {
+            "symbols": [
+              "NVDA"
+            ],
+            "date": "2026-12-04"
+          }
+        }
+      ]
+    },
+    {
+      "name": "setup shows only when the guided card is hidden",
+      "today": "2026-11-20",
+      "input": {
+        "budget": null,
+        "goals": [],
+        "alerts": [],
+        "earnings": [],
+        "heldSymbols": [],
+        "setup": {
+          "cardVisible": false,
+          "done": [
+            "add_holding"
+          ]
+        }
+      },
+      "dismissed": [],
+      "expected": [
+        {
+          "kind": "setup",
+          "key": "setup:set_budget",
+          "params": {
+            "step": "set_budget"
+          }
+        }
+      ]
+    },
+    {
+      "name": "setup all done shows nothing",
+      "today": "2026-11-20",
+      "input": {
+        "budget": null,
+        "goals": [],
+        "alerts": [],
+        "earnings": [],
+        "heldSymbols": [],
+        "setup": {
+          "cardVisible": false,
+          "done": [
+            "add_holding",
+            "set_budget",
+            "set_goal"
+          ]
+        }
+      },
+      "dismissed": [],
+      "expected": []
+    },
+    {
+      "name": "priority order and the cap of three",
+      "today": "2026-11-20",
+      "input": {
+        "budget": {
+          "spent": 1900,
+          "planned": 2000
+        },
+        "goals": [
+          {
+            "id": "g1",
+            "title": "Emergency fund",
+            "driftState": "behind"
+          }
+        ],
+        "alerts": [
+          {
+            "id": "a1",
+            "scopeName": "Main",
+            "driftBasisPoints": 620,
+            "thresholdBasisPoints": 500,
+            "status": "open"
+          }
+        ],
+        "earnings": [
+          {
+            "symbol": "NVDA",
+            "date": "2026-11-21"
+          }
+        ],
+        "heldSymbols": [
+          "NVDA"
+        ],
+        "setup": {
+          "cardVisible": false,
+          "done": []
+        }
+      },
+      "dismissed": [],
+      "expected": [
+        {
+          "kind": "budget",
+          "key": "budget:2026-11:near",
+          "params": {
+            "state": "near",
+            "month": "2026-11",
+            "spent": 1900,
+            "planned": 2000,
+            "remaining": 100,
+            "daysLeft": 11
+          }
+        },
+        {
+          "kind": "goals",
+          "key": "goals-behind:g1",
+          "params": {
+            "count": 1,
+            "goalId": "g1",
+            "title": "Emergency fund"
+          }
+        },
+        {
+          "kind": "rebalance",
+          "key": "rebalance:a1",
+          "params": {
+            "alertId": "a1",
+            "scopeName": "Main",
+            "driftBasisPoints": 620,
+            "thresholdBasisPoints": 500
+          }
+        }
+      ]
+    },
+    {
+      "name": "a dismissed item frees its slot",
+      "today": "2026-11-20",
+      "input": {
+        "budget": {
+          "spent": 1900,
+          "planned": 2000
+        },
+        "goals": [
+          {
+            "id": "g1",
+            "title": "Emergency fund",
+            "driftState": "behind"
+          }
+        ],
+        "alerts": [
+          {
+            "id": "a1",
+            "scopeName": "Main",
+            "driftBasisPoints": 620,
+            "thresholdBasisPoints": 500,
+            "status": "open"
+          }
+        ],
+        "earnings": [
+          {
+            "symbol": "NVDA",
+            "date": "2026-11-21"
+          }
+        ],
+        "heldSymbols": [
+          "NVDA"
+        ],
+        "setup": {
+          "cardVisible": false,
+          "done": []
+        }
+      },
+      "dismissed": [
+        "budget:2026-11:near"
+      ],
+      "expected": [
+        {
+          "kind": "goals",
+          "key": "goals-behind:g1",
+          "params": {
+            "count": 1,
+            "goalId": "g1",
+            "title": "Emergency fund"
+          }
+        },
+        {
+          "kind": "rebalance",
+          "key": "rebalance:a1",
+          "params": {
+            "alertId": "a1",
+            "scopeName": "Main",
+            "driftBasisPoints": 620,
+            "thresholdBasisPoints": 500
+          }
+        },
+        {
+          "kind": "earnings",
+          "key": "earnings:2026-11-21:NVDA",
+          "params": {
+            "symbols": [
+              "NVDA"
+            ],
+            "date": "2026-11-21"
+          }
+        }
+      ]
+    },
+    {
+      "name": "a dismissal ends when the data changes",
+      "today": "2026-11-29",
+      "input": {
+        "budget": {
+          "spent": 2050,
+          "planned": 2000
+        },
+        "goals": [],
+        "alerts": [],
+        "earnings": [],
+        "heldSymbols": [],
+        "setup": {
+          "cardVisible": true,
+          "done": []
+        }
+      },
+      "dismissed": [
+        "budget:2026-11:near"
+      ],
+      "expected": [
+        {
+          "kind": "budget",
+          "key": "budget:2026-11:over",
+          "params": {
+            "state": "over",
+            "month": "2026-11",
+            "spent": 2050,
+            "planned": 2000,
+            "remaining": -50,
+            "daysLeft": 2
+          }
+        }
+      ]
+    }
+  ]
+}

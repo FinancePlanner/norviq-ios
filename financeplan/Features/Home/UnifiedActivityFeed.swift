@@ -83,6 +83,10 @@ struct UnifiedActivityFeed: View {
   var portfolioCurrencyCode: String? = nil
   /// The budget's currency, for expense activity and recent spend.
   var spendingCurrencyCode: String? = nil
+  /// Rows shown; nil shows every loaded activity (the existing behaviour).
+  var limit: Int?
+  /// Today's "Recent activity" title, with a "See all" action when this is set.
+  var onSeeAll: (() -> Void)?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   /// An activity's amount in the currency its kind of data is kept in:
@@ -134,24 +138,69 @@ struct UnifiedActivityFeed: View {
     }
   }
 
+  /// Recent spend and the health ring belong to the full feed only; Today's
+  /// limited "Recent activity" shows the rows and nothing else.
+  static func showsExtras(limit: Int?) -> Bool { limit == nil }
+
+  /// What the rows area shows. A failed load is an error with a retry, never
+  /// the empty state; rows already loaded stay up.
+  enum RowsState: Equatable { case loading, failed, empty, rows }
+
+  static func rowsState(isLoading: Bool, hasActivities: Bool, errorMessage: String?) -> RowsState {
+    if hasActivities { return .rows }
+    if isLoading { return .loading }
+    return errorMessage == nil ? .empty : .failed
+  }
+
+  private var visibleActivities: [UserActivityResponse] {
+    guard let limit else { return viewModel.activities }
+    return Array(viewModel.activities.prefix(max(limit, 0)))
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text("Activity")
-        .font(.title2.bold())
+      // The full feed is a screen of its own, titled in the navigation bar.
+      if limit != nil {
+        HStack {
+          Text("Recent activity")
+            .typography(.headline)
+            .accessibilityAddTraits(.isHeader)
+          Spacer()
+          if let onSeeAll {
+            Button(action: onSeeAll) {
+              Text("See all")
+                .typography(.small, weight: .semibold)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(AppTheme.Colors.tint)
+            .accessibilityIdentifier("today.activity.seeAll")
+          }
+        }
+      }
 
       VStack(spacing: 0) {
-        if viewModel.isLoading && viewModel.activities.isEmpty {
+        let state = Self.rowsState(
+          isLoading: viewModel.isLoading, hasActivities: !viewModel.activities.isEmpty,
+          errorMessage: viewModel.errorMessage)
+        if state == .loading {
           ProgressView()
             .padding()
             .frame(maxWidth: .infinity, minHeight: 160)
-        } else if viewModel.activities.isEmpty {
+        } else if state == .failed {
+          ErrorRetryView(message: String(localized: "Activity could not be loaded.")) {
+            Task { await viewModel.loadActivities() }
+          }
+          .frame(maxWidth: .infinity, minHeight: 160)
+        } else if state == .empty {
           Text("No recent activity")
             .font(.subheadline)
             .foregroundStyle(.secondary)
             .padding()
             .frame(maxWidth: .infinity, minHeight: 160)
         } else {
-          ForEach(viewModel.activities) { activity in
+          ForEach(visibleActivities) { activity in
             HStack(spacing: 16) {
               Circle()
                 .fill(activity.isGrowth ? AppTheme.Colors.gain.opacity(0.2) : AppTheme.Colors.loss.opacity(0.2))
@@ -190,7 +239,7 @@ struct UnifiedActivityFeed: View {
             }
             .padding(.vertical, 12)
 
-            if activity.id != viewModel.activities.last?.id {
+            if activity.id != visibleActivities.last?.id {
               Divider()
                 .padding(.leading, 60)
             }
@@ -198,7 +247,7 @@ struct UnifiedActivityFeed: View {
         }
       }
 
-      if !recentExpenses.isEmpty {
+      if Self.showsExtras(limit: limit), !recentExpenses.isEmpty {
         VStack(alignment: .leading, spacing: 12) {
           Text("Recent spend")
             .font(.headline)
@@ -226,36 +275,52 @@ struct UnifiedActivityFeed: View {
         }
       }
 
-      HStack(spacing: 16) {
-        ZStack {
-          Circle()
-            .stroke(Color.gray.opacity(0.2), lineWidth: 6)
-          Circle()
-            .trim(from: 0, to: financialHealthCardState.ringProgress)
-            .stroke(healthTint, style: StrokeStyle(lineWidth: 6, lineCap: .round))
-            .rotationEffect(.degrees(-90))
-            .animation(reduceMotion ? nil : AppMotion.dataReveal, value: financialHealthCardState.ringProgress)
-          Text(financialHealthCardState.scoreText)
-            .font(.headline)
+      if Self.showsExtras(limit: limit) {
+        HStack(spacing: 16) {
+          ZStack {
+            Circle()
+              .stroke(Color.gray.opacity(0.2), lineWidth: 6)
+            Circle()
+              .trim(from: 0, to: financialHealthCardState.ringProgress)
+              .stroke(healthTint, style: StrokeStyle(lineWidth: 6, lineCap: .round))
+              .rotationEffect(.degrees(-90))
+              .animation(reduceMotion ? nil : AppMotion.dataReveal, value: financialHealthCardState.ringProgress)
+            Text(financialHealthCardState.scoreText)
+              .font(.headline)
+          }
+          .frame(width: 50, height: 50)
+  
+          VStack(alignment: .leading, spacing: 4) {
+            Text(financialHealthCardState.summaryText)
+              .font(.headline)
+              .foregroundStyle(healthTint)
+            Text("Financial Health")
+              .font(.subheadline)
+              .foregroundStyle(.secondary)
+          }
+          Spacer()
         }
-        .frame(width: 50, height: 50)
-
-        VStack(alignment: .leading, spacing: 4) {
-          Text(financialHealthCardState.summaryText)
-            .font(.headline)
-            .foregroundStyle(healthTint)
-          Text("Financial Health")
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-        }
-        Spacer()
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, minHeight: 112, alignment: .leading)
+        .redacted(reason: isFinancialHealthLoading ? .placeholder : [])
+        .scaleEffect(reduceMotion ? 1 : isFinancialHealthLoading ? 0.99 : 1)
+        .opacity(isFinancialHealthLoading ? 0.9 : 1)
+        .appAnimation(AppMotion.state, value: isFinancialHealthLoading)
       }
-      .padding(.vertical, 4)
-      .frame(maxWidth: .infinity, minHeight: 112, alignment: .leading)
-      .redacted(reason: isFinancialHealthLoading ? .placeholder : [])
-      .scaleEffect(reduceMotion ? 1 : isFinancialHealthLoading ? 0.99 : 1)
-      .opacity(isFinancialHealthLoading ? 0.9 : 1)
-      .appAnimation(AppMotion.state, value: isFinancialHealthLoading)
     }
+  }
+}
+
+extension UnifiedActivityFeed {
+  /// Today's "Recent activity": the first `limit` rows, without recent spend or
+  /// the health ring, which the limited feed never shows.
+  init(
+    limit: Int, viewModel: ActivityViewModel, portfolioCurrencyCode: String?, spendingCurrencyCode: String?,
+    onSeeAll: (() -> Void)?
+  ) {
+    self.init(
+      viewModel: viewModel, recentExpenses: [], financialHealth: nil, isFinancialHealthLoading: false,
+      financialHealthUnavailable: false, portfolioCurrencyCode: portfolioCurrencyCode,
+      spendingCurrencyCode: spendingCurrencyCode, limit: limit, onSeeAll: onSeeAll)
   }
 }

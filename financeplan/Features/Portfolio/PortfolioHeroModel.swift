@@ -41,6 +41,30 @@ struct PortfolioHeroModel: Equatable {
   let seriesCurrencyCode: String?
   /// "Excludes 1 unpriced holding": the total leaves out holdings with no price.
   let unpricedCaption: String?
+  /// True when the figures could not be loaded or trusted (a failed fetch, or
+  /// mixed currencies with no subtotals). The view shows a retry, not zeros.
+  var loadFailed = false
+  /// Today only: a fresh series of one or two points, drawn as points with no
+  /// line, fill or change (§ 5.5.6). Empty whenever `points` is not.
+  var sparsePoints: [ChartDataPoint] = []
+
+  /// What VoiceOver says for the chart: "Portfolio up 10.0 percent over 1 month,
+  /// from €100.00 to €110.00" (§ 5.6). Nil when there is no change to describe.
+  var accessibilitySummary: String? {
+    guard deltaText != nil, let basis = basisText, let first = points.first?.value,
+      let last = points.last?.value, first > 0
+    else { return nil }
+    let locale = MoneyFormatter.defaultLocale
+    let percent = MoneyFormatter.normalise(
+      (abs(last - first) / first * 100).formatted(.number.precision(.fractionLength(1)).locale(locale)))
+    let from = MoneyFormatter.string(first, currencyCode: currencyCode, locale: locale)
+    let to = MoneyFormatter.string(last, currencyCode: currencyCode, locale: locale)
+    switch direction {
+    case .up: return String(localized: "Portfolio up \(percent) percent over \(basis), from \(from) to \(to)")
+    case .down: return String(localized: "Portfolio down \(percent) percent over \(basis), from \(from) to \(to)")
+    case .flat: return String(localized: "Portfolio unchanged over \(basis), from \(from) to \(to)")
+    }
+  }
 
   /// Fewer points than this is "too little history" for a line or a change.
   static let minimumTrendPoints = 3
@@ -176,6 +200,55 @@ struct PortfolioHeroModel: Equatable {
       locale: locale,
       liveTotal: reportTotal
     )
+  }
+
+  /// Today's hero: the unscoped series for `range`, labelled with `account.code`
+  /// (never `performance.baseCurrency`, which the backend always reports as USD).
+  /// For `account.mixed` it carries `subtotals` (sorted by code), no chart and no
+  /// delta. An empty or stale series falls back to the live total, the single
+  /// entry of `subtotals` in `account.code` (D12).
+  static func forToday(
+    performance: PortfolioPerformanceResponse?,
+    range: PortfolioScreen.TimeRange,
+    account: AccountCurrency,
+    subtotals: [String: Double],
+    now: Date,
+    locale: Locale
+  ) -> PortfolioHeroModel {
+    if account.mixed {
+      // Mixed is decided by the account alone. The unscoped series is in one
+      // currency, so it never feeds a mixed hero: no chart, no change, no
+      // series-derived headline. A zero subtotal is a subtotal, not a gap.
+      let texts = subtotals.keys.compactMap { key in MoneyFormatter.resolvedCode(key) }.sorted().map { code in
+        MoneyFormatter.string(subtotals[code] ?? 0, currencyCode: code, locale: locale)
+      }
+      return PortfolioHeroModel(
+        valueText: nil, subtotalTexts: texts, deltaText: nil, basisText: nil, direction: .flat,
+        asOfText: nil,
+        historyCaption: String(localized: "Not converted. A combined total needs exchange rates (coming)."),
+        points: [], currencyCode: nil, seriesCurrencyCode: nil, unpricedCaption: nil)
+    }
+    // The live total exists only when every summed portfolio is in the account currency.
+    let liveTotal = account.code.flatMap { code in subtotals.count == 1 ? subtotals[code] : nil }
+    // Always relabelled (even with no series) so a zero live total still prints
+    // in the account currency, never "0.00 —".
+    let relabelled = PortfolioPerformanceResponse(
+      baseCurrency: account.code ?? "", points: performance?.points ?? [], range: performance?.range,
+      asOf: performance?.asOf, changes: performance?.changes)
+    // Naming the code in `holdingsByCurrency` labels a non-zero live total too.
+    let holdings = account.code.flatMap { code in liveTotal.map { [code: $0] } } ?? [:]
+    let model = make(
+      performance: relabelled, holdingsByCurrency: holdings, range: range, now: now, locale: locale,
+      liveTotal: liveTotal)
+    // Fewer than three fresh points: the points only, one or two alike (§ 5.5.6).
+    // No line and no change; the caption says why.
+    let series = parse(relabelled.points)
+    guard model.points.isEmpty, model.asOfText == nil, !series.isEmpty, series.count < minimumTrendPoints else {
+      return model
+    }
+    var sparse = model
+    sparse.sparsePoints = series.map { ChartDataPoint(date: $0.date, value: $0.value) }
+    return sparse
   }
 
   /// One holding as the rows know it.

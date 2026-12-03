@@ -10,8 +10,12 @@ struct ErrorRetryView: View {
         } description: {
             Text(message)
         } actions: {
-            Button("Try Again", action: onRetry)
-                .buttonStyle(.bordered)
+            Button(action: onRetry) {
+                // The label, not the button: an outer frame would not grow the hit area.
+                Text("Try Again")
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.bordered)
         }
     }
 }

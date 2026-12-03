@@ -30,6 +30,9 @@ struct GuidedSpotlightOverlay: View {
             scrim(container: proxy.size, hole: hole)
           }
           bubble(step: step)
+            // Names the framed control, so a UI test can tell the hub row from Goals' button.
+            .accessibilityIdentifier(
+              "guided.spotlight.\(anchors.target(for: step.targets, on: activeTab)?.rawValue ?? "none")")
             .padding(.horizontal, 20)
             .padding(.bottom, 96)
         }
