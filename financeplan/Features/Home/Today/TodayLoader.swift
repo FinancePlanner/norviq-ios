@@ -236,7 +236,13 @@ private let todayLoaderLogger = Logger(
   private func fetchPortfolios() async -> [Portfolio]? {
     do {
       let items = try await reporting.portfolios()
-      return Self.countedPortfolios(items, userID: await currentUserID())
+      let userID = await currentUserID()
+      // Without the user the owned set is unknown: a failure (retry), never "no portfolios".
+      guard !userID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        todayLoaderLogger.error("portfolios: no current user ID")
+        return nil
+      }
+      return Self.countedPortfolios(items, userID: userID)
     } catch {
       todayLoaderLogger.error("portfolios failed: \(error.localizedDescription, privacy: .public)")
       return nil

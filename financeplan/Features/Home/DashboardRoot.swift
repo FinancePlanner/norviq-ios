@@ -70,10 +70,16 @@ struct DashboardRoot: View {
             scrollProxy.scrollTo(Self.goalCardScrollID, anchor: .center)
           }
         }
-        // A brief push or link: bring the card into view.
+        // A brief push or link: bring the card into view. A search in progress
+        // gives way first, since results replace the card.
         .onChange(of: marketBriefRouter.openCount) {
-          withAnimation(reduceMotion ? AppMotion.reduced : AppMotion.structural) {
-            scrollProxy.scrollTo(MarketBriefCard.scrollID, anchor: .top)
+          let wasSearching = Self.isSearching(searchViewModel.query)
+          if wasSearching { searchViewModel.query = "" }
+          Task {
+            if wasSearching { await Task.yield() }
+            withAnimation(reduceMotion ? AppMotion.reduced : AppMotion.structural) {
+              scrollProxy.scrollTo(MarketBriefCard.scrollID, anchor: .top)
+            }
           }
         }
       }
@@ -213,7 +219,7 @@ struct DashboardRoot: View {
           )
         }
 
-        // Always present: a brief push must land on a card.
+        // Outside every condition but search: a brief push must land on a card.
         MarketBriefCard(viewModel: marketBriefViewModel)
 
         if let state = loader?.state {
@@ -304,6 +310,8 @@ struct DashboardRoot: View {
     async let activityLoad: Void = activityViewModel.loadActivities()
     async let budgetLoad: Void = budgetStore.load(force: force)
     _ = await (todayLoad, insightsLoad, activityLoad, budgetLoad)
+    // The budget's currency may have arrived after the load read it.
+    loader.refreshContext()
     hasLoadedContent = true
   }
 
