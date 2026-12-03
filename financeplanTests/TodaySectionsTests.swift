@@ -82,4 +82,53 @@ final class TodaySectionsTests: XCTestCase {
     let src = try source("Features/Home/Today/TodayHeroSection.swift")
     XCTAssertTrue(src.contains("model.unpricedCaption"))
   }
+
+  // MARK: - Focus, This month
+
+  func testFocusSectionHiddenWhenEmpty() {
+    XCTAssertFalse(TodayFocusSection.isVisible(items: []))
+  }
+
+  func testFocusRowsHaveDismissAction() throws {
+    let src = try source("Features/Home/Today/TodayFocusSection.swift")
+    XCTAssertTrue(src.contains(".swipeActions"))
+    XCTAssertTrue(src.contains("accessibilityAction(named:"))
+    XCTAssertTrue(src.contains("Dismiss"))
+  }
+
+  func testThisMonthNoBudgetCopy() {
+    let month = TodayState.ThisMonth(month: "2026-11", spending: nil, goals: nil)
+    let title = TodayThisMonthSection.spendingTitle(month, locale: locale)
+    XCTAssertEqual(title, "Set your November budget")
+    XCTAssertFalse(title.contains("0% of"))
+  }
+
+  func testThisMonthSpendingText() {
+    let spending = TodayThisMonthSpending(
+      spent: 1587, planned: 2000, remaining: 413, daysLeft: 11, currency: "EUR")
+    XCTAssertEqual(TodayThisMonthSection.spentOfText(spending, locale: locale), "€1,587.00 of €2,000.00")
+    XCTAssertEqual(TodayThisMonthSection.leftText(spending, locale: locale), "€413.00 left")
+    XCTAssertEqual(TodayThisMonthSection.paceText(spending, locale: locale), "11 days · €37.55/day")
+  }
+
+  func testThisMonthOverBudgetHasNoPace() {
+    let spending = TodayThisMonthSpending(
+      spent: 2100, planned: 2000, remaining: -100, daysLeft: 5, currency: "EUR")
+    XCTAssertEqual(TodayThisMonthSection.leftText(spending, locale: locale), "€100.00 over")
+    XCTAssertEqual(TodayThisMonthSection.paceText(spending, locale: locale), "5 days")
+  }
+
+  func testThisMonthMissingCurrencyPrintsDash() {
+    let spending = TodayThisMonthSpending(
+      spent: 10, planned: 20, remaining: 10, daysLeft: 1, currency: nil)
+    XCTAssertEqual(
+      TodayThisMonthSection.spentOfText(spending, locale: locale),
+      "10.00\u{00A0}\u{2014} of 20.00\u{00A0}\u{2014}")
+  }
+
+  func testThisMonthGoalsText() {
+    XCTAssertEqual(
+      TodayThisMonthSection.goalsText(.init(active: 3, behind: 1), locale: locale), "3 active, 1 behind")
+    XCTAssertEqual(TodayThisMonthSection.goalsText(nil, locale: locale), "No goals yet")
+  }
 }

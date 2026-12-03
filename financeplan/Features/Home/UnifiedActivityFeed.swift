@@ -83,6 +83,10 @@ struct UnifiedActivityFeed: View {
   var portfolioCurrencyCode: String? = nil
   /// The budget's currency, for expense activity and recent spend.
   var spendingCurrencyCode: String? = nil
+  /// Rows shown; nil shows every loaded activity (the existing behaviour).
+  var limit: Int?
+  /// Today's "Recent activity" title, with a "See all" action when this is set.
+  var onSeeAll: (() -> Void)?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   /// An activity's amount in the currency its kind of data is kept in:
@@ -134,10 +138,34 @@ struct UnifiedActivityFeed: View {
     }
   }
 
+  private var visibleActivities: [UserActivityResponse] {
+    guard let limit else { return viewModel.activities }
+    return Array(viewModel.activities.prefix(max(limit, 0)))
+  }
+
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text("Activity")
-        .font(.title2.bold())
+      if limit == nil {
+        Text("Activity")
+          .font(.title2.bold())
+      } else {
+        HStack {
+          Text("Recent activity")
+            .typography(.headline)
+            .accessibilityAddTraits(.isHeader)
+          Spacer()
+          if let onSeeAll {
+            Button(action: onSeeAll) {
+              Text("See all")
+                .typography(.small, weight: .semibold)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(AppTheme.Colors.tint)
+          }
+        }
+      }
 
       VStack(spacing: 0) {
         if viewModel.isLoading && viewModel.activities.isEmpty {
@@ -151,7 +179,7 @@ struct UnifiedActivityFeed: View {
             .padding()
             .frame(maxWidth: .infinity, minHeight: 160)
         } else {
-          ForEach(viewModel.activities) { activity in
+          ForEach(visibleActivities) { activity in
             HStack(spacing: 16) {
               Circle()
                 .fill(activity.isGrowth ? AppTheme.Colors.gain.opacity(0.2) : AppTheme.Colors.loss.opacity(0.2))
@@ -190,7 +218,7 @@ struct UnifiedActivityFeed: View {
             }
             .padding(.vertical, 12)
 
-            if activity.id != viewModel.activities.last?.id {
+            if activity.id != visibleActivities.last?.id {
               Divider()
                 .padding(.leading, 60)
             }
