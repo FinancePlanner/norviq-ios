@@ -15746,7 +15746,14 @@
       }
     },
     "Portfolio value" : {
-
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valor da carteira"
+          }
+        }
+      }
     },
     "Portfolio value percentile fan" : {
       "comment" : "A chart that shows the distribution of portfolio values.",
@@ -25030,6 +25037,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Substitui o seu %@ existente"
+          }
+        }
+      }
+    },
+    "Portfolio up %@ percent over %@, from %@ to %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carteira com subida de %@ por cento em %@, de %@ para %@"
+          }
+        }
+      }
+    },
+    "Portfolio down %@ percent over %@, from %@ to %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carteira com descida de %@ por cento em %@, de %@ para %@"
+          }
+        }
+      }
+    },
+    "Portfolio unchanged over %@, from %@ to %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carteira inalterada em %@, de %@ para %@"
+          }
+        }
+      }
+    },
+    "Portfolio value could not be loaded." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível carregar o valor da carteira."
           }
         }
       }

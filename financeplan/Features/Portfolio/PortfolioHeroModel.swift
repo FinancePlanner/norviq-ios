@@ -45,6 +45,24 @@ struct PortfolioHeroModel: Equatable {
   /// mixed currencies with no subtotals). The view shows a retry, not zeros.
   var loadFailed = false
 
+  /// What VoiceOver says for the chart: "Portfolio up 10.0 percent over 1 month,
+  /// from €100.00 to €110.00" (§ 5.6). Nil when there is no change to describe.
+  var accessibilitySummary: String? {
+    guard deltaText != nil, let basis = basisText, let first = points.first?.value,
+      let last = points.last?.value, first > 0
+    else { return nil }
+    let locale = MoneyFormatter.defaultLocale
+    let percent = MoneyFormatter.normalise(
+      (abs(last - first) / first * 100).formatted(.number.precision(.fractionLength(1)).locale(locale)))
+    let from = MoneyFormatter.string(first, currencyCode: currencyCode, locale: locale)
+    let to = MoneyFormatter.string(last, currencyCode: currencyCode, locale: locale)
+    switch direction {
+    case .up: return String(localized: "Portfolio up \(percent) percent over \(basis), from \(from) to \(to)")
+    case .down: return String(localized: "Portfolio down \(percent) percent over \(basis), from \(from) to \(to)")
+    case .flat: return String(localized: "Portfolio unchanged over \(basis), from \(from) to \(to)")
+    }
+  }
+
   /// Fewer points than this is "too little history" for a line or a change.
   static let minimumTrendPoints = 3
 
