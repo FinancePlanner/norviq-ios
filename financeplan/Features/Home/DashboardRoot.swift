@@ -41,6 +41,13 @@ struct DashboardRoot: View {
     TodayGreeting.text(hour: Calendar.current.component(.hour, from: Date()))
   }
 
+  /// Today is loaded only when a load ran to the end, uncancelled, and left a
+  /// state to show. A `.task` cancelled by a push (bell, avatar, a notification)
+  /// therefore loads again when Today reappears, instead of a lasting skeleton.
+  static func didLoad(cancelled: Bool, hasState: Bool) -> Bool {
+    !cancelled && hasState
+  }
+
   /// Results replace the sections while the query has any text.
   static func isSearching(_ query: String) -> Bool {
     !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -291,7 +298,9 @@ struct DashboardRoot: View {
     _ = await (todayLoad, insightsLoad, activityLoad, budgetLoad)
     // The budget's currency may have arrived after the load read it.
     loader.refreshContext()
-    hasLoadedContent = true
+    if Self.didLoad(cancelled: Task.isCancelled, hasState: loader.state != nil) {
+      hasLoadedContent = true
+    }
   }
 
   /// Nothing on Today shows the insights any more; the budget streak in them

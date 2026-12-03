@@ -249,6 +249,7 @@ jobs:
             -only-testing:financeplanTests/TodayStateTests \
             -only-testing:financeplanTests/TodaySectionsTests \
             -only-testing:financeplanTests/TodayAssemblyTests \
+            -only-testing:financeplanTests/TodayLoaderTests \
             -only-testing:financeplanTests/FocusCopyTests \
             -only-testing:financeplanTests/GuidedStartCoordinatorTests \
             -only-testing:financeplanTests/BudgetCurrencyTests \

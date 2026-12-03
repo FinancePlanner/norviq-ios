@@ -131,7 +131,7 @@ final class TodayStateTests: XCTestCase {
     XCTAssertNil(input.budget)
     XCTAssertEqual(input.setup, FocusInput.Setup(cardVisible: true, done: ["add_holding"]))
 
-    raw.goals = [.init(id: "g1", title: "House", driftState: "behind", fraction: 0.2)]
+    raw.goals = [.init(id: "g1", title: "House", driftState: "behind")]
     raw.budget = .init(spent: 10, planned: 20, currency: "EUR")
     input = make(raw).focusInput
     XCTAssertEqual(input.goals, [.init(id: "g1", title: "House", driftState: "behind")])
@@ -150,8 +150,8 @@ final class TodayStateTests: XCTestCase {
     var raw = TodayRaw()
     raw.budget = .init(spent: 1587, planned: 2000, currency: "EUR")
     raw.goals = [
-      .init(id: "a", title: "A", driftState: "behind", fraction: 0.1),
-      .init(id: "b", title: "B", driftState: "on_track", fraction: 0.5)
+      .init(id: "a", title: "A", driftState: "behind"),
+      .init(id: "b", title: "B", driftState: "on_track")
     ]
     let month = make(raw).thisMonth
     XCTAssertEqual(month.month, "2026-11")

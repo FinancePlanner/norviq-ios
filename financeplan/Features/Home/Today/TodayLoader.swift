@@ -19,55 +19,37 @@ private let todayLoaderLogger = Logger(
   /// A brief line longer than this is not a headline.
   static let maxHeadlineLength = 90
 
-  private let reporting: any PortfolioReportingServicing
-  private let stocks: any StockServicing
-  private let goals: any GoalPlanningServicing
-  private let rebalancing: any RebalancingServicing
-  private let market: any MarketDataServicing
-  private let expenses: any ExpensesServicing
+  /// Every network call the loader makes. Injected so tests can order overlapping
+  /// loads; `live()` wires the app's services.
+  private let fetches: Fetches
   /// Settable: the shell creates the coordinator after Today first appears.
   /// Call `refreshContext()` after setting it.
   var guided: GuidedStartCoordinator?
   private let budgetStore: BudgetPlannerViewModel?
   private let brief: MarketBriefViewModel?
-  private let currentUserID: @MainActor () async -> String
   private let now: @MainActor () -> Date
   private let calendar: Calendar
   private var raw: TodayRaw?
   /// The range `raw.performance` was fetched for; the hero is built with this, not the live `range`.
-  private var fetchedRange: ChartRange = .oneMonth
-  /// Bumped per performance request; only the newest response is committed.
+  private(set) var fetchedRange: ChartRange = .oneMonth
+  /// Bumped per performance request (load or hero reload); only the newest response is committed.
   private var heroGeneration = 0
-  /// A `reloadHero()` that arrived while the initial load ran. It is queued and
-  /// runs when the load finishes, so the user's range choice is never lost.
-  private var heroReloadQueued = false
+  /// Bumped per `load()`. Only the newest load commits and clears `isLoading`;
+  /// an older one that finishes later drops its results.
+  private var loadToken = 0
 
   init(
-    reporting: any PortfolioReportingServicing = Container.shared.portfolioReportingService(),
-    stocks: any StockServicing = Container.shared.stockService(),
-    goals: any GoalPlanningServicing = Container.shared.goalPlanningService(),
-    rebalancing: any RebalancingServicing = Container.shared.rebalancingService(),
-    market: any MarketDataServicing = Container.shared.marketDataService(),
-    expenses: any ExpensesServicing = Container.shared.expensesService(),
+    fetches: Fetches = .live(),
     guided: GuidedStartCoordinator? = nil,
     budgetStore: BudgetPlannerViewModel? = nil,
     brief: MarketBriefViewModel? = nil,
-    currentUserID: @MainActor @escaping () async -> String = {
-      await Container.shared.authSessionStore().currentUserID
-    },
     now: @MainActor @escaping () -> Date = { Date() },
     calendar: Calendar = .current
   ) {
-    self.reporting = reporting
-    self.stocks = stocks
-    self.goals = goals
-    self.rebalancing = rebalancing
-    self.market = market
-    self.expenses = expenses
+    self.fetches = fetches
     self.guided = guided
     self.budgetStore = budgetStore
     self.brief = brief
-    self.currentUserID = currentUserID
     self.now = now
     self.calendar = calendar
   }
@@ -77,8 +59,12 @@ private let todayLoaderLogger = Logger(
   // freed was not allocated) on the iOS 26 simulator.
   nonisolated deinit {}
 
-  /// Everything, in parallel; each failure becomes nil. A cancelled load commits nothing.
+  /// Everything, in parallel; each failure becomes nil. Only the newest load
+  /// commits; a cancelled one commits nothing. A range picked while it ran is
+  /// fetched right after it commits.
   func load() async {
+    loadToken += 1
+    let token = loadToken
     isLoading = true
     let today = now()
     let fetched = range
@@ -118,26 +104,24 @@ private let todayLoaderLogger = Logger(
     next.heldSymbols = await held
     next.guided = Self.setup(from: guided)
     next.briefHeadline = Self.briefHeadline(brief?.latest)
-    // A cancelled load's nils are not failures: drop them.
-    if !Task.isCancelled {
-      raw = next
-      fetchedRange = fetched
-      rebuild()
-    }
+
+    // A newer load owns the state and the loading flag.
+    guard token == loadToken else { return }
     isLoading = false
-    if heroReloadQueued {
-      heroReloadQueued = false
-      if !Task.isCancelled { await reloadHero() }
-    }
+    // A cancelled load's nils are not failures: drop them.
+    guard !Task.isCancelled else { return }
+    raw = next
+    fetchedRange = fetched
+    rebuild()
+    // The picker moved while this load ran: fetch what it shows now.
+    if range != fetchedRange { await reloadHero() }
   }
 
-  /// Performance only, for a range change. While the initial load runs it is
-  /// queued and runs right after it; overlapping reloads keep only the newest response.
+  /// Performance only, for a range change. While a load runs it does nothing:
+  /// that load fetches the current range when it commits. Overlapping reloads
+  /// keep only the newest response.
   func reloadHero() async {
-    if isLoading {
-      heroReloadQueued = true
-      return
-    }
+    guard !isLoading else { return }
     guard var current = raw else { return }
     let requested = range
     heroGeneration += 1
@@ -226,17 +210,17 @@ private let todayLoaderLogger = Logger(
       spent: summary.actual, planned: summary.planned, currency: MoneyFormatter.resolvedCode(currency))
   }
 
+  /// "yyyy-MM-dd" in `calendar`'s time zone (one implementation, in `TodayState`).
   static func dayString(_ date: Date, calendar: Calendar) -> String {
-    let parts = calendar.dateComponents([.year, .month, .day], from: date)
-    return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    TodayState.dayString(date, calendar: calendar)
   }
 
   // MARK: - Fetches (each failure is nil)
 
   private func fetchPortfolios() async -> [Portfolio]? {
     do {
-      let items = try await reporting.portfolios()
-      let userID = await currentUserID()
+      let items = try await fetches.portfolios()
+      let userID = await fetches.currentUserID()
       // Without the user the owned set is unknown: a failure (retry), never "no portfolios".
       guard !userID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
         todayLoaderLogger.error("portfolios: no current user ID")
@@ -251,7 +235,7 @@ private let todayLoaderLogger = Logger(
 
   private func fetchPerformance(range: String) async -> PortfolioPerformanceResponse? {
     do {
-      return try await stocks.fetchPortfolioPerformance(portfolioListId: nil, range: range)
+      return try await fetches.performance(range)
     } catch {
       todayLoaderLogger.error("performance failed: \(error.localizedDescription, privacy: .public)")
       return nil
@@ -261,10 +245,11 @@ private let todayLoaderLogger = Logger(
   /// Fetches one summary per portfolio (a failed one is nil) and sums them (D12).
   private func fetchSubtotals(_ portfolios: [Portfolio]?) async -> [String: Double] {
     guard let portfolios, !portfolios.isEmpty, portfolios.count <= Self.maxSummaryPortfolios else { return [:] }
-    let stocks = stocks
+    let summary = fetches.summary
     let summaries = await withTaskGroup(of: (Int, PortfolioSummaryResponse?).self) { group in
       for (index, portfolio) in portfolios.enumerated() {
-        group.addTask { (index, try? await stocks.fetchPortfolioSummary(portfolioListId: portfolio.id)) }
+        let id = portfolio.id
+        group.addTask { (index, try? await summary(id)) }
       }
       var all = [PortfolioSummaryResponse?](repeating: nil, count: portfolios.count)
       for await (index, summary) in group { all[index] = summary }
@@ -293,7 +278,7 @@ private let todayLoaderLogger = Logger(
 
   private func fetchBudgetSummaries(from: String, to: String) async -> [BudgetMonthSummaryResponse]? {
     do {
-      return try await expenses.getReportsOverview(from: from, to: to).monthlySummaries
+      return try await fetches.budgetSummaries(from, to)
     } catch {
       todayLoaderLogger.error("budget failed: \(error.localizedDescription, privacy: .public)")
       return nil
@@ -302,13 +287,7 @@ private let todayLoaderLogger = Logger(
 
   private func fetchGoals() async -> [TodayRaw.Goal]? {
     do {
-      return try await goals.overview().items
-        .filter { $0.goal.status == .active }
-        .map {
-          TodayRaw.Goal(
-            id: $0.goal.id, title: $0.goal.name, driftState: $0.progress.driftState.rawValue,
-            fraction: $0.progress.percentComplete)
-        }
+      return try await fetches.goals()
     } catch {
       todayLoaderLogger.error("goals failed: \(error.localizedDescription, privacy: .public)")
       return nil
@@ -316,19 +295,63 @@ private let todayLoaderLogger = Logger(
   }
 
   private func fetchAlerts() async -> [RebalancingAlert]? {
-    try? await rebalancing.alerts()
+    try? await fetches.alerts()
   }
 
   private func fetchEarnings(from: String, to: String) async -> [EarningsEvent]? {
-    try? await market.fetchEarningsCalendar(from: from, to: to)
+    try? await fetches.earnings(from, to)
   }
 
-  /// The unscoped call covers the default portfolio only (accepted limitation, same on web).
   private func fetchHeldSymbols() async -> [String]? {
-    do {
-      return try await stocks.fetchPortfolio(portfolioListId: nil, cursor: nil, limit: 200).items.map(\.symbol)
-    } catch {
-      return nil
+    try? await fetches.heldSymbols()
+  }
+}
+
+// MARK: - Injected fetches
+
+extension TodayLoader {
+  /// The calls behind Today, one closure each. A thrown error becomes nil in `TodayRaw`.
+  struct Fetches {
+    var portfolios: @MainActor () async throws -> [Portfolio]
+    var currentUserID: @MainActor () async -> String
+    /// The unscoped performance series for a wire range ("1M").
+    var performance: @MainActor (_ range: String) async throws -> PortfolioPerformanceResponse
+    /// One portfolio's summary, by portfolio ID.
+    var summary: @MainActor (_ portfolioID: String) async throws -> PortfolioSummaryResponse
+    /// Monthly budget summaries between two "yyyy-MM-dd" days.
+    var budgetSummaries: @MainActor (_ from: String, _ to: String) async throws -> [BudgetMonthSummaryResponse]
+    /// Active goals only.
+    var goals: @MainActor () async throws -> [TodayRaw.Goal]
+    var alerts: @MainActor () async throws -> [RebalancingAlert]
+    var earnings: @MainActor (_ from: String, _ to: String) async throws -> [EarningsEvent]
+    /// The unscoped call covers the default portfolio only (accepted limitation, same on web).
+    var heldSymbols: @MainActor () async throws -> [String]
+
+    /// The app's services.
+    static func live(
+      reporting: any PortfolioReportingServicing = Container.shared.portfolioReportingService(),
+      stocks: any StockServicing = Container.shared.stockService(),
+      goals: any GoalPlanningServicing = Container.shared.goalPlanningService(),
+      rebalancing: any RebalancingServicing = Container.shared.rebalancingService(),
+      market: any MarketDataServicing = Container.shared.marketDataService(),
+      expenses: any ExpensesServicing = Container.shared.expensesService()
+    ) -> Fetches {
+      Fetches(
+        portfolios: { try await reporting.portfolios() },
+        currentUserID: { await Container.shared.authSessionStore().currentUserID },
+        performance: { try await stocks.fetchPortfolioPerformance(portfolioListId: nil, range: $0) },
+        summary: { try await stocks.fetchPortfolioSummary(portfolioListId: $0) },
+        budgetSummaries: { try await expenses.getReportsOverview(from: $0, to: $1).monthlySummaries },
+        goals: {
+          try await goals.overview().items
+            .filter { $0.goal.status == .active }
+            .map { TodayRaw.Goal(id: $0.goal.id, title: $0.goal.name, driftState: $0.progress.driftState.rawValue) }
+        },
+        alerts: { try await rebalancing.alerts() },
+        earnings: { try await market.fetchEarningsCalendar(from: $0, to: $1) },
+        heldSymbols: {
+          try await stocks.fetchPortfolio(portfolioListId: nil, cursor: nil, limit: 200).items.map(\.symbol)
+        })
     }
   }
 }
