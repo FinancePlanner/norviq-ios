@@ -37,4 +37,10 @@ extension Dictionary where Key == GuidedAnchorID, Value == Anchor<CGRect> {
     guard let tab else { return nil }
     return targets.lazy.compactMap { self[GuidedAnchorID(tab: tab, target: $0)] }.first
   }
+
+  /// The first of `targets` that is present on `tab`: the one `anchor(for:on:)` frames.
+  func target(for targets: [GuidedTarget], on tab: GuidedTab?) -> GuidedTarget? {
+    guard let tab else { return nil }
+    return targets.first { self[GuidedAnchorID(tab: tab, target: $0)] != nil }
+  }
 }

@@ -245,6 +245,13 @@ jobs:
             -only-testing:financeplanTests/VigilDesignSystemTests/testSpacingAndRadiusMatchTokens \
             -only-testing:financeplanTests/VigilDesignSystemTests/testGlassCardIsSolid \
             -only-testing:financeplanTests/LiquidGlassTests \
+            -only-testing:financeplanTests/TodayFocusTests \
+            -only-testing:financeplanTests/TodayStateTests \
+            -only-testing:financeplanTests/TodaySectionsTests \
+            -only-testing:financeplanTests/TodayAssemblyTests \
+            -only-testing:financeplanTests/FocusCopyTests \
+            -only-testing:financeplanTests/GuidedStartCoordinatorTests \
+            -only-testing:financeplanTests/BudgetCurrencyTests \
             -parallel-testing-enabled NO \
             -quiet
 
@@ -309,6 +316,7 @@ jobs:
             -only-testing:financeplanUITests/StockDetailTabTests \
             -only-testing:financeplanUITests/QuickAssistantUITests \
             -only-testing:financeplanUITests/NavigationUITests \
+            -only-testing:financeplanUITests/TodayUITests \
             -parallel-testing-enabled NO \
             -quiet
 

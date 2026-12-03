@@ -1,0 +1,182 @@
+import XCTest
+
+/// Today, in the real app with a fake session, in both appearances.
+///
+/// It runs against the `local` environment, localhost:8080, where the test's own
+/// stub (`StubAPIServer`) answers the three calls the hero and the guided card
+/// need. Without them the hero is a retry view with no range picker, so the
+/// stub is what makes the picker's presence a real assertion. Every other route
+/// 404s, which leaves the session alone and leaves the other sections in their
+/// empty or retry states: the test only asserts that they are on the page.
+///
+/// Only one stub can hold the port, so these tests run serially.
+final class TodayUITests: XCTestCase {
+    private static let userID = "today-ui-test"
+    private var stubAPI: StubAPIServer?
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    override func tearDownWithError() throws {
+        stubAPI?.stop()
+        stubAPI = nil
+    }
+
+    // MARK: - Stub data
+
+    private static let portfolio = Data(
+        """
+        {"items":[{"id":"today-ui-portfolio","owner_user_id":"\(userID)","name":"Today Test Portfolio",\
+        "purpose":"personal","ownership":"individual","mode":"actual","base_currency":"EUR","is_default":true,\
+        "current_user_role":"owner","capabilities":{"can_view":true,"can_edit":true,"can_manage_members":false,\
+        "can_manage_connections":false,"can_archive":false,"can_delete":false},"created_at":"2026-01-01T00:00:00Z"}],\
+        "next_cursor":null}
+        """.utf8
+    )
+
+    private static let performance = Data(
+        """
+        {"baseCurrency":"EUR","range":"1M","points":[\
+        {"date":"2026-11-01","value":10000,"costBasis":9000,"source":"live"},\
+        {"date":"2026-11-15","value":10400,"costBasis":9000,"source":"live"},\
+        {"date":"2026-12-01","value":10900,"costBasis":9000,"source":"live"}]}
+        """.utf8
+    )
+
+    /// Onboarding finished, with the goal step the only one left open.
+    private static let onboardingGoalOpen = Data(
+        """
+        {"funnelStep":"done","funnelCompletedAt":"2026-01-01T00:00:00Z","addHoldingCompleted":true,\
+        "firstHoldingAt":"2026-01-02T00:00:00Z","setBudgetCompleted":true,"firstBudgetAt":"2026-01-03T00:00:00Z",\
+        "setGoalCompleted":false,"firstGoalAt":null,"guidedStartDismissedAt":null}
+        """.utf8
+    )
+
+    @MainActor
+    private func startStub(_ extra: [String: Data] = [:]) throws {
+        var routes = [
+            "/v1/portfolios": Self.portfolio,
+            "/v1/portfolio/performance": Self.performance
+        ]
+        routes.merge(extra) { _, new in new }
+        let stub = try StubAPIServer(routes: routes)
+        stubAPI = stub
+        try stub.start()
+    }
+
+    @MainActor
+    private func launch(appearance: String? = nil) -> XCUIApplication {
+        let app = XCUIApplication()
+        if let appearance {
+            app.launchArguments += ["-ui_test_app_appearance", appearance]
+        }
+        app.launchAuthenticatedWithExpenses(userID: Self.userID, billingTier: "pro")
+        return app
+    }
+
+    private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        app.descendants(matching: .any)[id].firstMatch
+    }
+
+    /// The page is a lazy list: a section below the fold does not exist until scrolled to.
+    @MainActor
+    private func scrollTo(_ id: String, in app: XCUIApplication) -> Bool {
+        let target = element(app, id)
+        var swipes = 0
+        while !target.waitForExistence(timeout: 2), swipes < 8 {
+            app.swipeUp()
+            swipes += 1
+        }
+        return target.exists
+    }
+
+    // MARK: - Sections
+
+    @MainActor
+    func testTodaySectionsInBothAppearances() throws {
+        try startStub()
+
+        for appearance in ["light", "dark"] {
+            let app = launch(appearance: appearance)
+            app.dismissNotificationsPromptIfPresent(timeout: 25)
+
+            let hero = element(app, "today.hero")
+            XCTAssertTrue(hero.waitForExistence(timeout: 25), "No hero (\(appearance))")
+            let range = element(app, "today.hero.range")
+            XCTAssertTrue(range.waitForExistence(timeout: 15), "No range picker (\(appearance))")
+            let buttons = range.buttons
+            for title in ["1W", "1M", "3M", "1Y", "ALL"] {
+                XCTAssertTrue(buttons[title].exists, "No \(title) button (\(appearance))")
+            }
+            XCTAssertEqual(buttons.count, 5, "Range picker should have 5 buttons (\(appearance))")
+
+            buttons["3M"].tap()
+            XCTAssertTrue(hero.waitForExistence(timeout: 5), "Hero gone after 3M (\(appearance))")
+            XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 2), "An alert appeared after 3M (\(appearance))")
+
+            XCTAssertTrue(scrollTo("today.thisMonth", in: app), "No This month section (\(appearance))")
+            XCTAssertTrue(scrollTo("today.activity", in: app), "No Activity section (\(appearance))")
+
+            // Scroll back: the search field is the list's first row.
+            let search = app.searchFields.firstMatch
+            var swipes = 0
+            while !search.isHittable, swipes < 10 {
+                app.swipeDown()
+                swipes += 1
+            }
+            XCTAssertTrue(search.waitForExistence(timeout: 5), "No search field (\(appearance))")
+            search.tap()
+            search.typeText("AAPL")
+            XCTAssertTrue(hero.waitForNonExistence(timeout: 5), "Hero stayed during a search (\(appearance))")
+
+            let clear = search.buttons["Clear text"]
+            if clear.waitForExistence(timeout: 2) {
+                clear.tap()
+            } else {
+                search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
+            }
+            XCTAssertTrue(hero.waitForExistence(timeout: 5), "Hero did not come back after clearing (\(appearance))")
+
+            app.terminate()
+        }
+    }
+
+    // MARK: - Guided goal step
+
+    /// The only end-to-end check of the goal step's hand-off: the hub row is
+    /// framed first, then, once Goals is pushed, the toolbar button. The stub
+    /// serves the onboarding state with the goal step open and answers a PATCH
+    /// with the same body, so the card stays up; a poll never sees the step done.
+    @MainActor
+    func testGoalStepSpotlightsPlan() throws {
+        try startStub(["/v1/onboarding": Self.onboardingGoalOpen])
+        let app = launch()
+        app.dismissNotificationsPromptIfPresent(timeout: 25)
+
+        let step = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Set a goal'")).firstMatch
+        XCTAssertTrue(step.waitForExistence(timeout: 25), "No goal step on the guided card")
+        step.tap()
+
+        XCTAssertTrue(app.tabButton(.plan).waitForExistence(timeout: 5))
+        let selected = NSPredicate(format: "isSelected == true")
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: selected, object: app.tabButton(.plan))], timeout: 10),
+            .completed, "Plan tab not selected")
+        XCTAssertTrue(
+            element(app, "guided.spotlight.goal-card").waitForExistence(timeout: 10),
+            "The spotlight is not on the Goals row")
+        XCTAssertTrue(app.staticTexts["Pick one thing you're saving for."].exists, "No spotlight bubble text")
+
+        let goalsRow = app.buttons["hub.row.goals"]
+        XCTAssertTrue(goalsRow.waitForExistence(timeout: 5), "No Goals row on Plan")
+        goalsRow.tap()
+
+        // The hub's own "New goal" button (plan.newGoal) is gone once Goals is on top.
+        XCTAssertTrue(element(app, "plan.newGoal").waitForNonExistence(timeout: 10), "Goals did not open")
+        XCTAssertTrue(
+            element(app, "guided.spotlight.goal-create").waitForExistence(timeout: 10),
+            "The spotlight did not move to Goals' New goal button")
+        XCTAssertFalse(element(app, "guided.spotlight.goal-card").exists, "The spotlight stayed on the hidden row")
+    }
+}
