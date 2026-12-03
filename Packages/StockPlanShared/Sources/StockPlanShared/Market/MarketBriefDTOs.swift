@@ -1,7 +1,7 @@
 import Foundation
 
 /// Which of the two daily briefs. Morning runs 15 minutes after the European
-/// open (08:15 Lisbon); evening runs after the US close (22:30 Lisbon).
+/// open (08:25 Lisbon); evening runs after the US close (22:30 Lisbon).
 public enum MarketBriefSlot: String, Codable, Sendable, CaseIterable, Hashable {
     case morning
     case evening
@@ -93,6 +93,96 @@ public struct MarketBriefItem: Codable, Sendable, Equatable {
     }
 }
 
+/// Theme of a narrative item.
+public enum MarketBriefNarrativeCategory: String, Codable, Sendable {
+    case equities
+    case ratesMacro = "rates_macro"
+    case crossAsset = "cross_asset"
+    case policy
+}
+
+/// One structured narrative item. Clients show `whyItMatters` under the
+/// label "Analysis · AI-generated".
+public struct MarketBriefNarrativeItem: Codable, Sendable, Equatable {
+    public let kind: MarketBriefItemKind
+    /// Nil when absent or of a kind this client does not know.
+    public let category: MarketBriefNarrativeCategory?
+    public let headline: String
+    public let summary: String
+    public let whyItMatters: String?
+    /// Without the "$", e.g. ["NVDA"].
+    public let tickers: [String]
+    public let sourceUrl: String?
+
+    public init(
+        kind: MarketBriefItemKind,
+        category: MarketBriefNarrativeCategory?,
+        headline: String,
+        summary: String,
+        whyItMatters: String?,
+        tickers: [String],
+        sourceUrl: String?
+    ) {
+        self.kind = kind
+        self.category = category
+        self.headline = headline
+        self.summary = summary
+        self.whyItMatters = whyItMatters
+        self.tickers = tickers
+        self.sourceUrl = sourceUrl
+    }
+
+    /// An unknown category decodes as nil rather than failing the item.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try container.decode(MarketBriefItemKind.self, forKey: .kind)
+        category = try? container.decodeIfPresent(MarketBriefNarrativeCategory.self, forKey: .category)
+        headline = try container.decode(String.self, forKey: .headline)
+        summary = try container.decode(String.self, forKey: .summary)
+        whyItMatters = try container.decodeIfPresent(String.self, forKey: .whyItMatters)
+        tickers = try container.decode([String].self, forKey: .tickers)
+        sourceUrl = try container.decodeIfPresent(String.self, forKey: .sourceUrl)
+    }
+}
+
+/// The brief's structured narrative (`GET /v1/market/brief?include=edition`
+/// only). `regime`, `read`, `watch` and every `whyItMatters` are AI analysis:
+/// clients show them under the label "Analysis · AI-generated".
+public struct MarketBriefNarrative: Codable, Sendable, Equatable {
+    /// One line on the session's market regime.
+    public let regime: String?
+    /// The "Norviq read": one paragraph of synthesis.
+    public let read: String?
+    /// Conditional observations ("If ...").
+    public let watch: [String]
+    public let items: [MarketBriefNarrativeItem]
+
+    public init(regime: String?, read: String?, watch: [String], items: [MarketBriefNarrativeItem]) {
+        self.regime = regime
+        self.read = read
+        self.watch = watch
+        self.items = items
+    }
+
+    /// A malformed `watch` decodes as empty, items that fail are dropped, and
+    /// a missing `items` decodes as empty.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        regime = try? container.decodeIfPresent(String.self, forKey: .regime)
+        read = try? container.decodeIfPresent(String.self, forKey: .read)
+        watch = (try? container.decodeIfPresent([String].self, forKey: .watch)) ?? []
+        items = ((try? container.decodeIfPresent([LossyItem].self, forKey: .items)) ?? []).compactMap(\.item)
+    }
+
+    private struct LossyItem: Decodable {
+        let item: MarketBriefNarrativeItem?
+
+        init(from decoder: Decoder) throws {
+            item = try? MarketBriefNarrativeItem(from: decoder)
+        }
+    }
+}
+
 /// Points at another stored brief, fetched with `?slot=&date=`.
 public struct MarketBriefRef: Codable, Sendable, Equatable {
     public let slot: MarketBriefSlot
@@ -125,6 +215,9 @@ public struct MarketBriefResponse: Codable, Sendable, Equatable {
     /// The brief before this one in the same language, e.g. last night's
     /// recap behind this morning's brief. Nil when none is stored.
     public let previous: MarketBriefRef?
+    /// The structured narrative, sent only with `include=edition`. Nil when
+    /// absent or malformed; the rest of the brief still decodes.
+    public let narrative: MarketBriefNarrative?
 
     public init(
         enabled: Bool,
@@ -136,7 +229,8 @@ public struct MarketBriefResponse: Codable, Sendable, Equatable {
         items: [MarketBriefItem],
         generatedAt: String?,
         degraded: Bool,
-        previous: MarketBriefRef? = nil
+        previous: MarketBriefRef? = nil,
+        narrative: MarketBriefNarrative? = nil
     ) {
         self.enabled = enabled
         self.tradingDate = tradingDate
@@ -148,6 +242,7 @@ public struct MarketBriefResponse: Codable, Sendable, Equatable {
         self.generatedAt = generatedAt
         self.degraded = degraded
         self.previous = previous
+        self.narrative = narrative
     }
 
     /// Items of a kind this client does not know are dropped rather than
@@ -164,6 +259,7 @@ public struct MarketBriefResponse: Codable, Sendable, Equatable {
         generatedAt = try container.decodeIfPresent(String.self, forKey: .generatedAt)
         degraded = try container.decode(Bool.self, forKey: .degraded)
         previous = try? container.decodeIfPresent(MarketBriefRef.self, forKey: .previous)
+        narrative = try? container.decodeIfPresent(MarketBriefNarrative.self, forKey: .narrative)
     }
 
     private struct LossyItem: Decodable {
