@@ -24342,7 +24342,34 @@
 
     },
     "XP history" : {
-
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Histórico de XP"
+          }
+        }
+      }
+    },
+    "Spending could not be loaded." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível carregar as despesas."
+          }
+        }
+      }
+    },
+    "Goals could not be loaded." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível carregar os objetivos."
+          }
+        }
+      }
     },
     "Year" : {
       "comment" : "A label for selecting a year.",

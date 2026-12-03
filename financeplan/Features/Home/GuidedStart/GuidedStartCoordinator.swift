@@ -70,9 +70,18 @@ final class GuidedStartCoordinator {
     self.applySnapshot = applySnapshot
   }
 
+  // Without this, releasing a MainActor class hops to the main executor through the
+  // iOS 18.0 back-deployed isolated-deinit path, which aborts (malloc: pointer being
+  // freed was not allocated) on the iOS 26 simulator.
+  nonisolated deinit {}
+
   // MARK: - Derived state
 
   var progress: GuidedStartProgress { GuidedStartProgress(snapshot()) }
+
+  /// False until an onboarding state has been read. `progress` then reports
+  /// nothing done, which is unknown rather than true.
+  var isProgressKnown: Bool { snapshot() != nil }
 
   var activeStep: GuidedStartStep? {
     if case .active(let step, _) = phase { return step }

@@ -25,9 +25,12 @@ private let todayLoaderLogger = Logger(
   private let rebalancing: any RebalancingServicing
   private let market: any MarketDataServicing
   private let expenses: any ExpensesServicing
-  private let guided: GuidedStartCoordinator?
+  /// Settable: the shell creates the coordinator after Today first appears.
+  /// Call `refreshContext()` after setting it.
+  var guided: GuidedStartCoordinator?
   private let budgetStore: BudgetPlannerViewModel?
   private let brief: MarketBriefViewModel?
+  private let currentUserID: @MainActor () async -> String
   private let now: @MainActor () -> Date
   private let calendar: Calendar
   private var raw: TodayRaw?
@@ -49,6 +52,9 @@ private let todayLoaderLogger = Logger(
     guided: GuidedStartCoordinator? = nil,
     budgetStore: BudgetPlannerViewModel? = nil,
     brief: MarketBriefViewModel? = nil,
+    currentUserID: @MainActor @escaping () async -> String = {
+      await Container.shared.authSessionStore().currentUserID
+    },
     now: @MainActor @escaping () -> Date = { Date() },
     calendar: Calendar = .current
   ) {
@@ -61,6 +67,7 @@ private let todayLoaderLogger = Logger(
     self.guided = guided
     self.budgetStore = budgetStore
     self.brief = brief
+    self.currentUserID = currentUserID
     self.now = now
     self.calendar = calendar
   }
@@ -100,15 +107,16 @@ private let todayLoaderLogger = Logger(
     next.performance = perf
     next.performanceFailed = perf == nil
     next.subtotals = subtotals
+    let summaries = await budgetReports
+    next.budgetFailed = summaries == nil
     next.budget = Self.currentMonthBudget(
-      await budgetReports, today: today, calendar: calendar,
+      summaries, today: today, calendar: calendar,
       currency: budgetStore?.budgetCurrencyCode)
     next.goals = await overview
     next.alerts = await alerts
     next.earnings = await earnings
     next.heldSymbols = await held
-    next.guidedCardVisible = guided?.isCardVisible ?? false
-    next.guidedDone = guided.map { $0.progress.completed.map(\.rawValue).sorted() } ?? []
+    next.guided = Self.setup(from: guided)
     next.briefHeadline = Self.briefHeadline(brief?.latest)
     // A cancelled load's nils are not failures: drop them.
     if !Task.isCancelled {
@@ -144,6 +152,23 @@ private let todayLoaderLogger = Logger(
     rebuild()
   }
 
+  /// Re-reads what Today takes from objects that load on their own (the guided
+  /// coordinator, the brief, the budget's currency) and rebuilds without a
+  /// network call. A value that arrives after `load()` still reaches the page.
+  func refreshContext() {
+    guard var current = raw else { return }
+    current.guided = Self.setup(from: guided)
+    current.briefHeadline = Self.briefHeadline(brief?.latest)
+    if let budgetStore { current.budget?.currency = MoneyFormatter.resolvedCode(budgetStore.budgetCurrencyCode) }
+    raw = current
+    rebuild()
+  }
+
+  /// The portfolio a rebalancing alert belongs to, so Rebalancing opens on it.
+  func portfolioID(forAlert id: String) -> String? {
+    raw?.alerts?.first { $0.id == id }?.portfolioId
+  }
+
   private func rebuild() {
     guard let raw else { return }
     state = TodayState.make(
@@ -155,6 +180,29 @@ private let todayLoaderLogger = Logger(
   }
 
   // MARK: - Pure helpers
+
+  /// The guided setup for the focus rules; nil while the onboarding progress
+  /// is unknown (no coordinator yet, or its state was never read).
+  static func setup(from guided: GuidedStartCoordinator?) -> FocusInput.Setup? {
+    guard let guided, guided.isProgressKnown else { return nil }
+    return FocusInput.Setup(
+      cardVisible: guided.isCardVisible, done: guided.progress.completed.map(\.rawValue).sorted())
+  }
+
+  /// The portfolios Today's figures count: owned by the user, actual (not a
+  /// hypothetical clone) and not archived. The unscoped snapshot series covers
+  /// exactly these (backend ActualPortfolioListIDs), so the account currency,
+  /// the live total and the mixed subtotals count the same set. Ownership is
+  /// `ownerUserId`, not `currentUserRole`, which a membership can also set to
+  /// owner. Ids compare case-insensitively (the backend upper-cases them).
+  static func countedPortfolios(_ items: [Portfolio], userID: String) -> [Portfolio] {
+    let me = userID.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+    guard !me.isEmpty else { return [] }
+    return items.filter {
+      $0.ownerUserId.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() == me
+        && $0.mode == .actual && $0.archivedAt == nil
+    }
+  }
 
   /// The first `story`, else the first `highlight`, when it fits in 90 characters.
   static func briefHeadline(_ brief: MarketBriefResponse?) -> String? {
@@ -187,7 +235,8 @@ private let todayLoaderLogger = Logger(
 
   private func fetchPortfolios() async -> [Portfolio]? {
     do {
-      return try await reporting.portfolios().filter { $0.archivedAt == nil }
+      let items = try await reporting.portfolios()
+      return Self.countedPortfolios(items, userID: await currentUserID())
     } catch {
       todayLoaderLogger.error("portfolios failed: \(error.localizedDescription, privacy: .public)")
       return nil
@@ -252,7 +301,7 @@ private let todayLoaderLogger = Logger(
         .map {
           TodayRaw.Goal(
             id: $0.goal.id, title: $0.goal.name, driftState: $0.progress.driftState.rawValue,
-            percent: $0.progress.percentComplete)
+            fraction: $0.progress.percentComplete)
         }
     } catch {
       todayLoaderLogger.error("goals failed: \(error.localizedDescription, privacy: .public)")

@@ -15,6 +15,10 @@ nonisolated enum NavigationRequest: Equatable, Sendable {
   case reports
   case insights
   case settings
+  /// Plan › Goals (a Today focus item).
+  case goals
+  /// Wealth's Rebalancing rules, on the alert's portfolio when known.
+  case rebalancing(portfolioID: String?)
 }
 
 /// A tab plus the screens pushed on top of its root.
@@ -32,7 +36,7 @@ nonisolated enum NavigationResolver {
     for request: NavigationRequest, groupsEnabled: Bool, socialEnabled: Bool
   ) -> NavigationTarget? {
     switch request {
-    case .stock, .portfolio, .thesisWatch:
+    case .stock, .portfolio, .thesisWatch, .rebalancing:
       NavigationTarget(tab: .wealth, path: [])
     case .crypto:
       NavigationTarget(tab: .wealth, path: [.crypto])
@@ -40,6 +44,8 @@ nonisolated enum NavigationResolver {
       NavigationTarget(tab: .money, path: [])
     case .tax:
       NavigationTarget(tab: .plan, path: [.tax])
+    case .goals:
+      NavigationTarget(tab: .plan, path: [.goals])
     case .marketBrief:
       NavigationTarget(tab: .today, path: [])
     case .social:

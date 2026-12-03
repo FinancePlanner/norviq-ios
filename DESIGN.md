@@ -443,6 +443,33 @@ decision: a friend request tapped inside Groups replaces Groups with Friends, so
   the card's scrim, on iOS 26.1 and later too, where it could hide. Below 26 the floating button
   gives way to the card and comes back when it closes.
 
+#### Today (DS 2.0 P4)
+
+Today (`DashboardRoot`, sections in `Features/Home/Today/`) shows the guided-start card while it is
+visible, then six sections in this order: the summary header (the greeting stays in the toolbar
+title), the value hero ("Portfolio value", ranges `1W 1M 3M 1Y ALL`), Your focus today, The Close
+(`MarketBriefCard`), This month (spending against the budget, and goals) and Recent activity (five
+rows). A search query replaces every section with its results; clearing it restores them without
+a reload. The total's currency comes from the user's owned, actual, non-archived portfolios
+(`AccountCurrency`); mixed currencies show subtotals with no chart. A failed fetch shows a retry,
+never an empty state. Focus items follow the shared fixture `docs/design-system-fixtures/focus.json`
+(`TodayFocus`, dismissals per device); an unknown guided state gives no setup item.
+
+Where the old sections went (I1–I12):
+- **Kept:** I1 guided card (first), I3 the Close, I9 activity (limited to 5; no "See all" until iOS
+  has an activity screen).
+- **Replaced:** I2 the Portfolio/Spending hero becomes `TodayHeroSection`, and spending moves to This
+  month.
+- **Removed from Today:**
+  - I4 news ticker, with its Settings row;
+  - I5 XP card: XP history now sits under Settings › Achievements;
+  - I7 Why it moved;
+  - I8 DCA capacity, which stays on Wealth;
+  - I10 the Macro, Tax, Tools, Goals, Terminal and Chart builder teasers, reached from More and Plan;
+  - I11 More Insights, replaced by Your focus today.
+- **Changed:** I6 search results replace the content.
+- **Moving:** I12 the Goals cover and the guided goal step move to Plan.
+
 ### SF Symbols usage
 
 - **Rendering mode:** monochrome, tinted by the surrounding foreground style.

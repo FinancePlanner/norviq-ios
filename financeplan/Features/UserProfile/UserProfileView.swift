@@ -18,7 +18,7 @@ private enum UserProfileDestination: Hashable {
     case shareFeedback
     case about
     case language
-    case newsTicker
+    case xpHistory
     case dataAvailability
     case connect
     case integrations
@@ -373,14 +373,6 @@ public struct UserProfileView: View {
             }
             .listRowBackground(AppTheme.Colors.elevatedCardBackground(for: scheme))
 
-            // News ticker
-            Section(LocalizedStringKey("News")) {
-                NavigationLink(value: UserProfileDestination.newsTicker) {
-                    Label(LocalizedStringKey("News ticker"), systemImage: "newspaper")
-                }
-            }
-            .listRowBackground(AppTheme.Colors.elevatedCardBackground(for: scheme))
-
             // Language
             Section(LocalizedStringKey("Language")) {
                 NavigationLink(value: UserProfileDestination.language) {
@@ -404,6 +396,12 @@ public struct UserProfileView: View {
                 } else {
                     NavigationLink(value: UserProfileDestination.badges) {
                         Label(LocalizedStringKey("Badges"), systemImage: "trophy.fill")
+                    }
+                }
+                // XP left Today (DS 2.0 P4); the same gate the XP card had.
+                if socialStore.config.enabled && socialStore.config.leaderboards {
+                    NavigationLink(value: UserProfileDestination.xpHistory) {
+                        Label(LocalizedStringKey("XP history"), systemImage: "chart.line.uptrend.xyaxis")
                     }
                 }
             }
@@ -657,8 +655,8 @@ public struct UserProfileView: View {
             AboutNorviqView()
         case .language:
             LanguageSettingsView()
-        case .newsTicker:
-            NewsTickerSettingsView()
+        case .xpHistory:
+            XPHistoryView()
         case .dataAvailability:
             DataAvailabilityView()
         case .connect:

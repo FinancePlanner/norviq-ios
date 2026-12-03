@@ -195,6 +195,15 @@ struct HomeScreen: View {
     }
   }
 
+  /// A Today focus item or This month row. Rebalancing opens on the alert's
+  /// portfolio through the same pending route an automation push uses.
+  private func openFromToday(_ request: NavigationRequest) {
+    if case let .rebalancing(portfolioID) = request {
+      pendingAutomationDestination = .rebalancing(portfolioID)
+    }
+    navigate(to: request)
+  }
+
   /// Summaries are server-driven rather than a raw `isPro` read, so they can
   /// be turned off for a user without an App Store release.
   /// `isFeatureAvailable` already falls back to `isPro` when the server says
@@ -348,7 +357,8 @@ struct HomeScreen: View {
         selectedTab: $selectedTab,
         path: $todayPath,
         isCapturePresented: $isCapturePresented,
-        budgetStore: budgetPlannerViewModel
+        budgetStore: budgetPlannerViewModel,
+        onNavigate: openFromToday
       )
     case .money:
       ExpensesPlannerScreen(viewModel: budgetPlannerViewModel)

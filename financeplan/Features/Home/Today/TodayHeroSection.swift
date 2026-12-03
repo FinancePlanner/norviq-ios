@@ -30,6 +30,8 @@ struct TodayHeroSection: View {
       }
     }
     .foregroundStyle(.primary)
+    .accessibilityElement(children: .contain)
+    .accessibilityIdentifier("today.hero")
     .onChange(of: loader.range) { reload() }
   }
 
@@ -75,6 +77,8 @@ struct TodayHeroSection: View {
       .accessibilityLabel(Text(verbatim: accessibilityText(model)))
 
       RangePicker(Self.ranges, selection: $loader.range, label: "Chart range")
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("today.hero.range")
     }
   }
 

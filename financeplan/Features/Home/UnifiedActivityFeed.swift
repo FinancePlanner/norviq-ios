@@ -311,3 +311,17 @@ struct UnifiedActivityFeed: View {
     }
   }
 }
+
+extension UnifiedActivityFeed {
+  /// Today's "Recent activity": the first `limit` rows, without recent spend or
+  /// the health ring, which the limited feed never shows.
+  init(
+    limit: Int, viewModel: ActivityViewModel, portfolioCurrencyCode: String?, spendingCurrencyCode: String?,
+    onSeeAll: (() -> Void)?
+  ) {
+    self.init(
+      viewModel: viewModel, recentExpenses: [], financialHealth: nil, isFinancialHealthLoading: false,
+      financialHealthUnavailable: false, portfolioCurrencyCode: portfolioCurrencyCode,
+      spendingCurrencyCode: spendingCurrencyCode, limit: limit, onSeeAll: onSeeAll)
+  }
+}

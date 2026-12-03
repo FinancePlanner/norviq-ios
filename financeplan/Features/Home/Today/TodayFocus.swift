@@ -17,7 +17,15 @@ nonisolated struct FocusInput: Codable, Sendable, Equatable {
   let alerts: [Alert]
   let earnings: [Earning]
   let heldSymbols: [String]
-  let setup: Setup
+  /// nil when the onboarding progress could not be read: setup is unknown, so no setup item.
+  let setup: Setup?
+
+  /// The same input with the guided setup read now, so the setup item follows
+  /// the coordinator rather than the snapshot the last load took.
+  func replacingSetup(_ setup: Setup?) -> FocusInput {
+    FocusInput(
+      budget: budget, goals: goals, alerts: alerts, earnings: earnings, heldSymbols: heldSymbols, setup: setup)
+  }
 }
 
 nonisolated struct FocusItem: Codable, Sendable, Equatable, Identifiable {
@@ -121,8 +129,8 @@ nonisolated enum TodayFocus {
     return FocusItem(kind: .earnings, key: key, params: FocusParams(symbols: symbols, date: earliest))
   }
 
-  private static func setup(_ setup: FocusInput.Setup) -> FocusItem? {
-    guard !setup.cardVisible, let step = setupSteps.first(where: { !setup.done.contains($0) }) else { return nil }
+  private static func setup(_ setup: FocusInput.Setup?) -> FocusItem? {
+    guard let setup, !setup.cardVisible, let step = setupSteps.first(where: { !setup.done.contains($0) }) else { return nil }
     return FocusItem(kind: .setup, key: "setup:\(step)", params: FocusParams(step: step))
   }
 

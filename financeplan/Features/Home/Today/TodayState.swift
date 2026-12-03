@@ -14,14 +14,17 @@ nonisolated struct TodayRaw: Sendable {
   /// was in another currency than its portfolio, or there were too many
   /// portfolios: never a silently low total.
   var subtotals: [String: Double] = [:]
-  /// Today's calendar month only.
+  /// Today's calendar month only. nil both when the month has no budget and
+  /// when the fetch failed; `budgetFailed` tells them apart.
   var budget: Budget?
+  var budgetFailed = false
+  /// nil = the goals fetch failed; [] = no active goals.
   var goals: [Goal]?
   var alerts: [RebalancingAlert]?
   var earnings: [EarningsEvent]?
   var heldSymbols: [String]?
-  var guidedCardVisible = false
-  var guidedDone: [String] = []
+  /// nil = the onboarding progress is unknown (never read): no setup item.
+  var guided: FocusInput.Setup?
   var briefHeadline: String?
 
   struct Budget: Sendable, Equatable {
@@ -34,7 +37,8 @@ nonisolated struct TodayRaw: Sendable {
     var id: String
     var title: String
     var driftState: String
-    var percent: Double
+    /// `percentComplete` as the backend sends it: a 0–1 fraction, not a percent.
+    var fraction: Double
   }
 }
 
@@ -66,6 +70,10 @@ nonisolated struct TodayState: Sendable {
     var spending: Spending?
     /// nil = no goals: "No goals yet".
     var goals: Goals?
+    /// The budget fetch failed: a retry, never "Set your … budget".
+    var spendingFailed = false
+    /// The goals fetch failed: a retry, never "No goals yet".
+    var goalsFailed = false
 
     typealias Spending = TodayThisMonthSpending  // swiftlint:disable:this nesting
     typealias Goals = TodayThisMonthGoals  // swiftlint:disable:this nesting
@@ -113,7 +121,7 @@ nonisolated struct TodayState: Sendable {
       },
       earnings: (raw.earnings ?? []).map { .init(symbol: $0.symbol, date: $0.date) },
       heldSymbols: held,
-      setup: .init(cardVisible: raw.guidedCardVisible, done: raw.guidedDone))
+      setup: raw.guided)
   }
 
   // MARK: - This month
@@ -132,7 +140,9 @@ nonisolated struct TodayState: Sendable {
     if let list = raw.goals, !list.isEmpty {
       goals = .init(active: list.count, behind: list.filter { $0.driftState == "behind" }.count)
     }
-    return ThisMonth(month: String(ymd.prefix(7)), spending: spending, goals: goals)
+    return ThisMonth(
+      month: String(ymd.prefix(7)), spending: spending, goals: goals,
+      spendingFailed: raw.budgetFailed, goalsFailed: raw.goals == nil)
   }
 
   // MARK: - Summary (D13)
