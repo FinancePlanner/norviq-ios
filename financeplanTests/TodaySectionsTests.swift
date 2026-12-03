@@ -217,6 +217,14 @@ final class TodayAssemblyTests: XCTestCase {
     XCTAssertFalse(try source("Features/Home/Today/TodayThisMonthSection.swift").contains("guidedTarget"))
   }
 
+  /// The hand-off: the hub row is the target at the root; once Goals is pushed
+  /// the root stops publishing, so the first present target is `.goalCreate`.
+  func testGoalAnchorIsPublishedOnlyAtTheHubRoot() {
+    XCTAssertTrue(PlanHubScreen.publishesGoalAnchor(pathIsEmpty: true))
+    XCTAssertFalse(PlanHubScreen.publishesGoalAnchor(pathIsEmpty: false))
+    XCTAssertEqual(GuidedStartStep.setGoal.targets, [.goalCard, .goalCreate])
+  }
+
   func testSearchReplacesContent() throws {
     let src = try dashboard()
     let condition = try XCTUnwrap(
