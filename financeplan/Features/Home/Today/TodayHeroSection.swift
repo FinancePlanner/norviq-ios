@@ -57,6 +57,11 @@ struct TodayHeroSection: View {
             .foregroundStyle(.secondary)
           total(model)
           delta(model)
+          if let unpriced = model.unpricedCaption {
+            Text(verbatim: unpriced)
+              .typography(.caption)
+              .foregroundStyle(.secondary)
+          }
           if let asOf = model.asOfText {
             Text(verbatim: asOf)
               .typography(.caption)
@@ -141,7 +146,7 @@ struct TodayHeroSection: View {
 
   private func accessibilityText(_ model: PortfolioHeroModel) -> String {
     let total = model.valueText ?? model.subtotalTexts.joined(separator: " + ")
-    return [String(localized: "Portfolio value"), total, model.accessibilitySummary ?? model.deltaText]
+    return [String(localized: "Portfolio value"), total, model.accessibilitySummary ?? model.deltaText, model.unpricedCaption]
       .compactMap { $0 }
       .filter { !$0.isEmpty }
       .joined(separator: ". ")

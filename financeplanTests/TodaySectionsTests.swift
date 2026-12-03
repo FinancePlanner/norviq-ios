@@ -61,4 +61,25 @@ final class TodaySectionsTests: XCTestCase {
     XCTAssertEqual(TodayGreeting.text(hour: 17), String(localized: "Good evening"))
     XCTAssertEqual(TodayGreeting.text(hour: 3), String(localized: "Good night"))
   }
+
+  func testMixedHeroShowsSubtotalsAndCaptionWithoutChartOrDelta() throws {
+    let hero = PortfolioHeroModel.forToday(
+      performance: nil, range: .month, account: AccountCurrency(code: nil, mixed: true),
+      subtotals: ["USD": 37630.22, "EUR": 61210.40], now: Date(), locale: locale)
+    XCTAssertEqual(hero.subtotalTexts, ["€61,210.40", "$37,630.22"])
+    XCTAssertEqual(hero.historyCaption, String(localized: "Not converted. A combined total needs exchange rates (coming)."))
+    XCTAssertNil(hero.valueText)
+    XCTAssertNil(hero.deltaText)
+    XCTAssertTrue(hero.points.isEmpty)
+    // The view branches that draw them: caption when there are no points, chart only with points.
+    let src = try source("Features/Home/Today/TodayHeroSection.swift")
+    XCTAssertTrue(src.contains("if model.points.isEmpty"))
+    XCTAssertTrue(src.contains("model.historyCaption"))
+    XCTAssertTrue(src.contains("model.subtotalTexts.joined(separator: \" + \")"))
+  }
+
+  func testHeroRendersUnpricedCaption() throws {
+    let src = try source("Features/Home/Today/TodayHeroSection.swift")
+    XCTAssertTrue(src.contains("model.unpricedCaption"))
+  }
 }
