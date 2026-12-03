@@ -19819,6 +19819,23 @@
         }
       }
     },
+    "Page %lld of %lld" : {
+      "comment" : "VoiceOver value of the page dots under a chart in a Q reply: the page on screen and the number of pages.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Page %1$lld of %2$lld"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Página %1$lld de %2$lld"
+          }
+        }
+      }
+    },
     "Chart range" : {
       "comment" : "Accessibility label of the segmented time-range control above a price chart.",
       "localizations" : {

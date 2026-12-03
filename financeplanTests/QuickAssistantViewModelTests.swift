@@ -81,12 +81,15 @@ private final class ScriptedAssistantService: PersistentAssistantServicing, @unc
     func deleteMemo(id _: String) async throws { throw Unused() }
 }
 
-private func turn(content: String = "You spent €120.", conversationID: String = "new", action: String? = nil) -> AIAssistantTurnResponse {
+private func turn(content: String = "You spent €120.", conversationID: String = "new", action: String? = nil, hasChart: Bool = false) -> AIAssistantTurnResponse {
     let pending = action.map {
         #""pendingAction":{"id":"a1","conversationId":"\#(conversationID)","toolName":"\#($0)","summary":"Delete lunch","arguments":"{}","status":"pending","expiresAt":"2026-11-04T01:00:00Z","createdAt":"2026-11-04T00:00:00Z"},"#
     } ?? ""
+    let chart = hasChart
+        ? #","chart":{"version":1,"id":"chart1","title":"Revenue","periodLabel":"FY2024","source":"FMP","panels":[{"title":"Revenue","kind":"bar","format":"currency","currency":"USD","periods":["FY2024"],"series":[{"symbol":"AAPL","label":"Revenue","latest":1,"values":[1]}]}]}"#
+        : ""
     let json = #"""
-    {"kind":"message","conversationId":"\#(conversationID)",\#(pending)"message":{"id":"m1","conversationId":"\#(conversationID)","role":"assistant","content":"\#(content)","createdAt":"2026-11-04T00:00:00Z"}}
+    {"kind":"message","conversationId":"\#(conversationID)",\#(pending)"message":{"id":"m1","conversationId":"\#(conversationID)","role":"assistant","content":"\#(content)","createdAt":"2026-11-04T00:00:00Z"\#(chart)}}
     """#
     return try! JSONDecoder().decode(AIAssistantTurnResponse.self, from: Data(json.utf8))
 }
@@ -473,6 +476,73 @@ final class QuickAssistantViewModelTests: XCTestCase {
         XCTAssertEqual(viewModel.phase, .answered)
     }
 
+    func testChartShowsWithItsAnswerAndGoesWithTheNextQuestion() async {
+        let service = ScriptedAssistantService(scripts: [
+            [.turn(turn(hasChart: true)), .done],
+            [.turn(turn(content: "No chart.")), .done],
+        ])
+        let viewModel = makeViewModel(service)
+        await ask(viewModel)
+        XCTAssertEqual(viewModel.chart?.id, "chart1")
+        XCTAssertEqual(viewModel.answer, "You spent €120.")
+        await ask(viewModel)
+        XCTAssertNil(viewModel.chart)
+        XCTAssertEqual(viewModel.answer, "No chart.")
+    }
+
+    func testChartIsGoneWhileTheNextQuestionRuns() async throws {
+        let service = ScriptedAssistantService(scripts: [[.turn(turn(hasChart: true)), .done]])
+        let viewModel = makeViewModel(service)
+        await ask(viewModel)
+        service.hangs = true
+        viewModel.draft = "next"
+        let task = Task { await viewModel.send(scope: nil) }
+        while !viewModel.isThinking { await Task.yield() }
+        XCTAssertNil(viewModel.chart)
+        task.cancel()
+        await task.value
+    }
+
+    func testChartGoesWhenTheQuestionFails() async {
+        let service = ScriptedAssistantService(scripts: [
+            [.turn(turn(hasChart: true)), .done],
+            [.error("Busy"), .done],
+            [.turn(turn(hasChart: true)), .error("Busy")],
+        ])
+        let viewModel = makeViewModel(service)
+        await ask(viewModel)
+        await ask(viewModel)
+        XCTAssertEqual(viewModel.phase, .failed("Busy"))
+        XCTAssertNil(viewModel.chart)
+        // The turn arrived, and then the stream failed.
+        await ask(viewModel)
+        XCTAssertEqual(viewModel.phase, .failed("Busy"))
+        XCTAssertNil(viewModel.chart)
+    }
+
+    /// The result takes the place of the answer the chart belonged to.
+    func testChartGoesWhenAConfirmOrACancelReplacesTheAnswer() async {
+        let script: [PersistentAssistantStreamEvent] = [.turn(turn(action: "delete_expense", hasChart: true)), .done]
+        let service = ScriptedAssistantService(scripts: [script, script])
+        let viewModel = makeViewModel(service)
+        await ask(viewModel)
+        XCTAssertNotNil(viewModel.chart)
+        await viewModel.confirmPendingAction()
+        XCTAssertNil(viewModel.chart)
+        await ask(viewModel)
+        XCTAssertNotNil(viewModel.chart)
+        await viewModel.cancelPendingAction()
+        XCTAssertNil(viewModel.chart)
+    }
+
+    func testResetClearsTheChart() async {
+        let service = ScriptedAssistantService(scripts: [[.turn(turn(hasChart: true)), .done]])
+        let viewModel = makeViewModel(service)
+        await ask(viewModel)
+        viewModel.reset()
+        XCTAssertNil(viewModel.chart)
+    }
+
     func testResetClearsTheCardButKeepsTheConversation() async {
         let service = ScriptedAssistantService(scripts: [[.turn(turn()), .done]])
         let viewModel = makeViewModel(service)
@@ -741,6 +811,14 @@ final class PersistentAssistantRoutingTests: XCTestCase {
         let (viewModel, _) = try await sending([.started, .error("Busy"), .done])
         XCTAssertEqual(viewModel.errorMessage, "Busy")
         XCTAssertFalse(viewModel.isPaywallRequested)
+    }
+
+    /// The turn's message carries the chart into the transcript.
+    func testFullQKeepsTheChartOfAStreamedTurn() async throws {
+        let (viewModel, _) = try await sending([.started, .turn(turn(hasChart: true)), .done])
+        let reply = try XCTUnwrap(viewModel.activeConversation?.messages.last)
+        XCTAssertEqual(reply.chart?.id, "chart1")
+        XCTAssertEqual(reply.content, "You spent €120.")
     }
 
     func testFullQSendsContextWithoutAScreen() async throws {
