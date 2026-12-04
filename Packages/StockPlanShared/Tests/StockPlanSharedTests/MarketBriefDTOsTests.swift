@@ -187,4 +187,67 @@ struct MarketBriefDTOsTests {
         #expect(decoded == response)
         #expect(decoded.narrative == nil)
     }
+
+    // MARK: edition movers
+
+    private let moversJSON = #"""
+    ,"edition":{"schemaVersion":2,"id":"MI-2026-12-03-C","kind":"close","movers":{
+      "universe":"us_large_cap","asOf":"2026-12-03T21:00:00Z",
+      "gainers":[{"symbol":"NVDA","name":"NVIDIA Corporation","price":182.5,"changePct":4.25,"catalystItem":0},
+                 {"symbol":"AMD","name":"Advanced Micro Devices","price":140,"changePct":3.1}],
+      "losers":[{"symbol":"TSLA","name":"Tesla","price":201.1,"changePct":-13.65,"catalystItem":2}]}}}
+    """#
+
+    @Test
+    func `edition movers decode with a catalystItem of zero`() throws {
+        let response = try decodeBrief(briefPrefix + moversJSON)
+        let movers = try #require(response.edition?.movers)
+        #expect(movers.universe == "us_large_cap")
+        #expect(movers.asOf == "2026-12-03T21:00:00Z")
+        #expect(movers.gainers.map(\.symbol) == ["NVDA", "AMD"])
+        #expect(movers.gainers[0].catalystItem == 0)
+        #expect(movers.gainers[0].price == 182.5)
+        #expect(movers.losers[0].changePct == -13.65)
+        #expect(movers.losers[0].catalystItem == 2)
+    }
+
+    @Test
+    func `edition without movers decodes`() throws {
+        let response = try decodeBrief(briefPrefix + #","edition":{"schemaVersion":2,"id":"MI-2026-12-03-O","kind":"open"}}"#)
+        #expect(response.edition != nil)
+        #expect(response.edition?.movers == nil)
+    }
+
+    @Test
+    func `mover without catalystItem decodes as nil`() throws {
+        let response = try decodeBrief(briefPrefix + moversJSON)
+        #expect(response.edition?.movers?.gainers[1].catalystItem == nil)
+    }
+
+    @Test
+    func `older brief without an edition still decodes`() throws {
+        let response = try decodeBrief(briefPrefix + "}")
+        #expect(response.edition == nil)
+        #expect(response.narrative == nil)
+    }
+
+    @Test
+    func `malformed movers leave the edition and brief intact`() throws {
+        let response = try decodeBrief(briefPrefix + #","edition":{"id":"MI-2026-12-03-C","movers":{"universe":7}}}"#)
+        #expect(response.edition != nil)
+        #expect(response.edition?.movers == nil)
+        let bad = try decodeBrief(briefPrefix + #","edition":"nope"}"#)
+        #expect(bad.edition == nil)
+    }
+
+    @Test
+    func `a malformed mover is dropped, the rest kept`() throws {
+        let response = try decodeBrief(briefPrefix + #"""
+        ,"edition":{"movers":{"universe":"us_large_cap","asOf":"2026-12-03T21:00:00Z",
+          "gainers":[{"symbol":"X"},{"symbol":"NVDA","name":"n","price":1,"changePct":2}],"losers":"oops"}}}
+        """#)
+        let movers = try #require(response.edition?.movers)
+        #expect(movers.gainers.map(\.symbol) == ["NVDA"])
+        #expect(movers.losers == [])
+    }
 }
