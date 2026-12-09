@@ -183,6 +183,89 @@ public struct MarketBriefNarrative: Codable, Sendable, Equatable {
     }
 }
 
+/// One US large cap that led or lagged the session.
+public struct MarketBriefEditionMover: Codable, Sendable, Equatable {
+    public let symbol: String
+    public let name: String
+    /// Last price, two decimals.
+    public let price: Double
+    /// Session change in percent, two decimals; negative for losers.
+    public let changePct: Double
+    /// 0-based index into the narrative `items` of the first kept item that
+    /// lists this ticker and cites a verified source. Nil when none does.
+    public let catalystItem: Int?
+
+    public init(symbol: String, name: String, price: Double, changePct: Double, catalystItem: Int? = nil) {
+        self.symbol = symbol
+        self.name = name
+        self.price = price
+        self.changePct = changePct
+        self.catalystItem = catalystItem
+    }
+
+    /// A malformed `catalystItem` decodes as nil rather than failing the mover.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        symbol = try container.decode(String.self, forKey: .symbol)
+        name = try container.decode(String.self, forKey: .name)
+        price = try container.decode(Double.self, forKey: .price)
+        changePct = try container.decode(Double.self, forKey: .changePct)
+        catalystItem = try? container.decodeIfPresent(Int.self, forKey: .catalystItem)
+    }
+}
+
+/// The US large caps that gained and lost the most in the close session.
+public struct MarketBriefEditionMovers: Codable, Sendable, Equatable {
+    /// `us_large_cap` today; kept a string so a new universe never fails decoding.
+    public let universe: String
+    /// ISO 8601: newest mover quote time.
+    public let asOf: String
+    public let gainers: [MarketBriefEditionMover]
+    public let losers: [MarketBriefEditionMover]
+
+    public init(universe: String, asOf: String, gainers: [MarketBriefEditionMover], losers: [MarketBriefEditionMover]) {
+        self.universe = universe
+        self.asOf = asOf
+        self.gainers = gainers
+        self.losers = losers
+    }
+
+    /// Movers that fail to decode are dropped, and a malformed list decodes
+    /// as empty.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        universe = try container.decode(String.self, forKey: .universe)
+        asOf = try container.decode(String.self, forKey: .asOf)
+        gainers = ((try? container.decodeIfPresent([LossyMover].self, forKey: .gainers)) ?? []).compactMap(\.mover)
+        losers = ((try? container.decodeIfPresent([LossyMover].self, forKey: .losers)) ?? []).compactMap(\.mover)
+    }
+
+    private struct LossyMover: Decodable {
+        let mover: MarketBriefEditionMover?
+
+        init(from decoder: Decoder) throws {
+            mover = try? MarketBriefEditionMover(from: decoder)
+        }
+    }
+}
+
+/// The structured edition behind a brief (`include=edition` only). This
+/// client models only `movers`; every other edition field is ignored.
+public struct MarketBriefEdition: Codable, Sendable, Equatable {
+    /// Close edition only. Nil when absent (older editions, the open) or
+    /// malformed.
+    public let movers: MarketBriefEditionMovers?
+
+    public init(movers: MarketBriefEditionMovers? = nil) {
+        self.movers = movers
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        movers = try? container.decodeIfPresent(MarketBriefEditionMovers.self, forKey: .movers)
+    }
+}
+
 /// Points at another stored brief, fetched with `?slot=&date=`.
 public struct MarketBriefRef: Codable, Sendable, Equatable {
     public let slot: MarketBriefSlot
@@ -218,6 +301,9 @@ public struct MarketBriefResponse: Codable, Sendable, Equatable {
     /// The structured narrative, sent only with `include=edition`. Nil when
     /// absent or malformed; the rest of the brief still decodes.
     public let narrative: MarketBriefNarrative?
+    /// The structured edition, sent only with `include=edition`. Nil when
+    /// absent or malformed; the rest of the brief still decodes.
+    public let edition: MarketBriefEdition?
 
     public init(
         enabled: Bool,
@@ -230,7 +316,8 @@ public struct MarketBriefResponse: Codable, Sendable, Equatable {
         generatedAt: String?,
         degraded: Bool,
         previous: MarketBriefRef? = nil,
-        narrative: MarketBriefNarrative? = nil
+        narrative: MarketBriefNarrative? = nil,
+        edition: MarketBriefEdition? = nil
     ) {
         self.enabled = enabled
         self.tradingDate = tradingDate
@@ -243,6 +330,7 @@ public struct MarketBriefResponse: Codable, Sendable, Equatable {
         self.degraded = degraded
         self.previous = previous
         self.narrative = narrative
+        self.edition = edition
     }
 
     /// Items of a kind this client does not know are dropped rather than
@@ -260,6 +348,7 @@ public struct MarketBriefResponse: Codable, Sendable, Equatable {
         degraded = try container.decode(Bool.self, forKey: .degraded)
         previous = try? container.decodeIfPresent(MarketBriefRef.self, forKey: .previous)
         narrative = try? container.decodeIfPresent(MarketBriefNarrative.self, forKey: .narrative)
+        edition = try? container.decodeIfPresent(MarketBriefEdition.self, forKey: .edition)
     }
 
     private struct LossyItem: Decodable {
