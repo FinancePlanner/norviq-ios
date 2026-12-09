@@ -32,6 +32,13 @@ struct MetricBarChart: View {
         return palette[index % palette.count]
     }
 
+    /// Other screens keep their catalog key. Q's payload text is read as it came.
+    private func accessibilityLabel(_ point: MetricSeriesPoint) -> Text {
+        options == nil
+            ? Text("\(point.label), \(point.series)")
+            : Text(verbatim: "\(point.label), \(point.series)")
+    }
+
     var body: some View {
         Chart {
             ForEach(points) { point in
@@ -41,7 +48,7 @@ struct MetricBarChart: View {
                 )
                 .position(by: .value("Series", point.series))
                 .foregroundStyle(by: .value("Series", point.series))
-                .accessibilityLabel("\(point.label), \(point.series)")
+                .accessibilityLabel(accessibilityLabel(point))
                 .accessibilityValue(format.string(point.value, locale: options?.locale))
             }
 
