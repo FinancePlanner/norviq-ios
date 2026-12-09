@@ -82,10 +82,21 @@ private struct MetricChartSelection: ViewModifier {
 
     func body(content: Content) -> some View {
         if isTap {
-            content.chartGesture { chart in
-                SpatialTapGesture().onEnded { tap in
-                    let label = chart.value(atX: tap.location.x, as: String.self)
-                    selection = label == selection ? nil : label
+            // A plain tap on a clear overlay: unlike `chartGesture`, it claims no
+            // drag, so a swipe that starts on the plot still turns the page. The
+            // tap's x is converted to the plot's own space before the lookup.
+            content.chartOverlay { chart in
+                GeometryReader { geometry in
+                    Rectangle()
+                        .fill(.clear)
+                        .contentShape(Rectangle())
+                        .onTapGesture { location in
+                            guard let plot = chart.plotFrame else { return }
+                            let x = location.x - geometry[plot].minX
+                            let label = chart.value(atX: x, as: String.self)
+                            selection = label == selection ? nil : label
+                        }
+                        .accessibilityHidden(true)
                 }
             }
         } else {
