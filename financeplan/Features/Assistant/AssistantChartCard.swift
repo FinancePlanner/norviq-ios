@@ -53,12 +53,14 @@ private struct AssistantChartContent: View, Equatable {
   /// the headings give it the height of the tallest one. The card then keeps
   /// its size on every page and at every text size.
   private var pager: some View {
-    VStack(spacing: AppTheme.Spacing.sm) {
+    // The same stack as a page: heading, gap, plot.
+    VStack(spacing: 0) {
       ZStack {
         ForEach(chart.panels.indices, id: \.self) { index in
           AssistantChartHeading(panel: chart.panels[index], colors: colors, locale: moneyLocale)
         }
       }
+      Color.clear.frame(height: AssistantChartPanelView.gap)
       Color.clear.frame(height: AssistantChartPanelView.plotHeight)
     }
     .hidden()
@@ -89,15 +91,17 @@ private struct AssistantChartContent: View, Equatable {
 /// from page to page.
 private struct AssistantChartPanelView: View, Equatable {
   static let plotHeight: CGFloat = 190
+  /// The least room between the heading and the plot. The pager's sizer uses it too.
+  static let gap = AppTheme.Spacing.sm
 
   let panel: AIAssistantChartPanel
   let colors: [String: Color]
   let locale: Locale
 
   var body: some View {
-    VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
+    VStack(alignment: .leading, spacing: 0) {
       AssistantChartHeading(panel: panel, colors: colors, locale: locale)
-      Spacer(minLength: 0)
+      Spacer(minLength: Self.gap)
       plot.frame(height: Self.plotHeight)
     }
   }
