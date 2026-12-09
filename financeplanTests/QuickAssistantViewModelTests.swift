@@ -535,6 +535,23 @@ final class QuickAssistantViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.chart)
     }
 
+    /// The chart is an addition under the text: never shown without it.
+    func testChartIsHiddenWhileTheAnswerIs() async {
+        let service = ScriptedAssistantService(scripts: [
+            [.turn(turn(action: "delete_expense", hasChart: true)), .done],
+            [.turn(turn(hasChart: true)), .done],
+        ])
+        let viewModel = makeViewModel(service)
+        await ask(viewModel)
+        XCTAssertNotNil(viewModel.chart)
+        XCTAssertNotNil(viewModel.pendingAction)
+        XCTAssertNil(viewModel.shownAnswer)
+        XCTAssertNil(viewModel.shownChart)
+        await ask(viewModel)
+        XCTAssertEqual(viewModel.shownAnswer, "You spent €120.")
+        XCTAssertEqual(viewModel.shownChart?.id, "chart1")
+    }
+
     func testResetClearsTheChart() async {
         let service = ScriptedAssistantService(scripts: [[.turn(turn(hasChart: true)), .done]])
         let viewModel = makeViewModel(service)

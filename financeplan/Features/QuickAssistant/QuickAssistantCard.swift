@@ -93,7 +93,7 @@ struct QuickAssistantCard: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
-            .frame(maxHeight: min(exchangeHeight, viewModel.chart == nil ? 320 : 480))
+            .frame(maxHeight: min(exchangeHeight, viewModel.shownChart == nil ? 320 : 480))
         }
     }
 
@@ -124,13 +124,13 @@ struct QuickAssistantCard: View {
                 EmptyView()
             }
             // A turn that proposes a change only says what the card below shows.
-            if let answer = viewModel.answer, viewModel.pendingAction == nil {
+            if let answer = viewModel.shownAnswer {
                 Text(Self.rendered(answer))
                     .font(.body)
                     .foregroundStyle(AppTheme.Colors.foreground)
                     .textSelection(.enabled)
             }
-            if let chart = viewModel.chart {
+            if let chart = viewModel.shownChart {
                 AssistantChartCard(chart: chart)
             }
             if let action = viewModel.pendingAction {

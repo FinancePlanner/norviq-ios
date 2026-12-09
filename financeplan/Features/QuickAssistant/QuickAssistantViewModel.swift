@@ -22,6 +22,11 @@ final class QuickAssistantViewModel {
     /// The chart of `answer`, and gone with it.
     private(set) var chart: AIAssistantChart?
     private(set) var pendingAction: AIPendingActionResponse?
+    /// A turn that proposes a change only says what its confirm card shows, so
+    /// the card hides the answer then.
+    var shownAnswer: String? { pendingAction == nil ? answer : nil }
+    /// The chart only ever goes under its text: hidden whenever the answer is.
+    var shownChart: AIAssistantChart? { shownAnswer == nil ? nil : chart }
     private(set) var isActing = false
     private(set) var actionError: String?
     /// The turn produced something only full Q can show: a memo, a watch
