@@ -39,6 +39,12 @@ struct MetricChartLayout: ViewModifier {
         }
     }
 
+    private static func labelAnchor(at index: Int, of count: Int) -> UnitPoint {
+        if count > 1, index == count - 1 { return .topTrailing }
+        if count > 1, index == 0 { return .topLeading }
+        return .top
+    }
+
     private func reported(_ content: Content, _ options: MetricChartOptions) -> some View {
         content
             .chartLegend(.hidden)
@@ -47,8 +53,10 @@ struct MetricChartLayout: ViewModifier {
             .chartXAxis {
                 AxisMarks(values: options.xDomain) { value in
                     // All periods are on the axis. Labels that do not fit are left
-                    // out, starting from the latest so that one always stays.
+                    // out, starting from the latest so that one always stays. The
+                    // ends lean inwards, or the card would clip them.
                     AxisValueLabel(
+                        anchor: Self.labelAnchor(at: value.index, of: value.count),
                         collisionResolution: .greedy(priority: Double(value.index), minimumSpacing: 8)
                     )
                 }

@@ -44,7 +44,10 @@ extension AIAssistantChartPanel {
       series: series.map(\.symbol),
       locale: locale,
       fillsArea: kind == .area,
-      includesZero: kind != .line
+      includesZero: kind != .line,
+      // A tap selects a period. A drag selection fought the page swipe and
+      // never showed its callout in the simulator, so the card uses taps.
+      selectsOnTap: true
     )
   }
 

@@ -106,6 +106,7 @@ final class AssistantChartMappingTests: XCTestCase {
     XCTAssertFalse(panel([[1]], kind: .line).chartOptions(locale: english).includesZero)
     XCTAssertTrue(panel([[1]], kind: .area).chartOptions(locale: english).includesZero)
     XCTAssertTrue(panel([[1]], kind: .bar).chartOptions(locale: english).includesZero)
+    XCTAssertTrue(panel([[1]], kind: .bar).chartOptions(locale: english).selectsOnTap)
   }
 
   // MARK: - Values
