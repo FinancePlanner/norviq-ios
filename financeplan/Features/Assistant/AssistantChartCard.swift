@@ -153,28 +153,85 @@ private struct AssistantChartHeading: View {
   }
 
   private var legend: some View {
-    let columns = typeSize.isAccessibilitySize || panel.series.count == 1 ? 1 : 2
-    return LazyVGrid(
-      columns: Array(repeating: GridItem(.flexible(), spacing: AppTheme.Spacing.lg), count: columns),
-      spacing: AppTheme.Spacing.xs
+    AssistantChartLegendLayout(
+      maxColumns: typeSize.isAccessibilitySize || panel.series.count == 1 ? 1 : 2,
+      spacing: AppTheme.Spacing.lg,
+      rowSpacing: AppTheme.Spacing.xs
     ) {
       ForEach(panel.series.indices, id: \.self) { index in
-        let series = panel.series[index]
-        HStack(spacing: AppTheme.Spacing.sm) {
-          Circle()
-            .fill(colors[series.symbol] ?? AppTheme.Colors.foreground)
-            .frame(width: 8, height: 8)
-          Text(verbatim: series.symbol)
-            .foregroundStyle(AppTheme.Colors.secondaryText)
-          Spacer(minLength: AppTheme.Spacing.xs)
-          Text(verbatim: panel.text(series.latest, locale: locale))
-            .fontWeight(.semibold)
-        }
-        .typography(.numericSmall)
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
+        legendRow(panel.series[index])
       }
     }
+  }
+
+  private func legendRow(_ series: AIAssistantChartSeries) -> some View {
+    HStack(spacing: AppTheme.Spacing.sm) {
+      Circle()
+        .fill(colors[series.symbol] ?? AppTheme.Colors.foreground)
+        .frame(width: 8, height: 8)
+      Text(verbatim: series.symbol)
+        .foregroundStyle(AppTheme.Colors.secondaryText)
+      Spacer(minLength: AppTheme.Spacing.xs)
+      Text(verbatim: panel.text(series.latest, locale: locale))
+        .fontWeight(.semibold)
+    }
+    .typography(.numericSmall)
+    .lineLimit(1)
+    .minimumScaleFactor(0.8)
+  }
+}
+
+/// The legend in two equal columns when its widest row fits whole in one,
+/// else in one column, so that a long amount ("391,04 mM US$") is never cut.
+private struct AssistantChartLegendLayout: Layout {
+  let maxColumns: Int
+  let spacing: CGFloat
+  let rowSpacing: CGFloat
+
+  private struct Arrangement {
+    let columns: Int
+    let columnWidth: CGFloat
+    let width: CGFloat
+    let rowHeights: [CGFloat]
+  }
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+    let grid = arrange(width: proposal.width, subviews: subviews)
+    let gaps = rowSpacing * CGFloat(max(grid.rowHeights.count - 1, 0))
+    return CGSize(width: grid.width, height: grid.rowHeights.reduce(0, +) + gaps)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+    let grid = arrange(width: bounds.width, subviews: subviews)
+    var y = bounds.minY
+    for (row, height) in grid.rowHeights.enumerated() {
+      for column in 0 ..< grid.columns {
+        let index = row * grid.columns + column
+        guard index < subviews.count else { break }
+        let x = bounds.minX + CGFloat(column) * (grid.columnWidth + spacing)
+        subviews[index].place(
+          at: CGPoint(x: x, y: y),
+          proposal: ProposedViewSize(width: grid.columnWidth, height: height)
+        )
+      }
+      y += height + rowSpacing
+    }
+  }
+
+  private func arrange(width: CGFloat?, subviews: Subviews) -> Arrangement {
+    let widest = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+    let available = width.flatMap { $0.isFinite ? $0 : nil } ?? widest
+    let columns = maxColumns > 1 && widest * 2 + spacing <= available ? 2 : 1
+    let columnWidth = columns == 2 ? (available - spacing) / 2 : available
+    var rowHeights: [CGFloat] = []
+    for start in stride(from: 0, to: subviews.count, by: columns) {
+      var height: CGFloat = 0
+      for index in start ..< min(start + columns, subviews.count) {
+        height = max(height, subviews[index].sizeThatFits(ProposedViewSize(width: columnWidth, height: nil)).height)
+      }
+      rowHeights.append(height)
+    }
+    return Arrangement(columns: columns, columnWidth: columnWidth, width: available, rowHeights: rowHeights)
   }
 }
 
