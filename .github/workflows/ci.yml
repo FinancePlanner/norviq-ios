@@ -224,6 +224,7 @@ jobs:
             -only-testing:financeplanTests/QuickAssistantStreamTests \
             -only-testing:financeplanTests/QuickAssistantVoiceTests \
             -only-testing:financeplanTests/PersistentAssistantRoutingTests \
+            -only-testing:financeplanTests/AssistantChartMappingTests \
             -only-testing:financeplanTests/AssistantImageTurnTests \
             -only-testing:financeplanTests/PersistentAssistantAgentStateTests \
             -only-testing:financeplanTests/PersistentAssistantStreamDecodingTests \

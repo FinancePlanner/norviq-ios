@@ -34,6 +34,8 @@ public struct AIMessageResponse: Codable, Sendable, Equatable {
     public let origin: AIMessageOrigin?
     /// Caption shown above a proactive bubble, e.g. "Standing task", "Daily tip".
     public let sourceLabel: String?
+    /// A chart that goes with the text. The text never depends on it.
+    public let chart: AIAssistantChart?
 
     public init(
         id: String,
@@ -42,15 +44,17 @@ public struct AIMessageResponse: Codable, Sendable, Equatable {
         content: String,
         createdAt: String,
         origin: AIMessageOrigin? = nil,
-        sourceLabel: String? = nil
+        sourceLabel: String? = nil,
+        chart: AIAssistantChart? = nil
     ) {
         self.id = id; self.conversationId = conversationId; self.role = role
         self.content = content; self.createdAt = createdAt
         self.origin = origin; self.sourceLabel = sourceLabel
+        self.chart = chart
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, conversationId, role, content, createdAt, origin, sourceLabel
+        case id, conversationId, role, content, createdAt, origin, sourceLabel, chart
     }
 
     public init(from decoder: any Decoder) throws {
@@ -64,6 +68,7 @@ public struct AIMessageResponse: Codable, Sendable, Equatable {
         // rather than failing the whole conversation.
         origin = (try? container.decodeIfPresent(String.self, forKey: .origin)).flatMap(AIMessageOrigin.init(rawValue:))
         sourceLabel = try container.decodeIfPresent(String.self, forKey: .sourceLabel)
+        chart = container.decodeAssistantChart(forKey: .chart)
     }
 }
 
@@ -187,6 +192,8 @@ public struct AIAssistantTurnResponse: Codable, Sendable, Equatable {
     /// Present when the turn proposes a standing task. `pendingAction` is then
     /// the `create_watch` action to confirm or cancel.
     public let watchProposal: AIWatchProposalResponse?
+    /// The same chart as `message.chart`, which is the one to show: the turn is gone after a reload.
+    public let chart: AIAssistantChart?
 
     public init(
         kind: AIAssistantTurnKind,
@@ -194,7 +201,8 @@ public struct AIAssistantTurnResponse: Codable, Sendable, Equatable {
         message: AIMessageResponse,
         pendingAction: AIPendingActionResponse?,
         memo: PositionMemoCard? = nil,
-        watchProposal: AIWatchProposalResponse? = nil
+        watchProposal: AIWatchProposalResponse? = nil,
+        chart: AIAssistantChart? = nil
     ) {
         self.kind = kind
         self.conversationId = conversationId
@@ -202,6 +210,132 @@ public struct AIAssistantTurnResponse: Codable, Sendable, Equatable {
         self.pendingAction = pendingAction
         self.memo = memo
         self.watchProposal = watchProposal
+        self.chart = chart
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case kind, conversationId, message, pendingAction, memo, watchProposal, chart
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try container.decode(AIAssistantTurnKind.self, forKey: .kind)
+        conversationId = try container.decode(String.self, forKey: .conversationId)
+        message = try container.decode(AIMessageResponse.self, forKey: .message)
+        pendingAction = try container.decodeIfPresent(AIPendingActionResponse.self, forKey: .pendingAction)
+        memo = try container.decodeIfPresent(PositionMemoCard.self, forKey: .memo)
+        watchProposal = try container.decodeIfPresent(AIWatchProposalResponse.self, forKey: .watchProposal)
+        chart = container.decodeAssistantChart(forKey: .chart)
+    }
+}
+
+// MARK: - Charts
+
+/// A chart Q attaches to a reply. Every number in it comes from the server's
+/// market data, and every string is shown as it is.
+public struct AIAssistantChart: Codable, Sendable, Equatable {
+    public let version: Int
+    public let id: String
+    public let title: String
+    public let subtitle: String?
+    public let periodLabel: String
+    public let source: String
+    public let footnote: String?
+    public let panels: [AIAssistantChartPanel]
+
+    public init(
+        version: Int = 1,
+        id: String,
+        title: String,
+        subtitle: String? = nil,
+        periodLabel: String,
+        source: String,
+        footnote: String? = nil,
+        panels: [AIAssistantChartPanel]
+    ) {
+        self.version = version; self.id = id; self.title = title; self.subtitle = subtitle
+        self.periodLabel = periodLabel; self.source = source; self.footnote = footnote
+        self.panels = panels
+    }
+}
+
+/// One metric for one or more companies.
+public struct AIAssistantChartPanel: Codable, Sendable, Equatable {
+    public enum Kind: String, Codable, Sendable {
+        case line, area, bar
+
+        /// A kind this client does not know is drawn as a line.
+        public init(from decoder: any Decoder) throws {
+            self = try Self(rawValue: decoder.singleValueContainer().decode(String.self)) ?? .line
+        }
+    }
+
+    public enum Format: String, Codable, Sendable {
+        case currency, percent, ratio, perShare, shares
+        /// A format this client does not know: a plain number.
+        case other
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self(rawValue: decoder.singleValueContainer().decode(String.self)) ?? .other
+        }
+    }
+
+    public let title: String
+    public let kind: Kind
+    public let format: Format
+    /// The currency of the values. Absent when there is none, or when the companies report in different ones.
+    public let currency: String?
+    /// The large figure of a panel with one series.
+    public let headline: AIAssistantChartHeadline?
+    public let periods: [String]
+    public let series: [AIAssistantChartSeries]
+
+    public init(
+        title: String,
+        kind: Kind,
+        format: Format,
+        currency: String? = nil,
+        headline: AIAssistantChartHeadline? = nil,
+        periods: [String],
+        series: [AIAssistantChartSeries]
+    ) {
+        self.title = title; self.kind = kind; self.format = format; self.currency = currency
+        self.headline = headline; self.periods = periods; self.series = series
+    }
+}
+
+public struct AIAssistantChartHeadline: Codable, Sendable, Equatable {
+    public let value: Double
+    public let caption: String
+
+    public init(value: Double, caption: String) {
+        self.value = value; self.caption = caption
+    }
+}
+
+/// One company's values in the order of the panel's `periods`. Nil is a gap,
+/// never zero. Percent values are fractions. The server sends as many values as
+/// periods, but nothing here enforces it: pair them with `zip`.
+public struct AIAssistantChartSeries: Codable, Sendable, Equatable {
+    public let symbol: String
+    public let label: String
+    /// The last reported value.
+    public let latest: Double?
+    public let values: [Double?]
+
+    public init(symbol: String, label: String, latest: Double? = nil, values: [Double?]) {
+        self.symbol = symbol; self.label = label; self.latest = latest; self.values = values
+    }
+}
+
+private extension KeyedDecodingContainer {
+    /// Nil for a chart that is absent, malformed, of another version or empty:
+    /// the reply it came with must decode all the same.
+    func decodeAssistantChart(forKey key: Key) -> AIAssistantChart? {
+        guard let chart = try? decodeIfPresent(AIAssistantChart.self, forKey: key),
+              chart.version == 1, !chart.panels.isEmpty
+        else { return nil }
+        return chart
     }
 }
 

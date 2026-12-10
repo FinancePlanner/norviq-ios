@@ -124,6 +124,9 @@ struct PersistentAssistantView: View {
                                     }
                                     MuseChatBubble(text: message.content, isUser: message.role == .user)
                                 }
+                                if let chart = message.chart {
+                                    AssistantChartCard(chart: chart).padding(.horizontal, 16)
+                                }
                                 if let card = viewModel.memoCards[message.id] {
                                     PositionMemoCardView(
                                         card: card,

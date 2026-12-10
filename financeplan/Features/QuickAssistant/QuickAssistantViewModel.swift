@@ -19,7 +19,14 @@ final class QuickAssistantViewModel {
     private(set) var phase = Phase.idle
     private(set) var question: String?
     private(set) var answer: String?
+    /// The chart of `answer`, and gone with it.
+    private(set) var chart: AIAssistantChart?
     private(set) var pendingAction: AIPendingActionResponse?
+    /// A turn that proposes a change only says what its confirm card shows, so
+    /// the card hides the answer then.
+    var shownAnswer: String? { pendingAction == nil ? answer : nil }
+    /// The chart only ever goes under its text: hidden whenever the answer is.
+    var shownChart: AIAssistantChart? { shownAnswer == nil ? nil : chart }
     private(set) var isActing = false
     private(set) var actionError: String?
     /// The turn produced something only full Q can show: a memo, a watch
@@ -177,6 +184,7 @@ final class QuickAssistantViewModel {
         do {
             let result = try await service.confirmAction(id: action.id)
             pendingAction = nil
+            chart = nil
             answer = result.message
         } catch {
             actionError = readable(error, fallback: "The action could not be applied.")
@@ -191,6 +199,7 @@ final class QuickAssistantViewModel {
         do {
             try await service.cancelAction(id: action.id)
             pendingAction = nil
+            chart = nil
             answer = String(localized: "Nothing was changed.")
         } catch {
             actionError = readable(error, fallback: "The action could not be cancelled.")
@@ -211,6 +220,7 @@ final class QuickAssistantViewModel {
     private func clearExchange() {
         question = nil
         answer = nil
+        chart = nil
         pendingAction = nil
         actionError = nil
         needsFullQ = false
@@ -247,6 +257,7 @@ final class QuickAssistantViewModel {
 
     private func apply(_ turn: AIAssistantTurnResponse) {
         answer = turn.message.content
+        chart = turn.message.chart
         if turn.memo != nil { needsFullQ = true }
         guard let action = turn.pendingAction else { return }
         if action.toolName == MuseStandingTask.toolName
@@ -294,6 +305,7 @@ final class QuickAssistantViewModel {
             phase = .idle
         case .recreateConversation, .showMessage:
             question = nil
+            chart = nil
             phase = .failed(readable(error, fallback: "The assistant could not respond."))
         }
     }

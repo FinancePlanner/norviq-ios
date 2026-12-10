@@ -40,6 +40,21 @@ nonisolated enum MoneyFormatter {
     return normalise(value.formatted(.currency(code: code).locale(locale)))
   }
 
+  /// For charts and tiles, never tables: "€1.24M", "1,24 M €".
+  static func compact(_ value: Double, currencyCode: String?, locale: Locale = defaultLocale) -> String {
+    let value = cleanZero(value)
+    guard let code = resolvedCode(currencyCode) else {
+      return normalise(
+        value.formatted(.number.notation(.compactName).precision(.fractionLength(0 ... 2)).locale(locale))
+      ) + missingCurrencySuffix
+    }
+    return normalise(
+      value.formatted(
+        .currency(code: code).notation(.compactName).precision(.fractionLength(0 ... 2)).locale(locale)
+      )
+    )
+  }
+
   /// A delta: "+€13,480.10", "−168,78 US$", and no sign on zero.
   static func signed(_ value: Double, currencyCode: String?, locale: Locale = defaultLocale) -> String {
     let value = cleanZero(value)

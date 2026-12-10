@@ -10,11 +10,12 @@ struct MetricBarChart: View {
     let format: MetricValueFormat
     /// Optional explicit colors keyed by series name. Falls back to theme tints.
     var seriesColors: [String: Color] = [:]
+    var options: MetricChartOptions?
 
     @State private var selectedLabel: String?
     @Environment(\.colorScheme) private var colorScheme
 
-    private var seriesNames: [String] { points.orderedSeries }
+    private var seriesNames: [String] { options?.series ?? points.orderedSeries }
 
     private func color(for series: String) -> Color {
         if let color = seriesColors[series] { return color }
@@ -31,17 +32,11 @@ struct MetricBarChart: View {
         return palette[index % palette.count]
     }
 
-    private var selectedEntries: [MetricChartSelectionEntry] {
-        guard let selectedLabel else { return [] }
-        return points
-            .filter { $0.label == selectedLabel }
-            .map { point in
-                MetricChartSelectionEntry(
-                    series: point.series,
-                    color: color(for: point.series),
-                    value: format.string(point.value)
-                )
-            }
+    /// Other screens keep their catalog key. Q's payload text is read as it came.
+    private func accessibilityLabel(_ point: MetricSeriesPoint) -> Text {
+        options == nil
+            ? Text("\(point.label), \(point.series)")
+            : Text(verbatim: "\(point.label), \(point.series)")
     }
 
     var body: some View {
@@ -53,32 +48,27 @@ struct MetricBarChart: View {
                 )
                 .position(by: .value("Series", point.series))
                 .foregroundStyle(by: .value("Series", point.series))
-                .accessibilityLabel("\(point.label), \(point.series)")
-                .accessibilityValue(format.string(point.value))
+                .accessibilityLabel(accessibilityLabel(point))
+                .accessibilityValue(format.string(point.value, locale: options?.locale))
             }
 
             if let selectedLabel {
-                RuleMark(x: .value("Period", selectedLabel))
-                    .foregroundStyle(Color.secondary.opacity(0.25))
-                    .annotation(
-                        position: .top,
-                        overflowResolution: .init(x: .fit(to: .chart), y: .disabled)
-                    ) {
-                        MetricChartSelectionLabel(
-                            title: selectedLabel,
-                            entries: selectedEntries
-                        )
-                    }
+                MetricChartSelectionRule(
+                    label: selectedLabel,
+                    entries: points.selectionEntries(
+                        at: selectedLabel, series: seriesNames, format: format, options: options, color: color
+                    ),
+                    options: options
+                )
             }
         }
         .chartForegroundStyleScale(
             domain: seriesNames,
             range: seriesNames.map { color(for: $0) }
         )
-        .chartLegend(seriesNames.count > 1 ? .visible : .hidden)
-        .chartXSelection(value: $selectedLabel)
-        .chartYAxis { AxisMarks(position: .leading) }
-        .frame(height: 240)
+        .modifier(MetricChartLayout(
+            options: options, format: format, seriesCount: seriesNames.count, selection: $selectedLabel
+        ))
     }
 }
 
@@ -86,6 +76,7 @@ struct MetricBarChart: View {
 struct MetricChartSelectionLabel: View {
     let title: String
     let entries: [MetricChartSelectionEntry]
+    var showsSeries = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -99,6 +90,11 @@ struct MetricChartSelectionLabel: View {
                         Circle()
                             .fill(entry.color)
                             .frame(width: 7, height: 7)
+                    }
+                    if showsSeries {
+                        Text(verbatim: entry.series)
+                            .typography(.caption)
+                            .foregroundStyle(.secondary)
                     }
                     Text(entry.value)
                         .typography(.caption, weight: .bold)
