@@ -286,7 +286,9 @@ platform :ios do
   private_lane :upload_dsyms do
     next unless ENV["SENTRY_AUTH_TOKEN"]
 
-    sh("npx --yes @sentry/cli upload-dif --org #{ENV.fetch('SENTRY_ORG')} " \
+    # Pinned: sentry-cli 4.x (2026-12-04) dropped `upload-dif` and changed its
+    # flags, which failed the 1.6.0 (122) Release run after the TestFlight upload.
+    sh("npx --yes @sentry/cli@3.8.4 debug-files upload --org #{ENV.fetch('SENTRY_ORG')} " \
        "--project #{ENV.fetch('SENTRY_PROJECT')} ../fastlane/build")
   end
 end
