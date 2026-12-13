@@ -37,7 +37,6 @@ enum PaywallCatalog {
   static let rows: [Row] = [
     Row(id: "holdings", title: "Holdings and watchlists", watch: .wealth, includedInFree: true, includedInPro: true),
     Row(id: "goal_planning", title: "One active financial goal", watch: .wealth, includedInFree: true, includedInPro: true),
-    Row(id: "broker_sync", title: "Broker sync", watch: .wealth, includedInFree: false, includedInPro: true),
     Row(id: "target_alerts", title: "Price, dividend, and earnings alerts", watch: .wealth, includedInFree: false, includedInPro: true),
     Row(id: "market_fundamentals", title: "Fundamentals, statements, and research", watch: .wealth, includedInFree: false, includedInPro: true),
     Row(id: "valuation_cases", title: "Chart builder and projections", watch: .wealth, includedInFree: false, includedInPro: true),
