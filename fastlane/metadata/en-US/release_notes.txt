@@ -1,7 +1,12 @@
-• Export a market brief: share it as a social image, a story, a PDF report or a link. Tap Export… in the brief's share menu
-• Every amount shows in its own currency, and one screen never mixes number formats
+• Norviq 2.0 has five tabs: Today, Money, Wealth, Plan and More. Plan gathers goals, forecasts, retirement, scenarios and tax. More holds the market brief, markets, community and settings
+• Today shows your total and its chart, what needs your attention, this month's spending and goals, and your recent activity
+• Ask Q from any tab with one button
+• Import from broker: bring in holdings from IBKR, DEGIRO, Trading 212, Revolut or another broker's CSV, and see which positions an import replaces. It takes the place of the old IBKR token connection
 • Portfolio chart: your real history, with a range picker. A change says which period it covers, and the chart tells you when prices are out of date
+• Every amount shows in its own currency
+• Export a market brief as a social image, a story, a PDF report or a link
 • A cleaner look: serif page titles, solid cards, and Liquid Glass on iOS 26 controls
+• Your daily check-in is now in Settings › Achievements
 • Bug fixes
 
 Norviq is a planning and organization tool. Not financial advice.
