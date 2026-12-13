@@ -25,6 +25,7 @@ struct DashboardRoot: View {
   @State private var searchViewModel = AssetSearchViewModel()
   @State private var activityViewModel = ActivityViewModel()
   @State private var marketBriefViewModel = MarketBriefViewModel()
+  @State private var focusPoints = FocusPointsViewModel()
   /// Created on first load, when the guided coordinator can be read from the environment.
   @State private var loader: TodayLoader?
   @State private var isEarningsCalendarPresented = false
@@ -221,6 +222,8 @@ struct DashboardRoot: View {
           )
         }
 
+        FocusWeekSection(viewModel: focusPoints)
+
         // Outside every condition but search: a brief push must land on a card.
         MarketBriefCard(viewModel: marketBriefViewModel)
 
@@ -311,7 +314,8 @@ struct DashboardRoot: View {
     async let insightsLoad: Void = loadInsights()
     async let activityLoad: Void = activityViewModel.loadActivities()
     async let budgetLoad: Void = budgetStore.load(force: force)
-    _ = await (todayLoad, insightsLoad, activityLoad, budgetLoad)
+    async let focusLoad: Void = focusPoints.load()
+    _ = await (todayLoad, insightsLoad, activityLoad, budgetLoad, focusLoad)
     // The budget's currency may have arrived after the load read it.
     loader.refreshContext()
     if Self.didLoad(cancelled: Task.isCancelled, hasState: loader.state != nil) {
