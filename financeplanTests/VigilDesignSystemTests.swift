@@ -526,7 +526,7 @@ final class VigilDesignSystemTests: XCTestCase {
     await Task.yield()
     let ids = Set(PaywallCatalog.rows.map(\.id))
     for key in [
-      "broker_sync", "target_alerts", "market_fundamentals", "valuation_cases",
+      "target_alerts", "market_fundamentals", "valuation_cases",
       "scenario_planning", "net_worth_forecasting", "smart_screening",
       "rebalancing_rules", "advanced_portfolios", "crypto", "bank_sync",
       "receipt_scan", "household_partner", "recurring_templates", "year_overview",
@@ -539,6 +539,10 @@ final class VigilDesignSystemTests: XCTestCase {
         "\(key) must not be sold as Free"
       )
     }
+
+    // The app has had no broker sync since the IBKR token connection was
+    // retired; holdings come in through Import from broker.
+    XCTAssertFalse(ids.contains("broker_sync"), "the paywall must not sell broker sync")
 
     let reports = PaywallCatalog.rows.first { $0.id == "reports" }
     XCTAssertEqual(reports?.includedInFree, true)

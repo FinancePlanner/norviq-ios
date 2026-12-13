@@ -25226,26 +25226,6 @@
         }
       }
     },
-    "Paste both here and tap Connect. Broker sync is part of Pro." : {
-      "localizations" : {
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cole ambos aqui e toque em Ligar. A sincronização com a corretora faz parte do Pro."
-          }
-        }
-      }
-    },
-    "Sync reads the previous business day's statement. It does not add those positions to your portfolio yet." : {
-      "localizations" : {
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A sincronização lê o extrato do dia útil anterior. Ainda não adiciona essas posições ao seu portefólio."
-          }
-        }
-      }
-    },
     "Connecting" : {
       "localizations" : {
         "pt-PT" : {
