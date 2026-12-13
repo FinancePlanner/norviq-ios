@@ -13,6 +13,9 @@ nonisolated struct PushNotificationRoute: Equatable, Sendable {
     case taxOpportunity = "tax_harvest_opportunity"
     case watchlistScreen = "watchlist_screen"
     case rebalancing
+    /// A portfolio drifted past its targets. Not `rebalancing`, which is an
+    /// automation rule firing.
+    case rebalanceDrift = "rebalance_drift"
     case budget
     case thesisWatch = "thesis_watch"
     case assistantMessage = "assistant_message"
@@ -32,6 +35,12 @@ nonisolated struct PushNotificationRoute: Equatable, Sendable {
     case achievementUnlocked = "achievement_unlocked"
     /// A friend cheered one of your achievements.
     case achievementCongrats = "achievement_congrats"
+
+    /// The `type` a push payload carries. The server calls a budget push
+    /// `budget_alert`.
+    init?(serverType: String) {
+      self.init(rawValue: serverType == "budget_alert" ? Kind.budget.rawValue : serverType)
+    }
 
     var isBoard: Bool { self == .boardReply || self == .boardUpvote }
     var isGroup: Bool { self == .groupMessage || self == .groupInvite }
@@ -156,7 +165,7 @@ enum PushNotificationPayloadParser {
     }
 
     let rawType = stringValue(for: ["type", "notificationType"], in: dictionaries) ?? PushNotificationRoute.Kind.targetHit.rawValue
-    let kind = PushNotificationRoute.Kind(rawValue: rawType) ?? .targetHit
+    let kind = PushNotificationRoute.Kind(serverType: rawType) ?? .targetHit
     let normalizedSymbol = normalize(stringValue(for: ["symbol"], in: dictionaries))
 
     if (kind == .targetHit || kind == .earningsReminder), normalizedSymbol == nil {
@@ -196,7 +205,8 @@ enum PushNotificationPayloadParser {
     let deepLink = normalize(stringValue(for: ["deepLink", "deep_link"], in: dictionaries))
     let opportunityID = normalize(stringValue(for: ["opportunityId", "opportunity_id"], in: dictionaries))
     let screenID = normalize(stringValue(for: ["screenId", "screen_id"], in: dictionaries))
-    let portfolioListID = normalize(stringValue(for: ["portfolioListId", "portfolio_list_id"], in: dictionaries))
+    let portfolioListID = normalize(stringValue(
+      for: ["portfolioListId", "portfolio_list_id", "portfolioId", "portfolio_id"], in: dictionaries))
     let eventID = normalize(stringValue(for: ["eventId", "event_id"], in: dictionaries))
     let snapshotID = normalize(stringValue(for: ["snapshotId", "snapshot_id"], in: dictionaries))
     let budgetScope = normalize(stringValue(for: ["scope"], in: dictionaries))

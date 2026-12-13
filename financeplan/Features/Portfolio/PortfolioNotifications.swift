@@ -2,13 +2,40 @@ import Foundation
 
 enum AutomationNavigationDestination: Identifiable, Hashable {
   case smartScreen(String?)
+  /// The automation rules (Pro).
   case rebalancing(String?)
+  /// A drift alert's portfolio: targets, drift and the alert itself (free).
+  case allocationDrift(String?)
 
   var id: String {
     switch self {
     case let .smartScreen(id): "smart-screen-\(id ?? "")"
     case let .rebalancing(id): "rebalancing-\(id ?? "")"
+    case let .allocationDrift(id): "allocation-drift-\(id ?? "")"
     }
+  }
+
+  var requiresPro: Bool {
+    switch self {
+    case .smartScreen, .rebalancing: true
+    case .allocationDrift: false
+    }
+  }
+
+  /// What an `openPortfolioFromPushNotification` post names.
+  init?(pushDestination: String?, id: String?) {
+    switch pushDestination {
+    case "watchlist_screen": self = .smartScreen(id)
+    case "rebalancing": self = .rebalancing(id)
+    case "allocation_drift": self = .allocationDrift(id)
+    default: return nil
+    }
+  }
+
+  /// What a Today item opens on Wealth, beyond the tab itself.
+  init?(todayRequest: NavigationRequest) {
+    guard case let .rebalancing(portfolioID) = todayRequest else { return nil }
+    self = .allocationDrift(portfolioID)
   }
 }
 

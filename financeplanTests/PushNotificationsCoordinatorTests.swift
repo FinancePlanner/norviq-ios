@@ -317,4 +317,36 @@ final class PushNotificationsCoordinatorTests: XCTestCase {
     XCTAssertEqual(route?.snapshotID, "snapshot-1")
     XCTAssertEqual(route?.budgetScope, "dining-out")
   }
+
+  /// The payload `internal/platform/push/messages.go` sends.
+  func testPayloadParser_ParsesServerBudgetAlert() async {
+    await Task.yield()
+    let route = PushNotificationPayloadParser.parse(
+      userInfo: [
+        "type": "budget_alert",
+        "threshold": 80,
+        "snapshotId": "snapshot-1",
+        "deepLink": "financeplan://budget"
+      ]
+    )
+
+    XCTAssertEqual(route?.kind, .budget)
+    XCTAssertEqual(route?.snapshotID, "snapshot-1")
+  }
+
+  /// The payload `internal/platform/push/messages.go` sends.
+  func testPayloadParser_ParsesServerRebalanceDrift() async {
+    await Task.yield()
+    let route = PushNotificationPayloadParser.parse(
+      userInfo: [
+        "type": "rebalance_drift",
+        "alertId": "alert-1",
+        "portfolioId": "portfolio-1",
+        "deepLink": "financeplan://portfolios/portfolio-1/rebalancing"
+      ]
+    )
+
+    XCTAssertEqual(route?.kind, .rebalanceDrift)
+    XCTAssertEqual(route?.portfolioListID, "portfolio-1")
+  }
 }

@@ -217,6 +217,8 @@ jobs:
             -only-testing:financeplanTests/QuickAssistantCoordinatorTests \
             -only-testing:financeplanTests/QEntryPointTests \
             -only-testing:financeplanTests/NavigationResolverTests \
+            -only-testing:financeplanTests/AutomationNavigationDestinationTests \
+            -only-testing:financeplanTests/PushNotificationsCoordinatorTests \
             -only-testing:financeplanTests/MoreHubModelTests \
             -only-testing:financeplanTests/NavigationStructureTests \
             -only-testing:financeplanTests/HomeNavigationTests \

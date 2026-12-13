@@ -17,7 +17,7 @@ nonisolated enum NavigationRequest: Equatable, Sendable {
   case settings
   /// Plan › Goals (a Today focus item).
   case goals
-  /// Wealth's Rebalancing rules, on the alert's portfolio when known.
+  /// A drift alert's targets and drift, on the alert's portfolio when known.
   case rebalancing(portfolioID: String?)
 }
 
