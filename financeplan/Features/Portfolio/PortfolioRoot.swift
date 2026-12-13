@@ -73,13 +73,10 @@ struct PortfolioRoot: View {
       .pilotDestinations()
       .toolsDestinations()
       .navigationDestination(item: $pendingAutomationDestination) { destination in
-        switch destination {
-        case let .smartScreen(id): ProGateView(billingManager: billingManager) { SmartScreeningScreen(
-            initialScreenID: id
-          ) }
-        case let .rebalancing(id): ProGateView(billingManager: billingManager) { RebalancingRulesScreen(
-            initialPortfolioID: id
-          ) }
+        if destination.requiresPro {
+          ProGateView(billingManager: billingManager) { AutomationDestinationView(destination: destination) }
+        } else {
+          AutomationDestinationView(destination: destination)
         }
       }
       .vigilNavigationTitle("Portfolio")
@@ -143,6 +140,18 @@ struct PortfolioRoot: View {
           .accessibilityLabel("Open wealth automation")
         }
       }
+    }
+  }
+}
+
+private struct AutomationDestinationView: View {
+  let destination: AutomationNavigationDestination
+
+  var body: some View {
+    switch destination {
+    case let .smartScreen(id): SmartScreeningScreen(initialScreenID: id)
+    case let .rebalancing(id): RebalancingRulesScreen(initialPortfolioID: id)
+    case let .allocationDrift(id): AllocationDriftScreen(portfolioID: id)
     }
   }
 }

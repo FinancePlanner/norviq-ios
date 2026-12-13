@@ -200,8 +200,8 @@ struct HomeScreen: View {
   /// A Today focus item or This month row. Rebalancing opens on the alert's
   /// portfolio through the same pending route an automation push uses.
   private func openFromToday(_ request: NavigationRequest) {
-    if case let .rebalancing(portfolioID) = request {
-      pendingAutomationDestination = .rebalancing(portfolioID)
+    if let destination = AutomationNavigationDestination(todayRequest: request) {
+      pendingAutomationDestination = destination
     }
     navigate(to: request)
   }
@@ -417,11 +417,7 @@ struct HomeScreen: View {
     pendingPortfolioOpenSymbol = nil
     let id = (notification.userInfo?["automation_id"] as? String).flatMap { $0.isEmpty ? nil : $0 }
     let destination = notification.userInfo?["automation_destination"] as? String
-    switch destination {
-    case "watchlist_screen": pendingAutomationDestination = .smartScreen(id)
-    case "rebalancing": pendingAutomationDestination = .rebalancing(id)
-    default: pendingAutomationDestination = nil
-    }
+    pendingAutomationDestination = AutomationNavigationDestination(pushDestination: destination, id: id)
     navigate(to: .portfolio(automation: destination))
   }
 }

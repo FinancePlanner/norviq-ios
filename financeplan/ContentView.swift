@@ -445,6 +445,13 @@ public struct ContentView: View {
         object: nil,
         userInfo: ["automation_destination": "rebalancing", "automation_id": route.portfolioListID ?? ""]
       )
+    case .rebalanceDrift:
+      Self.pushLogger.info("push.analytics routed_success destination=allocation_drift")
+      NotificationCenter.default.post(
+        name: .openPortfolioFromPushNotification,
+        object: nil,
+        userInfo: ["automation_destination": "allocation_drift", "automation_id": route.portfolioListID ?? ""]
+      )
     case .budget:
       Self.pushLogger.info("push.analytics routed_success destination=expenses")
       NotificationCenter.default.post(
