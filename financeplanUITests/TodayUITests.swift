@@ -185,6 +185,39 @@ final class TodayUITests: XCTestCase {
         }
     }
 
+    // MARK: - Focus this week
+
+    private static func goal(_ status: String) -> String {
+        """
+        {"id":"focus-1","title":"Review the NVDA position","status":"\(status)","createdAt":"2026-01-02T09:00:00Z"}
+        """
+    }
+
+    /// The user's own list, under "Your focus today": it loads, and a tap ticks a point off.
+    @MainActor
+    func testFocusThisWeekTicksAPoint() throws {
+        try startStub([
+            "/v1/goals": Data("[\(Self.goal("pending"))]".utf8),
+            "/v1/goals/focus-1/status": Data(Self.goal("completed").replacingOccurrences(
+                of: "}", with: ",\"completedAt\":\"\(Self.utcDay(0))T00:00:00Z\"}").utf8)
+        ])
+        let app = launch()
+        app.dismissNotificationsPromptIfPresent(timeout: 25)
+
+        XCTAssertTrue(scrollTo("today.focusWeek", in: app), "No Focus this week section")
+        let point = app.buttons["Review the NVDA position"].firstMatch
+        XCTAssertTrue(point.waitForExistence(timeout: 10), "The point did not load")
+        var swipes = 0
+        while !point.isHittable, swipes < 3 {
+            app.swipeUp()
+            swipes += 1
+        }
+        XCTAssertFalse(point.isSelected, "The point should start open")
+        point.tap()
+        let ticked = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isSelected == true"), object: point)
+        XCTAssertEqual(XCTWaiter.wait(for: [ticked], timeout: 10), .completed, "The point was not ticked off")
+    }
+
     // MARK: - Guided goal step
 
     /// The only end-to-end check of the goal step's hand-off: the hub row is

@@ -24398,6 +24398,36 @@
         }
       }
     },
+    "Focus points could not be loaded." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível carregar os pontos de foco."
+          }
+        }
+      }
+    },
+    "The focus point could not be saved. Try again." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível guardar o ponto de foco. Tente novamente."
+          }
+        }
+      }
+    },
+    "Updated automatically" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atualizado automaticamente"
+          }
+        }
+      }
+    },
     "Goals could not be loaded." : {
       "localizations" : {
         "pt-PT" : {
