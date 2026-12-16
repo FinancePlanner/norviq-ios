@@ -92,6 +92,11 @@ struct FocusWeekSection: View {
           .frame(maxWidth: .infinity, alignment: .leading)
         if viewModel.pendingStatusUpdates.contains(point.id) {
           ProgressView().controlSize(.small)
+        } else if point.statusUpdatedBy == .system {
+          // Ticked off by the app, so not the user's to change.
+          Image(systemName: "checkmark.seal")
+            .foregroundStyle(AppTheme.Colors.secondaryText)
+            .accessibilityLabel(Text("Updated automatically"))
         }
       }
       .frame(minHeight: 44)
