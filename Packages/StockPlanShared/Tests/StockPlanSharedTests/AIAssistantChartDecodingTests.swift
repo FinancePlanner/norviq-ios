@@ -105,7 +105,7 @@ struct AIAssistantChartDecodingTests {
         #expect(margin.kind == .line)
         #expect(margin.format == .percent)
         #expect(margin.currency == nil)
-        #expect(margin.headline == AIAssistantChartHeadline(value: 0.4621, caption: "Gross Profit Margin · FY2024"))
+        #expect(margin.headline == AIAssistantChartHeadline(value: 0.4621, caption: "AAPL · Gross Profit Margin · FY2024"))
     }
 
     @Test("A chart survives an encode and a reload of the conversation")
