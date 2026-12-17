@@ -32,4 +32,8 @@ final class MCPConnectMessageTests: XCTestCase {
       "Paste your key only into your assistant's secure credential prompt, never into a chat."
     )
   }
+
+  func testLearnMoreOpensThePublicGuide() {
+    XCTAssertEqual(MCPConnectMessage.guideURL.absoluteString, "https://norviq.org/mcp")
+  }
 }

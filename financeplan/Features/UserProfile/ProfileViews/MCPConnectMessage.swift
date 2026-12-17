@@ -9,6 +9,9 @@ import Foundation
 nonisolated enum MCPConnectMessage {
   static let endpoint = "https://mcp.norviq.org/mcp"
 
+  /// The public connection guide on the web, for "Learn more".
+  static let guideURL = URL(string: "https://norviq.org/mcp")!
+
   static let safetyLine = "Paste your key only into your assistant's secure credential prompt, never into a chat."
 
   static func message(endpoint: String = endpoint) -> String {

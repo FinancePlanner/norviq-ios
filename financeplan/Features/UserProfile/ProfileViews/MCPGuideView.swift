@@ -15,7 +15,7 @@ struct MCPGuideView: View {
       Section {
         VigilPageHeader(
           watch: .intelligence,
-          title: "Connect an AI agent",
+          title: "Connect your AI assistant",
           subtitle: "MCP server address and client recipes"
         )
         .listRowBackground(Color.clear)
@@ -34,6 +34,23 @@ struct MCPGuideView: View {
             .foregroundStyle(.secondary)
         }
         .padding(.vertical, 4)
+      }
+      .listRowBackground(AppTheme.Colors.elevatedCardBackground(for: scheme))
+
+      // Why connect: questions a key with the web's default ticks can answer.
+      // Each names the norviq-mcp tool (internal/tools) that answers it. No
+      // quotes (market:read is off by default), and no budget or goal tools.
+      Section {
+        exampleText("“How is my portfolio split right now?”") // tool: get_portfolio_summary
+        exampleText("“Where did my money go last month?”") // tool: get_spending_report
+        exampleText("“Which trades did I record this year?”") // tool: list_transactions
+        Link(destination: MCPConnectMessage.guideURL) {
+          Label("Learn more", systemImage: "arrow.up.right.square")
+        }
+      } header: {
+        Text("What can it do?")
+      } footer: {
+        Text("Ask your AI assistant about your money in plain words. Included with Pro.")
       }
       .listRowBackground(AppTheme.Colors.elevatedCardBackground(for: scheme))
 
@@ -73,7 +90,7 @@ struct MCPGuideView: View {
         }
         stepText("Step 3: when it asks for the key, enter it in its secure prompt.")
       } header: {
-        Text("Connect your AI assistant")
+        Text("Let your assistant set it up")
       } footer: {
         Text(MCPConnectMessage.safetyLine)
       }
@@ -112,8 +129,13 @@ struct MCPGuideView: View {
     }
     .vigilListChrome()
     .vigilScreenBackground()
-    .vigilNavigationTitle("Connect an AI agent")
+    .vigilNavigationTitle("Connect your AI assistant")
     .vigilInlineNavigationBar()
+  }
+
+  private func exampleText(_ question: LocalizedStringResource) -> some View {
+    Text(question)
+      .font(.subheadline)
   }
 
   private func stepText(_ text: String) -> some View {

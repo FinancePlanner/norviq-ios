@@ -42,9 +42,10 @@ struct IntegrationsHubView: View {
           MCPGuideView()
         } label: {
           VStack(alignment: .leading, spacing: 6) {
-            Label("Connect an AI agent (MCP)", systemImage: "point.3.connected.trianglepath.dotted")
+            // Named for what the user gets. App Store copy: no third-party names.
+            Label("Connect your AI assistant", systemImage: "point.3.connected.trianglepath.dotted")
               .font(.body.weight(.semibold))
-            Text("Connect Claude, ChatGPT, or Cursor to your Norviq data — expenses, market data, and insights, scoped to what you allow.")
+            Text("Ask your AI assistant about your portfolio and spending. Included with Pro.")
               .font(.subheadline)
               .foregroundStyle(.secondary)
             Text("Step-by-step setup with the server address and per-client instructions.")
@@ -63,7 +64,7 @@ struct IntegrationsHubView: View {
         VStack(alignment: .leading, spacing: 6) {
           Label("API access", systemImage: "key.fill")
             .font(.body.weight(.semibold))
-          Text("Personal access tokens grant scoped, revocable access. Manage them under Settings > API access on the web app.")
+          Text("Personal access tokens grant scoped, revocable access. Manage them on the web app, under Settings > Connect your AI assistant.")
             .font(.subheadline)
             .foregroundStyle(.secondary)
         }
