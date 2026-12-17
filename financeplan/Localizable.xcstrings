@@ -245,12 +245,42 @@
         }
       }
     },
+    "2x" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2x"
+          }
+        }
+      }
+    },
     "3 months" : {
       "localizations" : {
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "3 meses"
+          }
+        }
+      }
+    },
+    "3x" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3x"
+          }
+        }
+      }
+    },
+    "4x" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "4x"
           }
         }
       }
@@ -636,6 +666,16 @@
         }
       }
     },
+    "Extended" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esticado"
+          }
+        }
+      }
+    },
     "Fees" : {
       "localizations" : {
         "pt-PT" : {
@@ -894,6 +934,16 @@
         }
       }
     },
+    "Not enough history" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Histórico insuficiente"
+          }
+        }
+      }
+    },
     "Rebalance %@: %@ off target" : {
       "localizations" : {
         "en" : {
@@ -986,6 +1036,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Despesas deste mês"
+          }
+        }
+      }
+    },
+    "Steady" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estável"
+          }
+        }
+      }
+    },
+    "Very extended" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muito esticado"
           }
         }
       }
@@ -2385,6 +2455,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "AAAA-MM-DD"
+          }
+        }
+      }
+    },
+    "Zone: %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zona: %@"
           }
         }
       }

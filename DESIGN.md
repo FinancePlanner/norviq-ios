@@ -207,10 +207,34 @@ not generated.
 
 All twenty Color Sets carry a Dark Appearance variant. There are no gaps.
 
+### Cadence zones
+
+Six Color Sets, `VigilCadenceX4` to `VigilCadenceVeryExtended` (tokens.json `color.cadence`), ordered from
+the deepest zone to the most stretched one:
+
+| Zone | Light | Dark | Role |
+|---|---|---|---|
+| 4x | `#855100` | `#C4962B` | deep gold, golden |
+| 3x | `#B78A16` | `#966300` | gold, golden |
+| 2x | `#125289` | `#3475C4` | navy blue |
+| 1x Steady | `#787E84` | `#959DA8` | neutral midpoint |
+| Extended | `#9E7CF1` | `#765BB6` | violet |
+| Very extended | `#8239BF` | `#B57FE2` | deep violet |
+
+- Validated with the dataviz palette checker (light on `#FFFFFF`, dark on `#111B2B`): adjacent zones at
+  normal-vision ΔE 15 or more, colour-blind ΔE 13.5 or more, every mark at 3:1 or better.
+- Extended is never `VigilLoss`: a paused contribution is not money lost.
+- A zone always shows its word (and multiplier), never colour alone. `CadenceZoneBadge` is the chip.
+- Chip text is the text ink on a 12% fill of the zone colour, led by a dot of that colour. This is the
+  one exception to the Twelve Percent Chip Rule: six zone colours that all pass 4.5:1 as text cannot also
+  stay apart from their neighbours.
+
 ### Named Rules
 
 **The Gold Is Not Money Rule.** Gold never means profit. It marks the primary action, selection and
 focus, on about 10% of a screen. Not every card, not every border.
+Cadence is the one place gold also marks a value: the 4x and 3x zones get a gold ring and a sparkle.
+It means "deepest zone", not profit, and it follows `cappedZone`, so a guarded stock never shows it.
 
 **The Never Color Alone Rule.** Gain and loss always travel with a sign, an arrow or a spoken label.
 Raw `.green` and `.red` are forbidden; `make check-pnl-colors` fails the build on them.
