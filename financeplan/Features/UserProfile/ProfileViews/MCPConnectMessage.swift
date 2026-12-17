@@ -9,8 +9,10 @@ import Foundation
 nonisolated enum MCPConnectMessage {
   static let endpoint = "https://mcp.norviq.org/mcp"
 
-  /// The public connection guide on the web, for "Learn more".
-  static let guideURL = URL(string: "https://norviq.org/mcp")!
+  /// The public connection guide on the web, for "Learn more". `from=app` marks
+  /// a visit from the app, like every app guide link: a guide page shows no
+  /// pricing link when opened that way (App Store 3.1.1).
+  static let guideURL = URL(string: "https://norviq.org/mcp?from=app")!
 
   static let safetyLine = "Paste your key only into your assistant's secure credential prompt, never into a chat."
 

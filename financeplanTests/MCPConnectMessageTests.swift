@@ -34,6 +34,6 @@ final class MCPConnectMessageTests: XCTestCase {
   }
 
   func testLearnMoreOpensThePublicGuide() {
-    XCTAssertEqual(MCPConnectMessage.guideURL.absoluteString, "https://norviq.org/mcp")
+    XCTAssertEqual(MCPConnectMessage.guideURL.absoluteString, "https://norviq.org/mcp?from=app")
   }
 }
