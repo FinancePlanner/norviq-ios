@@ -1,12 +1,14 @@
 import SwiftUI
 
 /// Step-by-step guide for connecting an external AI agent (Claude, ChatGPT,
-/// Cursor, Claude Code) to the user's Norviq data over MCP.
+/// Cursor, Claude Code, or an assistant that builds its own connector) to the
+/// user's Norviq data over MCP. iOS cannot mint keys; they are made on the web.
 struct MCPGuideView: View {
   @Environment(\.colorScheme) private var scheme
 
-  private static let mcpEndpoint = "https://mcp.norviq.org/mcp"
+  private static let mcpEndpoint = MCPConnectMessage.endpoint
   private static let tokenPageURL = URL(string: "https://norviq.org/settings/api-access")!
+  private static let connectMessage = MCPConnectMessage.message()
 
   var body: some View {
     List {
@@ -51,6 +53,32 @@ struct MCPGuideView: View {
       }
       .listRowBackground(AppTheme.Colors.elevatedCardBackground(for: scheme))
 
+      Section {
+        stepText("Some assistants build the connection themselves when you send them a message.")
+        stepText("1 · Create a key on the web (link at the bottom).")
+        stepText("2 · Muse: send it this message.")
+        Text(Self.connectMessage)
+          .font(.caption.monospaced())
+          .textSelection(.enabled)
+          .padding(8)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .background(AppTheme.Colors.pageBackground(for: scheme), in: .rect(cornerRadius: AppTheme.Radius.control))
+        Button {
+          UIPasteboard.general.string = Self.connectMessage
+        } label: {
+          Label("Copy message", systemImage: "doc.on.doc")
+        }
+        ShareLink(item: Self.connectMessage) {
+          Label("Send setup to my computer", systemImage: "laptopcomputer.and.arrow.down")
+        }
+        stepText("3 · When it asks for the key, enter it in its secure prompt.")
+      } header: {
+        Text("Connect your AI assistant")
+      } footer: {
+        Text(MCPConnectMessage.safetyLine)
+      }
+      .listRowBackground(AppTheme.Colors.elevatedCardBackground(for: scheme))
+
       Section("1 · Claude (app & web)") {
         stepText("Settings → Connectors → Add custom connector.")
         stepText("Paste the server address and authorize in the browser with your Norviq login — no token needed.")
@@ -75,10 +103,10 @@ struct MCPGuideView: View {
 
       Section {
         Link(destination: Self.tokenPageURL) {
-          Label("Manage access tokens on the web", systemImage: "key.fill")
+          Label("Manage keys on the web", systemImage: "key.fill")
         }
       } footer: {
-        Text("Tokens are Pro-only, scoped (expenses, reports, market, insights, tax), and revocable. Try it: ask your assistant to \u{201C}list my recent expenses\u{201D}.")
+        Text("Each key only reaches what you allow: expenses, budgets, goals, reports, portfolio, holdings, trades, watchlists, price targets, research notes, market data, insights, tax, and planning. Revoke it any time. Try it: ask your assistant to \u{201C}list my recent expenses\u{201D}.")
       }
       .listRowBackground(AppTheme.Colors.elevatedCardBackground(for: scheme))
     }
