@@ -54,9 +54,9 @@ struct MCPGuideView: View {
       .listRowBackground(AppTheme.Colors.elevatedCardBackground(for: scheme))
 
       Section {
-        stepText("Some assistants build the connection themselves when you send them a message.")
-        stepText("1 · Create a key on the web (link at the bottom).")
-        stepText("2 · Muse: send it this message.")
+        stepText("Some assistants build the connection themselves when you send them a message. Included with Pro.")
+        stepText("Step 1: create a key on the web (link at the bottom).")
+        stepText("Step 2 (Muse): send it this message.")
         Text(Self.connectMessage)
           .font(.caption.monospaced())
           .textSelection(.enabled)
@@ -71,7 +71,7 @@ struct MCPGuideView: View {
         ShareLink(item: Self.connectMessage) {
           Label("Send setup to my computer", systemImage: "laptopcomputer.and.arrow.down")
         }
-        stepText("3 · When it asks for the key, enter it in its secure prompt.")
+        stepText("Step 3: when it asks for the key, enter it in its secure prompt.")
       } header: {
         Text("Connect your AI assistant")
       } footer: {
