@@ -35,6 +35,7 @@ struct CadenceZoneBadge: View {
       Text(style.title)
         .font(size.font)
         .foregroundStyle(AppTheme.Colors.foreground)
+        .lineLimit(1)
     }
     .padding(.horizontal, AppTheme.Spacing.sm)
     .padding(.vertical, AppTheme.Spacing.xs)
@@ -44,6 +45,8 @@ struct CadenceZoneBadge: View {
         Capsule().strokeBorder(AppTheme.Colors.secondaryTint, lineWidth: 1.5)
       }
     }
+    // A chip never wraps; the row around it decides what gives way.
+    .fixedSize()
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(style.accessibilityLabel)
   }
