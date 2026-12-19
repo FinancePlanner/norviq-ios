@@ -4,11 +4,17 @@ import XCTest
 
 @MainActor
 final class ToolsCatalogTests: XCTestCase {
-  func testListsTheFiveToolsInOrder() {
+  func testListsTheSixToolsInOrder() {
     XCTAssertEqual(
       ToolsCatalog.entries.map(\.route),
-      [.grow, .retire, .terminalPositions, .simulator, .rebalancingRules]
+      [.grow, .cadence, .retire, .terminalPositions, .simulator, .rebalancingRules]
     )
+  }
+
+  /// Cadence is listed only while the server says it is on for this account.
+  func testCadenceIsHiddenUntilAvailable() {
+    XCTAssertFalse(ToolsCatalog.visibleEntries(cadenceAvailable: false).contains { $0.route == .cadence })
+    XCTAssertEqual(ToolsCatalog.visibleEntries(cadenceAvailable: true).map(\.route), ToolsCatalog.entries.map(\.route))
   }
 
   func testOnlyRebalancingRequiresPro() {

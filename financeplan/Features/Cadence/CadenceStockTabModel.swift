@@ -206,7 +206,7 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
       : String(localized: "Higher than \(pct)% of the last \(years) years against its price trend")
   }
 
-  private static func closedIn(_ zone: String, timeframe: String) -> String {
+  static func closedIn(_ zone: String, timeframe: String) -> String {
     switch timeframe {
     case "W": String(localized: "Last week closed in \(zone)")
     case "Q": String(localized: "Last quarter closed in \(zone)")

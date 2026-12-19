@@ -60,6 +60,9 @@ struct CadenceStockTab: View {
         .accessibilityLabel("Loading Cadence")
       }
     }
+    // `.contain` first: an identifier on a plain container is copied onto
+    // every child and would replace their own (cadence.headline, …).
+    .accessibilityElement(children: .contain)
     .accessibilityIdentifier("cadence.stockTab")
     .task(id: symbol) { await load(refresh: false) }
   }

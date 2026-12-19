@@ -67,6 +67,11 @@ struct CadenceZoneChart: View {
       .filter { ![.steady, .insufficient, .unknown].contains($0.zone) }
   }
 
+  private var spansYears: Bool {
+    guard let first = points.first?.date, let last = points.last?.date else { return true }
+    return last.timeIntervalSince(first) > 2 * 365 * 86_400
+  }
+
   private var selectedPoint: CadenceStockTabModel.ChartPoint? {
     guard let selectedDate else { return nil }
     return points.min { abs($0.date.timeIntervalSince(selectedDate)) < abs($1.date.timeIntervalSince(selectedDate)) }
@@ -120,8 +125,10 @@ struct CadenceZoneChart: View {
     .chartXAxis {
       AxisMarks(values: .automatic(desiredCount: 4)) { _ in
         AxisGridLine()
-        // Right-aligned to its tick, so the newest year is never cut off.
-        AxisValueLabel(format: .dateTime.year(), anchor: .topTrailing)
+        // Right-aligned to its tick, so the newest label is never cut off.
+        // Under two years of history, years alone would repeat.
+        AxisValueLabel(format: spansYears ? .dateTime.year() : .dateTime.month(.abbreviated).year(.twoDigits),
+                       anchor: .topTrailing)
       }
     }
     .chartXSelection(value: $selectedDate)

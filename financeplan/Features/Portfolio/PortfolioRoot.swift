@@ -25,6 +25,7 @@ struct PortfolioRoot: View {
   @Binding var pendingThesisWatchOpen: Bool
   @Binding var pendingAutomationDestination: AutomationNavigationDestination?
   @InjectedObservable(\Container.billingManager) private var billingManager
+  @InjectedObservable(\Container.cadenceStore) private var cadenceStore
   @State private var portfolioViewModel = PortfolioViewModel()
 
   var body: some View {
@@ -80,6 +81,12 @@ struct PortfolioRoot: View {
         }
       }
       .vigilNavigationTitle("Portfolio")
+      // Cadence's menu item and the DCA card link wait for this probe.
+      .task {
+        if cadenceStore.availability == .unknown {
+          await cadenceStore.load()
+        }
+      }
       .qScope(.portfolio)
       .vigilInlineNavigationBar()
       .vigilScreenBackground()
@@ -106,6 +113,11 @@ struct PortfolioRoot: View {
           Menu("Planning", systemImage: "target") {
             NavigationLink(value: ToolsRoute.hub) {
               Label("All tools", systemImage: "wrench.and.screwdriver")
+            }
+            if cadenceStore.isAvailable {
+              NavigationLink(value: ToolsRoute.cadence) {
+                Label { Text(verbatim: "Cadence") } icon: { Image(systemName: "metronome") }
+              }
             }
             NavigationLink(value: PortfolioRootRoute.grow) {
               Label("Grow", systemImage: "chart.line.uptrend.xyaxis")

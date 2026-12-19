@@ -207,6 +207,7 @@ jobs:
             -only-testing:financeplanTests/CadenceStoreTests \
             -only-testing:financeplanTests/CadenceStockTabModelTests \
             -only-testing:financeplanTests/CadenceZoneStyleTests \
+            -only-testing:financeplanTests/CadenceZonesModelTests \
             -only-testing:financeplanTests/ContactHashingTests \
             -only-testing:financeplanTests/LeaderboardViewModelTests \
             -only-testing:financeplanTests/GamificationStoreTests \
@@ -325,6 +326,7 @@ jobs:
             -only-testing:financeplanUITests/QuickAssistantUITests \
             -only-testing:financeplanUITests/NavigationUITests \
             -only-testing:financeplanUITests/TodayUITests \
+            -only-testing:financeplanUITests/CadenceUITests \
             -parallel-testing-enabled NO \
             -quiet
 

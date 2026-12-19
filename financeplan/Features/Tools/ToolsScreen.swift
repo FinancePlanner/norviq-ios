@@ -6,6 +6,7 @@ import SwiftUI
 /// tool keeps its own gate.
 struct ToolsScreen: View {
   @InjectedObservable(\Container.billingManager) private var billingManager
+  @InjectedObservable(\Container.cadenceStore) private var cadenceStore
 
   var body: some View {
     ScrollView {
@@ -16,11 +17,12 @@ struct ToolsScreen: View {
           subtitle: "Calculators and planners for your money, in one place."
         )
 
-        ForEach(ToolsCatalog.entries) { entry in
+        ForEach(ToolsCatalog.visibleEntries(cadenceAvailable: cadenceStore.isAvailable)) { entry in
           NavigationLink(value: entry.route) {
             ToolRow(entry: entry, showsProMark: entry.requiresPro && !billingManager.isPro)
           }
           .buttonStyle(.plain)
+          .accessibilityIdentifier(entry.accessibilityID)
         }
       }
       .padding()
@@ -28,6 +30,11 @@ struct ToolsScreen: View {
     .vigilScreenBackground()
     .vigilNavigationTitle("Tools")
     .vigilInlineNavigationBar()
+    .task {
+      if cadenceStore.availability == .unknown {
+        await cadenceStore.load()
+      }
+    }
   }
 }
 
@@ -47,8 +54,14 @@ private struct ToolRow: View {
       // `Text(String)` skips localization, so the catalog's strings go through
       // a key to reach the string catalog.
       VStack(alignment: .leading, spacing: 3) {
-        Text(LocalizedStringKey(entry.title))
-          .font(.headline)
+        Group {
+          if entry.isProperName {
+            Text(verbatim: entry.title)
+          } else {
+            Text(LocalizedStringKey(entry.title))
+          }
+        }
+        .font(.headline)
         Text(LocalizedStringKey(entry.question))
           .font(.subheadline)
           .foregroundStyle(.secondary)
@@ -96,6 +109,8 @@ extension View {
       case .terminalPositions: TerminalPositionsScreen()
       case .simulator: PortfolioSimulatorScreen()
       case .rebalancingRules: ToolsRebalancingDestination()
+      case .cadence: CadenceZonesScreen()
+      case let .cadenceStock(symbol, isHeld): CadenceStockScreen(symbol: symbol, isHeld: isHeld)
       }
     }
   }

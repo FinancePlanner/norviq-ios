@@ -295,6 +295,16 @@
         }
       }
     },
+    "Add stocks to your watchlist to see where each one sits." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicione ações à sua lista de observação para ver onde está cada uma."
+          }
+        }
+      }
+    },
     "Add to watchlist" : {
       "localizations" : {
         "pt-PT" : {
@@ -395,6 +405,16 @@
         }
       }
     },
+    "Cadence isn't on for your account yet." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Cadence ainda não está ativo na sua conta."
+          }
+        }
+      }
+    },
     "Cadence needs more price history for this stock before it can place it. It checks again every 6 hours." : {
       "localizations" : {
         "pt-PT" : {
@@ -411,6 +431,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O Cadence lê as ações que tem ou acompanha, a cada 6 horas. Adicione esta à sua lista de observação e o Cadence lê-a na próxima atualização."
+          }
+        }
+      }
+    },
+    "Cadence reads these every 6 hours, once there is enough price history." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Cadence lê estas ações a cada 6 horas, quando houver histórico de preços suficiente."
           }
         }
       }
@@ -825,12 +855,32 @@
         }
       }
     },
+    "See Cadence zones" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver as zonas do Cadence"
+          }
+        }
+      }
+    },
     "See Pro" : {
       "localizations" : {
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ver o Pro"
+          }
+        }
+      }
+    },
+    "Stocks you hold appear here once Cadence has read them." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As ações que tem aparecem aqui quando o Cadence as ler."
           }
         }
       }
@@ -865,6 +915,26 @@
         }
       }
     },
+    "Updating" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A atualizar"
+          }
+        }
+      }
+    },
+    "Waiting for a reading" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À espera de uma leitura"
+          }
+        }
+      }
+    },
     "Week" : {
       "localizations" : {
         "pt-PT" : {
@@ -881,6 +951,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "As zonas semanais, trimestrais e anuais estão incluídas no Pro. A zona mensal continua gratuita."
+          }
+        }
+      }
+    },
+    "Where does each stock sit?" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Onde está cada ação?"
+          }
+        }
+      }
+    },
+    "Where each of your stocks sits against its own history." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Onde está cada uma das suas ações face ao próprio histórico."
           }
         }
       }
@@ -20741,7 +20831,14 @@
 
     },
     "Show" : {
-
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar"
+          }
+        }
+      }
     },
     "Show breaking news" : {
 
