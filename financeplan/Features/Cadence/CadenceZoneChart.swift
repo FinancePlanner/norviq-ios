@@ -107,9 +107,9 @@ struct CadenceZoneChart: View {
             VStack(alignment: .leading, spacing: 2) {
               Text(selected.date, format: .dateTime.month(.abbreviated).year())
                 .typography(.nano)
-              Text(verbatim: MoneyFormatter.string(selected.close, currencyCode: currencyCode))
+              Text(verbatim: CadenceStockTab.price(selected.close, currencyCode: currencyCode))
                 .typography(.caption, weight: .semibold)
-              CadenceZoneBadge(kind: selected.zone, size: .small)
+              CadenceZoneBadge(kind: selected.zone, size: .small, allowsGold: false)
             }
             .padding(AppTheme.Spacing.xs)
             .background(AppTheme.Colors.pageBackground, in: RoundedRectangle(cornerRadius: AppTheme.Radius.control))
@@ -137,7 +137,7 @@ struct CadenceZoneChart: View {
   private var summary: String {
     guard let last = points.last, let first = points.first else { return "" }
     let from = first.date.formatted(.dateTime.month(.abbreviated).year())
-    let close = MoneyFormatter.string(last.close, currencyCode: currencyCode)
+    let close = CadenceStockTab.price(last.close, currencyCode: currencyCode)
     let zone = CadenceZoneStyle.of(last.zone).title
     return String(localized: "Price history since \(from). Last close \(close), in \(zone).")
   }

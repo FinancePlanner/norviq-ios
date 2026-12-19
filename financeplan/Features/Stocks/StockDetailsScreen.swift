@@ -250,6 +250,7 @@ struct StockDetailScreen: View {
                     CadenceStockTab(
                         symbol: viewModel.details?.symbol ?? initialSymbol,
                         currencyCode: viewModel.marketSnapshot?.currency,
+                        isHeld: (viewModel.details?.shares ?? 0) > 0,
                         isPro: billingManager.isPro,
                         onShowPaywall: { isPaywallPresented = true }
                     )

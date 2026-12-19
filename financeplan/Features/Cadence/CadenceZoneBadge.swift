@@ -16,12 +16,17 @@ struct CadenceZoneBadge: View {
 
   let kind: CadenceZoneKind
   var size: Size = .regular
+  /// Off where the chip names a zone rather than marks where the stock is
+  /// now (zone price rows, the trend reading, the chart tooltip): gold is
+  /// for the current 4x/3x zone only.
+  var allowsGold = true
 
   private var style: CadenceZoneStyle { .of(kind) }
+  private var isGolden: Bool { allowsGold && style.isGolden }
 
   var body: some View {
     HStack(spacing: AppTheme.Spacing.xs) {
-      if style.isGolden {
+      if isGolden {
         Image(systemName: "sparkle")
           .foregroundStyle(AppTheme.Colors.secondaryTint)
           .accessibilityHidden(true)
@@ -41,7 +46,7 @@ struct CadenceZoneBadge: View {
     .padding(.vertical, AppTheme.Spacing.xs)
     .background(style.color.opacity(0.12), in: Capsule())
     .overlay {
-      if style.isGolden {
+      if isGolden {
         Capsule().strokeBorder(AppTheme.Colors.secondaryTint, lineWidth: 1.5)
       }
     }

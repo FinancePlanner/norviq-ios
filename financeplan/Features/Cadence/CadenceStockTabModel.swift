@@ -128,10 +128,16 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
       disagreeNote = nil
     }
 
+    // History carries the raw zone; the periods of the current readings
+    // show their capped zone, as the headline does.
+    var capped: [String: CadenceZoneKind] = [:]
+    for r in [tf.confirmed, tf.forming].compactMap({ $0 }) {
+      capped[r.periodEnd] = r.cappedZone
+    }
     chartPoints = (tf.history ?? [])
       .compactMap { point in
         Self.day(point.periodEnd, calendar: calendar).map {
-          ChartPoint(date: $0, close: point.close, zone: point.zone)
+          ChartPoint(date: $0, close: point.close, zone: capped[point.periodEnd] ?? point.zone)
         }
       }
       .sorted { $0.date < $1.date }
@@ -169,7 +175,8 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
   /// Weekly readings rank week-ends; the rest rank month-ends.
   private static func years(sampleCount: Int, timeframe: String, cap: Int) -> Int {
     let perYear = timeframe == "W" ? 52 : 12
-    return max(1, min(cap, sampleCount / perYear))
+    // Rounded: a full window holds one sample fewer than whole years.
+    return max(1, min(cap, Int((Double(sampleCount) / Double(perYear)).rounded())))
   }
 
   private static func comparison(_ reading: CadenceZoneDTO, timeframe: String, isValuation: Bool) -> String? {

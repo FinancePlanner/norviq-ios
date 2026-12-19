@@ -11,13 +11,16 @@ enum CadenceStockPreviewData {
 
   /// Ten years of month-ends on a wave around a rising trend; each month's
   /// zone comes from where the wave sits.
-  static func history(months: Int = 120, base: Double, endZone: CadenceZoneKind) -> [CadenceHistoryPointDTO] {
-    (0..<months).map { i in
+  static func history(months: Int = 120, endClose: Double, endZone: CadenceZoneKind) -> [CadenceHistoryPointDTO] {
+    // Scaled so the last month-end is the forming close the headline shows.
+    let raw = { (i: Int) in (1 + Double(i) / 90) * (1 + 0.22 * sin(Double(i) / 7)) }
+    let base = endClose / raw(months - 1)
+    return (0..<months).map { i in
       let year = 2016 + (i + 11) / 12
       let month = (i + 11) % 12 + 1
       let days = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]
       let wave = sin(Double(i) / 7)
-      let close = base * (1 + Double(i) / 90) * (1 + 0.22 * wave)
+      let close = base * raw(i)
       let zone: CadenceZoneKind = i == months - 1 ? endZone
         : wave < -0.9 ? .x3 : wave < -0.6 ? .x2 : wave > 0.92 ? .extended : .steady
       return CadenceHistoryPointDTO(
@@ -39,7 +42,7 @@ enum CadenceStockPreviewData {
   ) -> CadenceZoneDTO {
     CadenceZoneDTO(
       zone: zone, cappedZone: capped ?? zone, multiplier: 1, guardReason: guardReason,
-      guardChecked: guardChecked, periodEnd: "2026-12-31", asOf: "2026-12-18", close: close, trend: nil,
+      guardChecked: guardChecked, periodEnd: "2026-11-30", asOf: "2026-12-18", close: close, trend: nil,
       distance: nil, percentile: percentile, sampleCount: basis == "valuation" ? 120 : 180, touchZone: nil,
       ruleVersion: 2, basis: basis, trendZone: trendZone, trendPercentile: 0.55,
       valuationZone: basis == "valuation" ? zone : nil, valuationPercentile: basis == "valuation" ? percentile : nil
@@ -71,7 +74,7 @@ enum CadenceStockPreviewData {
     symbol: "AMZN",
     forming: reading(.x2, close: 182.4, percentile: 0.18),
     confirmed: reading(.steady, close: 196, percentile: 0.31),
-    history: history(base: 120, endZone: .x2),
+    history: history(endClose: 182.4, endZone: .x2),
     valuation: CadenceValuationDTO(
       asOf: "2026-12-01", disagree: true,
       multiples: [
@@ -88,7 +91,7 @@ enum CadenceStockPreviewData {
   static let golden = detail(
     symbol: "NVDA",
     forming: reading(.x4, close: 96.5, percentile: 0.02, guardChecked: false, trendZone: .x2),
-    history: history(base: 70, endZone: .x4),
+    history: history(endClose: 96.5, endZone: .x4),
     valuation: CadenceValuationDTO(
       asOf: "2026-12-01", disagree: false,
       multiples: [
@@ -103,7 +106,7 @@ enum CadenceStockPreviewData {
   static let trendOnly = detail(
     symbol: "VWCE",
     forming: reading(.steady, close: 128.4, percentile: 0.62, basis: "trend"),
-    history: history(base: 80, endZone: .steady),
+    history: history(endClose: 128.4, endZone: .steady),
     valuation: nil
   )
 
@@ -111,7 +114,7 @@ enum CadenceStockPreviewData {
   static let extended = detail(
     symbol: "MSFT",
     forming: reading(.extended, close: 512, percentile: 0.93),
-    history: history(base: 260, endZone: .extended),
+    history: history(endClose: 512, endZone: .extended),
     valuation: CadenceValuationDTO(
       asOf: "2026-12-01", disagree: false,
       multiples: [

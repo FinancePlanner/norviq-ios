@@ -9,8 +9,20 @@ struct CadenceStockTab: View {
   let symbol: String
   /// The quote's currency; nil shows plain numbers rather than a guessed "$".
   let currencyCode: String?
+  /// An open position: the sweep already reads it, so a pending answer
+  /// means missing price history, not a stock Cadence doesn't follow.
+  let isHeld: Bool
   let isPro: Bool
   let onShowPaywall: () -> Void
+
+  /// A price in the quote's currency, or a plain number when it is unknown
+  /// (never MoneyFormatter's missing-currency mark).
+  static func price(_ value: Double, currencyCode: String?) -> String {
+    guard MoneyFormatter.resolvedCode(currencyCode) != nil else {
+      return value.formatted(.number.precision(.fractionLength(2)).locale(MoneyFormatter.defaultLocale))
+    }
+    return MoneyFormatter.string(value, currencyCode: currencyCode)
+  }
 
   @InjectedObservable(\Container.cadenceStore) private var store
   @State private var detail: CadenceStockDetailDTO?
@@ -32,6 +44,7 @@ struct CadenceStockTab: View {
           detail: detail,
           timeframe: $timeframe,
           currencyCode: currencyCode,
+          isHeld: isHeld,
           isPro: isPro,
           watchlist: watchlist,
           onShowPaywall: onShowPaywall,
@@ -58,6 +71,7 @@ struct CadenceStockTab: View {
         Text(verbatim: message)
           .typography(.caption)
           .foregroundStyle(AppTheme.Colors.secondaryText)
+          .fixedSize(horizontal: false, vertical: true)
         Button("Try again") {
           Task { await load(refresh: true) }
         }
@@ -100,6 +114,7 @@ struct CadenceStockTabContent: View {
   let detail: CadenceStockDetailDTO
   @Binding var timeframe: String
   let currencyCode: String?
+  var isHeld = false
   let isPro: Bool
   var watchlist: CadenceStockTab.WatchlistAdd = .idle
   let onShowPaywall: () -> Void
@@ -118,6 +133,7 @@ struct CadenceStockTabContent: View {
       Text("Norviq is a planning and organization tool. Not financial advice.")
         .typography(.nano)
         .foregroundStyle(AppTheme.Colors.secondaryText)
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
   }
@@ -155,6 +171,7 @@ struct CadenceStockTabContent: View {
             Text("Lines show where each zone starts at today's figures.")
               .typography(.nano)
               .foregroundStyle(AppTheme.Colors.secondaryText)
+              .fixedSize(horizontal: false, vertical: true)
           }
         }
       }
@@ -170,7 +187,7 @@ struct CadenceStockTabContent: View {
             Text("Price trend says")
               .typography(.small, weight: .semibold)
             Spacer()
-            CadenceZoneBadge(kind: trend, size: .small)
+            CadenceZoneBadge(kind: trend, size: .small, allowsGold: false)
           }
           .accessibilityElement(children: .combine)
         }
@@ -185,16 +202,16 @@ struct CadenceStockTabContent: View {
           .typography(.small, weight: .semibold)
           .accessibilityAddTraits(.isHeader)
         ForEach(levels, id: \.kind) { level in
-          let price = MoneyFormatter.string(level.price, currencyCode: currencyCode)
+          let price = CadenceStockTab.price(level.price, currencyCode: currencyCode)
           let text = level.isUpper ? String(localized: "above \(price)") : String(localized: "below \(price)")
           ViewThatFits(in: .horizontal) {
             HStack {
-              CadenceZoneBadge(kind: level.kind, size: .small)
+              CadenceZoneBadge(kind: level.kind, size: .small, allowsGold: false)
               Spacer()
               Text(verbatim: text).typography(.small).monospacedDigit()
             }
             VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
-              CadenceZoneBadge(kind: level.kind, size: .small)
+              CadenceZoneBadge(kind: level.kind, size: .small, allowsGold: false)
               Text(verbatim: text).typography(.small).monospacedDigit()
             }
           }
@@ -218,10 +235,12 @@ struct CadenceStockTabContent: View {
             Text(verbatim: reason.text)
               .typography(.small)
               .monospacedDigit()
+              .fixedSize(horizontal: false, vertical: true)
             if let stale = reason.staleNote {
               Text(verbatim: stale)
                 .typography(.nano)
                 .foregroundStyle(AppTheme.Colors.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
             }
           }
           .accessibilityElement(children: .combine)
@@ -234,6 +253,7 @@ struct CadenceStockTabContent: View {
           }
           .typography(.caption)
           .foregroundStyle(AppTheme.Colors.secondaryText)
+          .fixedSize(horizontal: false, vertical: true)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -245,35 +265,49 @@ struct CadenceStockTabContent: View {
       VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
         Text("Cadence hasn't read \(symbol) yet")
           .typography(.small, weight: .semibold)
-        switch watchlist {
-        case .added:
-          Text("On your watchlist. Zones appear within about 6 hours.")
+        if isHeld {
+          Text("Cadence needs more price history for this stock before it can place it. It checks again every 6 hours.")
             .typography(.caption)
             .foregroundStyle(AppTheme.Colors.secondaryText)
-        default:
-          Text("Cadence reads the stocks you hold or watch, every 6 hours. Add this one to your watchlist and its zones appear after the next update.")
-            .typography(.caption)
-            .foregroundStyle(AppTheme.Colors.secondaryText)
-          if watchlist == .failed {
-            Text("Couldn't add it. Try again.")
-              .typography(.caption)
-              .foregroundStyle(AppTheme.Colors.warning)
-          }
-          Button {
-            onAddToWatchlist()
-          } label: {
-            if watchlist == .adding {
-              ProgressView()
-            } else {
-              Text("Add to watchlist")
-            }
-          }
-          .buttonStyle(.borderedProminent)
-          .disabled(watchlist == .adding)
-          .accessibilityIdentifier("cadence.addToWatchlist")
+            .fixedSize(horizontal: false, vertical: true)
+        } else {
+          watchlistPrompt
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+
+  @ViewBuilder private var watchlistPrompt: some View {
+    switch watchlist {
+    case .added:
+      Text("On your watchlist. Zones appear after the next update, once there is enough price history.")
+        .typography(.caption)
+        .foregroundStyle(AppTheme.Colors.secondaryText)
+        .fixedSize(horizontal: false, vertical: true)
+    default:
+      Text("Cadence reads the stocks you hold or watch, every 6 hours. Add this one to your watchlist and Cadence reads it at the next update.")
+        .typography(.caption)
+        .foregroundStyle(AppTheme.Colors.secondaryText)
+        .fixedSize(horizontal: false, vertical: true)
+      if watchlist == .failed {
+        Text("Couldn't add it. Try again.")
+          .typography(.caption)
+          .foregroundStyle(AppTheme.Colors.warning)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      Button {
+        onAddToWatchlist()
+      } label: {
+        if watchlist == .adding {
+          ProgressView()
+        } else {
+          Text("Add to watchlist")
+        }
+      }
+      .buttonStyle(.borderedProminent)
+      .disabled(watchlist == .adding)
+      .accessibilityIdentifier("cadence.addToWatchlist")
     }
   }
 
@@ -288,6 +322,7 @@ struct CadenceStockTabContent: View {
         Text(body)
           .typography(.caption)
           .foregroundStyle(AppTheme.Colors.secondaryText)
+          .fixedSize(horizontal: false, vertical: true)
         if let action {
           Button(action.0, action: action.1)
             .buttonStyle(.bordered)
@@ -318,6 +353,7 @@ struct CadenceStockHeadlineCard: View {
           Text(verbatim: previous)
             .typography(.caption)
             .foregroundStyle(AppTheme.Colors.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
         }
         ViewThatFits(in: .horizontal) {
           HStack(spacing: AppTheme.Spacing.sm) { basis; asOf }
@@ -327,11 +363,13 @@ struct CadenceStockHeadlineCard: View {
           Label { Text(verbatim: note) } icon: { Image(systemName: "shield") }
             .typography(.caption)
             .foregroundStyle(AppTheme.Colors.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
         }
         if let note = headline.guardUncheckedNote {
           Label { Text(verbatim: note) } icon: { Image(systemName: "questionmark.circle") }
             .typography(.caption)
             .foregroundStyle(AppTheme.Colors.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)

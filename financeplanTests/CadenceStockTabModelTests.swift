@@ -104,6 +104,9 @@ final class CadenceStockTabModelTests: XCTestCase {
   func testYearsComeFromTheSampleCount() {
     let monthly = model(detail(forming: reading(percentile: 0.18, sampleCount: 110)))
     XCTAssertEqual(monthly.headline?.comparison, "Lower than 82% of the last 9 years on valuation")
+    // The 10-year window holds about 119-120 month-ends; that is ten years.
+    let mature = model(detail(forming: reading(percentile: 0.18, sampleCount: 119)))
+    XCTAssertEqual(mature.headline?.comparison, "Lower than 82% of the last 10 years on valuation")
     let weekly = model(
       detail(timeframe: "W", forming: reading(percentile: 0.18, basis: "trend", sampleCount: 520)),
       timeframe: "W"
@@ -281,6 +284,16 @@ final class CadenceStockTabModelTests: XCTestCase {
     XCTAssertEqual(model(detail(forming: reading(), history: [])).chartState, .empty)
     XCTAssertEqual(model(detail(forming: reading(), history: [point("2026-11-30")])).chartState, .empty)
     XCTAssertEqual(model(detail(forming: reading())).chartState, .ready)
+  }
+
+  /// History carries the raw zone; a guard-capped reading must not show 4x
+  /// on the chart while the headline says Steady.
+  func testChartUsesTheCappedZoneForTheCurrentReadings() throws {
+    let capped = reading(zone: .x4, capped: .steady, guardReason: "fundamentals_weakening")
+    let m = model(
+      detail(forming: capped, history: [point("2026-11-30", .x2), point("2026-12-31", .x4)])
+    )
+    XCTAssertEqual(m.chartPoints.map(\.zone), [.x2, .steady])
   }
 
   func testHistoryDatesStayOnTheirCalendarDay() throws {

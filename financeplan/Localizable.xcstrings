@@ -395,12 +395,22 @@
         }
       }
     },
-    "Cadence reads the stocks you hold or watch, every 6 hours. Add this one to your watchlist and its zones appear after the next update." : {
+    "Cadence needs more price history for this stock before it can place it. It checks again every 6 hours." : {
       "localizations" : {
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O Cadence lê as ações que tem ou acompanha, a cada 6 horas. Adicione esta à sua lista de observação e as zonas aparecem após a próxima atualização."
+            "value" : "O Cadence precisa de mais histórico de preços desta ação para a situar. Volta a verificar a cada 6 horas."
+          }
+        }
+      }
+    },
+    "Cadence reads the stocks you hold or watch, every 6 hours. Add this one to your watchlist and Cadence reads it at the next update." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Cadence lê as ações que tem ou acompanha, a cada 6 horas. Adicione esta à sua lista de observação e o Cadence lê-a na próxima atualização."
           }
         }
       }
@@ -765,12 +775,12 @@
         }
       }
     },
-    "On your watchlist. Zones appear within about 6 hours." : {
+    "On your watchlist. Zones appear after the next update, once there is enough price history." : {
       "localizations" : {
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Na sua lista de observação. As zonas aparecem dentro de cerca de 6 horas."
+            "value" : "Na sua lista de observação. As zonas aparecem após a próxima atualização, quando houver histórico de preços suficiente."
           }
         }
       }
