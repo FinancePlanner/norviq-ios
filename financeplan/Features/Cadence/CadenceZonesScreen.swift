@@ -227,8 +227,12 @@ struct CadenceZoneRow: View {
   private var labels: some View {
     VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
       HStack(spacing: AppTheme.Spacing.sm) {
+        // One line: a wrapped ticker ("AMZ/N") would let the side-by-side
+        // layout "fit", so large text would never stack the row.
         Text(verbatim: row.symbol)
           .typography(.small, weight: .semibold)
+          .lineLimit(1)
+          .fixedSize()
         // Plain: the section header already carries the gold.
         if row.basisLabel != nil {
           CadenceZoneBadge(kind: row.kind, size: .small, allowsGold: false)

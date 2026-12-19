@@ -100,9 +100,14 @@ struct CadenceZoneChart: View {
     colorScheme == .dark && CadenceZoneStyle.of(zone).isGolden ? 0.22 : 0.12
   }
 
-  private var spansYears: Bool {
-    guard let first = points.first?.date, let last = points.last?.date else { return true }
-    return last.timeIntervalSince(first) > 2 * 365 * 86_400
+  /// Years for long histories; under two years years would repeat, and
+  /// under four months so would months.
+  private var axisFormat: Date.FormatStyle {
+    guard let first = points.first?.date, let last = points.last?.date else { return .dateTime.year() }
+    let days = last.timeIntervalSince(first) / 86_400
+    if days > 730 { return .dateTime.year() }
+    if days > 120 { return .dateTime.month(.abbreviated).year(.twoDigits) }
+    return .dateTime.day().month(.abbreviated)
   }
 
   private var selectedPoint: CadenceStockTabModel.ChartPoint? {
@@ -169,8 +174,7 @@ struct CadenceZoneChart: View {
         // runs into the next one, so it goes unlabelled. Under two years of
         // history, years alone would repeat.
         if value.index > 0 {
-          AxisValueLabel(format: spansYears ? .dateTime.year() : .dateTime.month(.abbreviated).year(.twoDigits),
-                         anchor: .topTrailing)
+          AxisValueLabel(format: axisFormat, anchor: .topTrailing)
         }
       }
     }
