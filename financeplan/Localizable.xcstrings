@@ -1015,6 +1015,23 @@
         }
       }
     },
+    "cadence.scope.watchlist" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watchlist"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lista de observação"
+          }
+        }
+      }
+    },
     "cheaper than %lld%%" : {
       "localizations" : {
         "pt-PT" : {

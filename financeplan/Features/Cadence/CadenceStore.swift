@@ -21,12 +21,28 @@ final class CadenceStore {
   private(set) var availability: Availability = .unknown
   var errorMessage: String?
 
-  private let service: any CadenceServicing
-  private var details: [String: CadenceStockDetailDTO] = [:]
-  private var lists: [CadenceListScope: [CadenceListItemDTO]] = [:]
+  /// How long an answer is reused. The sweep runs every 6 hours; an app
+  /// left open for days must not keep showing an old zone.
+  static let cacheTTL: TimeInterval = 3600
 
-  init(service: any CadenceServicing = Container.shared.cadenceService()) {
+  /// Bumped by `invalidate()`; views key their loads on it to refetch.
+  private(set) var generation = 0
+
+  private let service: any CadenceServicing
+  private let now: () -> Date
+  private var details: [String: (value: CadenceStockDetailDTO, fetched: Date)] = [:]
+  private var lists: [CadenceListScope: (value: [CadenceListItemDTO], fetched: Date)] = [:]
+
+  init(
+    service: any CadenceServicing = Container.shared.cadenceService(),
+    now: @escaping () -> Date = Date.init
+  ) {
     self.service = service
+    self.now = now
+  }
+
+  private func isFresh(_ fetched: Date) -> Bool {
+    now().timeIntervalSince(fetched) < Self.cacheTTL
   }
 
   var isAvailable: Bool { availability == .available }
@@ -69,26 +85,34 @@ final class CadenceStore {
     }
   }
 
-  /// One symbol's zones, fetched once per session unless `refresh`. A
+  /// One symbol's zones, reused for `cacheTTL` unless `refresh`. A
   /// pending answer is never kept: the next sweep may cover the symbol.
   func detail(for symbol: String, refresh: Bool = false) async throws -> CadenceStockDetailDTO {
     let key = symbol.uppercased()
-    if !refresh, let cached = details[key] { return cached }
+    if !refresh, let cached = details[key], isFresh(cached.fetched) { return cached.value }
     let detail = try await service.detail(symbol: key)
     if detail.status == "pending" {
       details[key] = nil
     } else {
-      details[key] = detail
+      details[key] = (detail, now())
     }
     return detail
   }
 
-  /// The holdings or watchlist zones, fetched once per session unless `refresh`.
+  /// The holdings or watchlist zones, reused for `cacheTTL` unless `refresh`.
   func zones(scope: CadenceListScope, refresh: Bool = false) async throws -> [CadenceListItemDTO] {
-    if !refresh, let cached = lists[scope] { return cached }
+    if !refresh, let cached = lists[scope], isFresh(cached.fetched) { return cached.value }
     let items = try await service.zones(scope: scope)
-    lists[scope] = items
+    lists[scope] = (items, now())
     return items
+  }
+
+  /// Forget every fetched zone (pull to refresh, a watchlist change) and
+  /// tell views keyed on `generation` to load again.
+  func invalidate() {
+    details = [:]
+    lists = [:]
+    generation += 1
   }
 
   func reset() {

@@ -64,7 +64,7 @@ struct CadenceStockTab: View {
     // every child and would replace their own (cadence.headline, …).
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("cadence.stockTab")
-    .task(id: symbol) { await load(refresh: false) }
+    .task(id: "\(symbol)#\(store.generation)") { await load(refresh: false) }
   }
 
   private func errorCard(_ message: String) -> some View {
@@ -104,6 +104,8 @@ struct CadenceStockTab: View {
         watchlistListId: nil
       )
       watchlist = .added
+      // The watchlist list now has one more symbol.
+      store.invalidate()
     } catch {
       // Already on the watchlist: the sweep will reach it all the same.
       watchlist = (error as? any HTTPClientError)?.statusCode == 409 ? .added : .failed

@@ -364,6 +364,7 @@ struct StockDetailScreen: View {
         // The tint likewise comes from AppTintModifier at the root.
         .background(AppTheme.Colors.pageBackground.ignoresSafeArea())
         .refreshable {
+            cadenceStore.invalidate()
             await viewModel.load(stockId: stockId, force: true)
             await viewModel.loadSupplementaryDataIfNeeded(for: selectedTab)
         }

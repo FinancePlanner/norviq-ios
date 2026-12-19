@@ -25,7 +25,10 @@ struct CadenceZonesScreen: View {
 
         Picker("Show", selection: $scope) {
           Text("Holdings").tag(CadenceListScope.holdings)
-          Text("Watchlist").tag(CadenceListScope.watchlist)
+          // Its own key: the shared "Watchlist" key reads "Lista de seguimento"
+          // in pt-PT, while Cadence's copy says "lista de observação".
+          Text(String(localized: "cadence.scope.watchlist", defaultValue: "Watchlist"))
+            .tag(CadenceListScope.watchlist)
         }
         .pickerStyle(.segmented)
         .accessibilityIdentifier("cadence.scope")
@@ -45,7 +48,12 @@ struct CadenceZonesScreen: View {
     .vigilInlineNavigationBar()
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("cadence.zonesScreen")
-    .task(id: scope) { await load(refresh: false) }
+    // Never show one scope's rows under the other while it loads.
+    .onChange(of: scope) {
+      items = nil
+      loadError = nil
+    }
+    .task(id: "\(scope.rawValue)#\(store.generation)") { await load(refresh: false) }
     .refreshable { await load(refresh: true) }
   }
 
@@ -61,12 +69,7 @@ struct CadenceZonesScreen: View {
             : "Stocks you hold appear here once Cadence has read them."
         )
       } else {
-        ForEach(model.sections) { section in
-          sectionView(section)
-        }
-        if !model.pending.isEmpty {
-          pendingView(model.pending)
-        }
+        CadenceZonesList(model: model, isHeld: scope == .holdings)
       }
     } else if let loadError {
       GlassCard {
@@ -84,57 +87,6 @@ struct CadenceZonesScreen: View {
     } else {
       ProgressView()
         .frame(maxWidth: .infinity, minHeight: 160)
-    }
-  }
-
-  private func sectionView(_ section: CadenceZonesModel.Section) -> some View {
-    VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
-      HStack {
-        // The golden sections' header chip keeps its gold: it marks where
-        // these stocks are now.
-        CadenceZoneBadge(kind: section.kind)
-        Spacer()
-        Text(verbatim: "\(section.rows.count)")
-          .typography(.caption, weight: .semibold)
-          .foregroundStyle(AppTheme.Colors.secondaryText)
-          .accessibilityHidden(true)
-      }
-      .accessibilityElement(children: .combine)
-      .accessibilityAddTraits(.isHeader)
-      .accessibilityIdentifier("cadence.section.\(section.kind.rawValue)")
-
-      GlassCard(padding: 0) {
-        VStack(spacing: 0) {
-          ForEach(Array(section.rows.enumerated()), id: \.element.id) { index, row in
-            if index > 0 { Divider().padding(.leading, AppTheme.Spacing.lg) }
-            NavigationLink(value: ToolsRoute.cadenceStock(symbol: row.symbol, isHeld: scope == .holdings)) {
-              CadenceZoneRow(row: row)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("cadence.row.\(row.symbol)")
-          }
-        }
-      }
-    }
-  }
-
-  private func pendingView(_ rows: [CadenceZonesModel.Row]) -> some View {
-    VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
-      Text("Waiting for a reading")
-        .typography(.small, weight: .semibold)
-        .accessibilityAddTraits(.isHeader)
-      GlassCard(padding: 0) {
-        VStack(spacing: 0) {
-          ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-            if index > 0 { Divider().padding(.leading, AppTheme.Spacing.lg) }
-            CadenceZoneRow(row: row)
-          }
-        }
-      }
-      Text("Cadence reads these every 6 hours, once there is enough price history.")
-        .typography(.nano)
-        .foregroundStyle(AppTheme.Colors.secondaryText)
-        .fixedSize(horizontal: false, vertical: true)
     }
   }
 
@@ -173,44 +125,140 @@ struct CadenceZonesScreen: View {
   }
 }
 
-/// One symbol in the zones list: ticker, basis and any note, then the close.
+/// The zone sections and the symbols still waiting for a reading.
+struct CadenceZonesList: View {
+  let model: CadenceZonesModel
+  /// Holdings scope: the opened stock tab won't offer "Add to watchlist".
+  let isHeld: Bool
+
+  var body: some View {
+    ForEach(model.sections) { section in
+      sectionView(section)
+    }
+    if !model.pending.isEmpty {
+      pendingView(model.pending)
+    }
+  }
+
+  private func sectionView(_ section: CadenceZonesModel.Section) -> some View {
+    VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
+      HStack {
+        // The golden sections' header chip keeps its gold: it marks where
+        // these stocks are now.
+        CadenceZoneBadge(kind: section.kind)
+        Spacer()
+        Text(verbatim: "\(section.rows.count)")
+          .typography(.caption, weight: .semibold)
+          .foregroundStyle(AppTheme.Colors.secondaryText)
+          .accessibilityHidden(true)
+      }
+      .accessibilityElement(children: .combine)
+      .accessibilityAddTraits(.isHeader)
+      .accessibilityIdentifier("cadence.section.\(section.kind.rawValue)")
+
+      GlassCard(padding: 0) {
+        VStack(spacing: 0) {
+          ForEach(Array(section.rows.enumerated()), id: \.element.id) { index, row in
+            if index > 0 { Divider().padding(.leading, AppTheme.Spacing.lg) }
+            NavigationLink(value: ToolsRoute.cadenceStock(symbol: row.symbol, isHeld: isHeld)) {
+              CadenceZoneRow(row: row)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("cadence.row.\(row.symbol)")
+          }
+        }
+      }
+    }
+  }
+
+  private func pendingView(_ rows: [CadenceZonesModel.Row]) -> some View {
+    VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
+      Text("Waiting for a reading")
+        .typography(.small, weight: .semibold)
+        .accessibilityAddTraits(.isHeader)
+      GlassCard(padding: 0) {
+        VStack(spacing: 0) {
+          ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+            if index > 0 { Divider().padding(.leading, AppTheme.Spacing.lg) }
+            CadenceZoneRow(row: row)
+          }
+        }
+      }
+      Text("Cadence reads these every 6 hours, once there is enough price history.")
+        .typography(.nano)
+        .foregroundStyle(AppTheme.Colors.secondaryText)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+  }
+}
+
+/// One symbol in the zones list: ticker, zone chip, basis and any note, then
+/// the close. Stacks at large text sizes.
 struct CadenceZoneRow: View {
   let row: CadenceZonesModel.Row
 
   var body: some View {
-    HStack(spacing: AppTheme.Spacing.md) {
-      VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
-        Text(verbatim: row.symbol)
-          .typography(.small, weight: .semibold)
-        if let basis = row.basisLabel {
-          Text(verbatim: basis)
-            .typography(.nano)
-            .foregroundStyle(AppTheme.Colors.secondaryText)
-        }
-        if let note = row.note {
-          Text(verbatim: note)
-            .typography(.nano)
-            .foregroundStyle(AppTheme.Colors.secondaryText)
-            .fixedSize(horizontal: false, vertical: true)
-        }
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: AppTheme.Spacing.md) {
+        labels
+        Spacer(minLength: AppTheme.Spacing.sm)
+        price
+        chevron
       }
-      Spacer(minLength: AppTheme.Spacing.sm)
-      if let close = row.close {
-        Text(verbatim: CadenceStockTab.price(close, currencyCode: nil))
-          .typography(.small)
-          .monospacedDigit()
-      }
-      if row.basisLabel != nil {
-        Image(systemName: "chevron.right")
-          .imageScale(.small)
-          .foregroundStyle(.tertiary)
-          .accessibilityHidden(true)
+      HStack(spacing: AppTheme.Spacing.md) {
+        VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
+          labels
+          price
+        }
+        Spacer(minLength: 0)
+        chevron
       }
     }
     .padding(.horizontal, AppTheme.Spacing.lg)
     .padding(.vertical, AppTheme.Spacing.md)
     .contentShape(Rectangle())
     .accessibilityElement(children: .combine)
+  }
+
+  private var labels: some View {
+    VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
+      HStack(spacing: AppTheme.Spacing.sm) {
+        Text(verbatim: row.symbol)
+          .typography(.small, weight: .semibold)
+        // Plain: the section header already carries the gold.
+        if row.basisLabel != nil {
+          CadenceZoneBadge(kind: row.kind, size: .small, allowsGold: false)
+        }
+      }
+      if let basis = row.basisLabel {
+        Text(verbatim: basis)
+          .typography(.nano)
+          .foregroundStyle(AppTheme.Colors.secondaryText)
+      }
+      if let note = row.note {
+        Text(verbatim: note)
+          .typography(.nano)
+          .foregroundStyle(AppTheme.Colors.secondaryText)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+    }
+  }
+
+  @ViewBuilder private var price: some View {
+    if let close = row.close {
+      Text(verbatim: CadenceStockTab.price(close, currencyCode: nil))
+        .typography(.small)
+        .monospacedDigit()
+    }
+  }
+
+  @ViewBuilder private var chevron: some View {
+    if row.basisLabel != nil {
+      Image(systemName: "chevron.right")
+        .imageScale(.small)
+        .foregroundStyle(.tertiary)
+        .accessibilityHidden(true)
+    }
   }
 }
 

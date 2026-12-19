@@ -125,6 +125,25 @@ enum CadenceStockPreviewData {
     )
   )
 
+  /// A mixed list: two golden zones, a 2x with a forming note, a fund, an
+  /// Extended stock and two symbols waiting for a reading.
+  static let list: [CadenceListItemDTO] = [
+    CadenceListItemDTO(symbol: "NVDA", status: "ready", confirmed: reading(.x4, close: 96.5, percentile: 0.02),
+                       forming: reading(.x4, close: 96.5, percentile: 0.02)),
+    CadenceListItemDTO(symbol: "ADBE", status: "ready", confirmed: reading(.x3, close: 352.1, percentile: 0.07),
+                       forming: reading(.x3, close: 352.1, percentile: 0.07)),
+    CadenceListItemDTO(symbol: "PYPL", status: "ready", confirmed: reading(.x4, close: 58.2, percentile: 0.01),
+                       forming: reading(.x3, close: 61.4, percentile: 0.06)),
+    CadenceListItemDTO(symbol: "AMZN", status: "ready", confirmed: reading(.steady, close: 196, percentile: 0.31),
+                       forming: reading(.x2, close: 182.4, percentile: 0.18)),
+    CadenceListItemDTO(symbol: "VWCE", status: "ready", confirmed: reading(.steady, close: 128.4, percentile: 0.62, basis: "trend"),
+                       forming: reading(.steady, close: 128.4, percentile: 0.62, basis: "trend")),
+    CadenceListItemDTO(symbol: "MSFT", status: "ready", confirmed: reading(.extended, close: 512, percentile: 0.93),
+                       forming: reading(.extended, close: 512, percentile: 0.93)),
+    CadenceListItemDTO(symbol: "ASML", status: "pending", confirmed: nil, forming: nil),
+    CadenceListItemDTO(symbol: "SAP", status: "pending", confirmed: nil, forming: nil)
+  ]
+
   static let notCovered = CadenceStockDetailDTO(symbol: "ASML", status: "pending", timeframes: [:], rules: rules)
 }
 
@@ -154,5 +173,14 @@ private struct CadenceStockPreview: View {
 }
 #Preview("Extended") { CadenceStockPreview(detail: CadenceStockPreviewData.extended) }
 #Preview("Locked week") { CadenceStockPreview(detail: CadenceStockPreviewData.twoX, timeframe: "W") }
+#Preview("Zones list") {
+  ScrollView {
+    VStack(alignment: .leading, spacing: AppTheme.Spacing.lg) {
+      CadenceZonesList(model: CadenceZonesModel(items: CadenceStockPreviewData.list), isHeld: true)
+    }
+    .padding()
+  }
+  .background(AppTheme.Colors.pageBackground)
+}
 #Preview("Not covered") { CadenceStockPreview(detail: CadenceStockPreviewData.notCovered) }
 #endif

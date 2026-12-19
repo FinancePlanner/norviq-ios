@@ -159,4 +159,53 @@ final class CadenceStoreTests: XCTestCase {
     XCTAssertEqual(CadenceListScope.holdings.rawValue, "holdings")
     XCTAssertEqual(CadenceListScope.watchlist.rawValue, "watchlist")
   }
+
+  // MARK: Expiry
+
+  /// A clock the test moves by hand.
+  private final class Clock: @unchecked Sendable {
+    var now = Date(timeIntervalSince1970: 1_800_000_000)
+  }
+
+  func testDetailIsFetchedAgainAfterTheCacheExpires() async throws {
+    let service = MockCadenceService()
+    let clock = Clock()
+    let store = CadenceStore(service: service, now: { clock.now })
+    _ = try await store.detail(for: "AAPL")
+    clock.now += CadenceStore.cacheTTL - 60
+    _ = try await store.detail(for: "AAPL")
+    XCTAssertEqual(service.detailCalls, ["AAPL"])
+    clock.now += 120
+    _ = try await store.detail(for: "AAPL")
+    XCTAssertEqual(service.detailCalls, ["AAPL", "AAPL"])
+  }
+
+  func testZonesAreFetchedAgainAfterTheCacheExpires() async throws {
+    let service = MockCadenceService()
+    let clock = Clock()
+    let store = CadenceStore(service: service, now: { clock.now })
+    _ = try await store.zones(scope: .holdings)
+    clock.now += CadenceStore.cacheTTL + 1
+    _ = try await store.zones(scope: .holdings)
+    XCTAssertEqual(service.zonesCalls, [.holdings, .holdings])
+  }
+
+  /// The sweep runs every 6 hours; an hour-old answer is the most a session shows.
+  func testTheCacheLivesWellUnderTheSweepInterval() {
+    XCTAssertLessThanOrEqual(CadenceStore.cacheTTL, 3600)
+  }
+
+  func testInvalidateDropsCachesAndBumpsTheGeneration() async throws {
+    let service = MockCadenceService()
+    let store = CadenceStore(service: service)
+    _ = try await store.detail(for: "AAPL")
+    _ = try await store.zones(scope: .watchlist)
+    let before = store.generation
+    store.invalidate()
+    XCTAssertEqual(store.generation, before + 1)
+    _ = try await store.detail(for: "AAPL")
+    _ = try await store.zones(scope: .watchlist)
+    XCTAssertEqual(service.detailCalls, ["AAPL", "AAPL"])
+    XCTAssertEqual(service.zonesCalls, [.watchlist, .watchlist])
+  }
 }
