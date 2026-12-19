@@ -102,7 +102,7 @@ struct CadenceZonesScreen: View {
   }
 
   private func load(refresh: Bool) async {
-    if store.availability == .unknown {
+    if store.needsProbe {
       await store.load()
     }
     if store.availability == .unavailable {

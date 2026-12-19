@@ -9,6 +9,9 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
     case notCovered
     /// A Pro timeframe for a free user.
     case locked
+    /// A Pro user, but the answer still says locked: the purchase hasn't
+    /// reached the server (or the cached answer) yet.
+    case updatingPlan
     /// Covered, but no reading for this timeframe yet.
     case noReading
     case ready
@@ -79,6 +82,7 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
   init(
     detail: CadenceStockDetailDTO,
     timeframe: String,
+    isPro: Bool = false,
     locale: Locale = MoneyFormatter.defaultLocale,
     calendar: Calendar = .current
   ) {
@@ -90,7 +94,7 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
     if detail.status == "pending" {
       state = .notCovered
     } else if tf?.locked == true {
-      state = .locked
+      state = isPro ? .updatingPlan : .locked
     } else if reading == nil {
       state = .noReading
     } else {
@@ -165,7 +169,9 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
       asOf: day(reading.asOf, calendar: calendar),
       close: reading.close,
       isGolden: CadenceZoneStyle.of(kind).isGolden,
-      guardNote: reading.guardReason.map(guardNote),
+      // The server names a guard whenever it fires, even when the zone was
+      // already Steady or above; the note belongs only where it held the zone.
+      guardNote: reading.cappedZone != reading.zone ? reading.guardReason.map(guardNote) : nil,
       guardUncheckedNote: !reading.guardChecked && [.x4, .x3, .x2].contains(reading.zone)
         ? String(localized: "The revenue and free cash flow check couldn't run for this stock.")
         : nil
@@ -185,8 +191,10 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
       sampleCount: reading.sampleCount, timeframe: timeframe, cap: isValuation ? valuationYears : trendYears
     )
     if p < 0.5 {
-      let pct = Int(((1 - p) * 100).rounded())
-      if pct >= 100 {
+      // Only the very bottom is "lowest": a near-bottom rank that rounds to
+      // 100 says 99.
+      let pct = percent(1 - p)
+      if p == 0 {
         return isValuation
           ? String(localized: "Lowest of the last \(years) years on valuation")
           : String(localized: "Lowest of the last \(years) years against its price trend")
@@ -195,8 +203,8 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
         ? String(localized: "Lower than \(pct)% of the last \(years) years on valuation")
         : String(localized: "Lower than \(pct)% of the last \(years) years against its price trend")
     }
-    let pct = Int((p * 100).rounded())
-    if pct >= 100 {
+    let pct = percent(p)
+    if p == 1 {
       return isValuation
         ? String(localized: "Highest of the last \(years) years on valuation")
         : String(localized: "Highest of the last \(years) years against its price trend")
@@ -204,6 +212,11 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
     return isValuation
       ? String(localized: "Higher than \(pct)% of the last \(years) years on valuation")
       : String(localized: "Higher than \(pct)% of the last \(years) years against its price trend")
+  }
+
+  /// A share as a whole percent, 100 only when it is exactly all.
+  private static func percent(_ share: Double) -> Int {
+    share >= 1 ? 100 : min(99, Int((share * 100).rounded()))
   }
 
   static func closedIn(_ zone: String, timeframe: String) -> String {
@@ -263,8 +276,8 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
     if let p = m.percentile {
       parts.append(
         p < 0.5
-          ? String(localized: "cheaper than \(Int(((1 - p) * 100).rounded()))%")
-          : String(localized: "pricier than \(Int((p * 100).rounded()))%")
+          ? String(localized: "cheaper than \(percent(1 - p))%")
+          : String(localized: "pricier than \(percent(p))%")
       )
     }
     return Reason(label: label, text: parts.joined(separator: " · "), staleNote: staleNote)

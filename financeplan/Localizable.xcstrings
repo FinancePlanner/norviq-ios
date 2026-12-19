@@ -545,6 +545,16 @@
         }
       }
     },
+    "Updating your plan" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A atualizar o seu plano"
+          }
+        }
+      }
+    },
     "What can it do?" : {
       "localizations" : {
         "pt-PT" : {
@@ -991,6 +1001,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Porquê"
+          }
+        }
+      }
+    },
+    "Your Pro timeframes are on their way. Try again in a moment." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os seus prazos Pro estão a caminho. Tente novamente daqui a pouco."
           }
         }
       }

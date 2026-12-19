@@ -28,6 +28,20 @@ final class CadenceStore {
   /// Bumped by `invalidate()`; views key their loads on it to refetch.
   private(set) var generation = 0
 
+  /// Bumped by `reset()` and `invalidate()`: an answer fetched under an
+  /// older epoch (another account, or before a refresh) is not cached.
+  private var epoch = 0
+
+  /// When the probe last answered. An old answer is asked again, so an
+  /// allowlist change reaches a running app.
+  private var probedAt: Date?
+
+  /// True until the probe has answered within `cacheTTL`.
+  var needsProbe: Bool {
+    guard availability != .unknown, let probedAt else { return true }
+    return !isFresh(probedAt)
+  }
+
   private let service: any CadenceServicing
   private let now: () -> Date
   private var details: [String: (value: CadenceStockDetailDTO, fetched: Date)] = [:]
@@ -50,17 +64,21 @@ final class CadenceStore {
   /// The probe in flight, shared by every caller. Unstructured on purpose: a
   /// screen that goes away cancels its own wait, not the probe others await.
   private var loadTask: Task<Void, Never>?
+  private var loadTaskID: UUID?
 
   func load() async {
     if let loadTask {
       await loadTask.value
       return
     }
+    let id = UUID()
     let task = Task {
       await performLoad()
-      loadTask = nil
+      // A reset may have started another probe meanwhile; leave its handle.
+      if loadTaskID == id { loadTask = nil }
     }
     loadTask = task
+    loadTaskID = id
     await task.value
   }
 
@@ -71,14 +89,12 @@ final class CadenceStore {
       // previous account.
       if Task.isCancelled { return }
       availability = .available
+      probedAt = now()
       errorMessage = nil
     } catch {
       if Task.isCancelled || Self.isCancellation(error) { return }
       if Self.isFeatureOff(error) {
-        availability = .unavailable
-        details = [:]
-        lists = [:]
-        errorMessage = nil
+        turnOff()
       } else {
         errorMessage = error.localizedDescription
       }
@@ -90,7 +106,15 @@ final class CadenceStore {
   func detail(for symbol: String, refresh: Bool = false) async throws -> CadenceStockDetailDTO {
     let key = symbol.uppercased()
     if !refresh, let cached = details[key], isFresh(cached.fetched) { return cached.value }
-    let detail = try await service.detail(symbol: key)
+    let started = epoch
+    let detail: CadenceStockDetailDTO
+    do {
+      detail = try await service.detail(symbol: key)
+    } catch {
+      if Self.isFeatureOff(error), started == epoch { turnOff() }
+      throw error
+    }
+    guard started == epoch else { return detail }
     if detail.status == "pending" {
       details[key] = nil
     } else {
@@ -102,7 +126,15 @@ final class CadenceStore {
   /// The holdings or watchlist zones, reused for `cacheTTL` unless `refresh`.
   func zones(scope: CadenceListScope, refresh: Bool = false) async throws -> [CadenceListItemDTO] {
     if !refresh, let cached = lists[scope], isFresh(cached.fetched) { return cached.value }
-    let items = try await service.zones(scope: scope)
+    let started = epoch
+    let items: [CadenceListItemDTO]
+    do {
+      items = try await service.zones(scope: scope)
+    } catch {
+      if Self.isFeatureOff(error), started == epoch { turnOff() }
+      throw error
+    }
+    guard started == epoch else { return items }
     lists[scope] = (items, now())
     return items
   }
@@ -112,13 +144,27 @@ final class CadenceStore {
   func invalidate() {
     details = [:]
     lists = [:]
+    epoch += 1
     generation += 1
+  }
+
+  /// The server answered 404: Cadence is off for this account. Every entry
+  /// point hides, and the cached zones go.
+  private func turnOff() {
+    availability = .unavailable
+    probedAt = now()
+    details = [:]
+    lists = [:]
+    errorMessage = nil
   }
 
   func reset() {
     loadTask?.cancel()
     loadTask = nil
+    loadTaskID = nil
     availability = .unknown
+    probedAt = nil
+    epoch += 1
     errorMessage = nil
     details = [:]
     lists = [:]

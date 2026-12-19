@@ -120,11 +120,11 @@ final class CadenceStockTabModelTests: XCTestCase {
       "Higher than 50% of the last 10 years on valuation"
     )
     XCTAssertEqual(
-      model(detail(forming: reading(zone: .x4, percentile: 0.001))).headline?.comparison,
+      model(detail(forming: reading(zone: .x4, percentile: 0))).headline?.comparison,
       "Lowest of the last 10 years on valuation"
     )
     XCTAssertEqual(
-      model(detail(forming: reading(zone: .veryExtended, percentile: 0.999))).headline?.comparison,
+      model(detail(forming: reading(zone: .veryExtended, percentile: 1))).headline?.comparison,
       "Highest of the last 10 years on valuation"
     )
     XCTAssertNil(model(detail(forming: reading(percentile: nil))).headline?.comparison)
@@ -203,6 +203,43 @@ final class CadenceStockTabModelTests: XCTestCase {
     XCTAssertEqual(model(noMonth, timeframe: "M").state, .noReading)
     let empty = detail(forming: nil)
     XCTAssertEqual(model(empty).state, .noReading)
+  }
+
+  /// Second-lowest of 780 weeks rounds to 100%, but it is not the lowest:
+  /// only the very bottom and top get the superlative.
+  func testOnlyTheVeryBottomOrTopIsLowestOrHighest() {
+    XCTAssertEqual(
+      model(detail(forming: reading(zone: .x4, percentile: 0.001))).headline?.comparison,
+      "Lower than 99% of the last 10 years on valuation"
+    )
+    XCTAssertEqual(
+      model(detail(forming: reading(zone: .veryExtended, percentile: 0.999))).headline?.comparison,
+      "Higher than 99% of the last 10 years on valuation"
+    )
+  }
+
+  func testAMultipleNearItsLowIsCheaperThan99Percent() {
+    let m = model(detail(forming: reading(), valuation: valuation(multiples: [multiple(percentile: 0.002)])))
+    XCTAssertEqual(m.reasons.first?.text, "19.8 · 10-year median 80.1 · cheaper than 99%")
+  }
+
+  /// The server names a guard whenever it fires, even when the zone was
+  /// already Steady or above; the note only belongs where it held the zone.
+  func testGuardNoteOnlyWhereTheGuardChangedTheZone() {
+    let extended = model(detail(forming: reading(zone: .extended, guardReason: "above_bull_range")))
+    XCTAssertNil(extended.headline?.guardNote)
+    let steady = model(detail(forming: reading(zone: .steady, guardReason: "fundamentals_weakening")))
+    XCTAssertNil(steady.headline?.guardNote)
+  }
+
+  /// A new Pro user whose cached answer still says locked waits for the
+  /// plan to update instead of being offered Pro again.
+  func testLockedTimeframeForAProUserIsUpdatingThePlan() {
+    let m = CadenceStockTabModel(
+      detail: detail(timeframe: "W", forming: nil, locked: true), timeframe: "W", isPro: true, locale: enUS
+    )
+    XCTAssertEqual(m.state, .updatingPlan)
+    XCTAssertNil(m.headline)
   }
 
   func testLockedTimeframe() {

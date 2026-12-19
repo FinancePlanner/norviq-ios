@@ -85,7 +85,7 @@ struct StockDetailScreen: View {
             await loadSupplementaryData(for: selectedTab)
         }
         .task {
-            if cadenceStore.availability == .unknown {
+            if cadenceStore.needsProbe {
                 await cadenceStore.load()
             }
         }

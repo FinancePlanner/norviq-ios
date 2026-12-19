@@ -31,7 +31,7 @@ struct ToolsScreen: View {
     .vigilNavigationTitle("Tools")
     .vigilInlineNavigationBar()
     .task {
-      if cadenceStore.availability == .unknown {
+      if cadenceStore.needsProbe {
         await cadenceStore.load()
       }
     }

@@ -48,7 +48,8 @@ struct CadenceStockTab: View {
           isPro: isPro,
           watchlist: watchlist,
           onShowPaywall: onShowPaywall,
-          onAddToWatchlist: { Task { await addToWatchlist() } }
+          onAddToWatchlist: { Task { await addToWatchlist() } },
+          onRefresh: { Task { await load(refresh: true) } }
         )
       } else if let loadError {
         errorCard(loadError)
@@ -65,6 +66,11 @@ struct CadenceStockTab: View {
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("cadence.stockTab")
     .task(id: "\(symbol)#\(store.generation)") { await load(refresh: false) }
+    // A purchase (or a lapse) changes which timeframes the server unlocks.
+    .onChange(of: isPro) { _, nowPro in
+      if !nowPro { timeframe = "M" }
+      Task { await load(refresh: true) }
+    }
   }
 
   private func errorCard(_ message: String) -> some View {
@@ -124,11 +130,12 @@ struct CadenceStockTabContent: View {
   var watchlist: CadenceStockTab.WatchlistAdd = .idle
   let onShowPaywall: () -> Void
   var onAddToWatchlist: () -> Void = {}
+  var onRefresh: () -> Void = {}
 
   private var symbol: String { detail.symbol }
 
   var body: some View {
-    let model = CadenceStockTabModel(detail: detail, timeframe: timeframe)
+    let model = CadenceStockTabModel(detail: detail, timeframe: timeframe, isPro: isPro)
     VStack(alignment: .leading, spacing: AppTheme.Spacing.lg) {
       if model.state != .notCovered {
         CadenceStockTimeframePicker(selection: $timeframe, isPro: isPro, onLocked: onShowPaywall)
@@ -153,6 +160,12 @@ struct CadenceStockTabContent: View {
         title: "Part of Pro",
         body: "Weekly, quarterly and yearly zones come with Pro. The monthly zone stays free.",
         action: ("See Pro", onShowPaywall)
+      )
+    case .updatingPlan:
+      messageCard(
+        title: "Updating your plan",
+        body: "Your Pro timeframes are on their way. Try again in a moment.",
+        action: ("Try again", onRefresh)
       )
     case .noReading:
       messageCard(

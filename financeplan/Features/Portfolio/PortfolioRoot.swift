@@ -83,7 +83,7 @@ struct PortfolioRoot: View {
       .vigilNavigationTitle("Portfolio")
       // Cadence's menu item and the DCA card link wait for this probe.
       .task {
-        if cadenceStore.availability == .unknown {
+        if cadenceStore.needsProbe {
           await cadenceStore.load()
         }
       }
