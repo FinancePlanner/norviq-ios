@@ -99,9 +99,10 @@ final class VigilDesignSystemTests: XCTestCase {
       .filter { $0.hasSuffix(".colorset") }
       .map { String($0.dropLast(".colorset".count)) }
 
-    // 16 Vigil* sets, OnTint and TertiaryFill. A count guard keeps the loop
-    // below from passing vacuously on an empty folder or an unread file.
-    XCTAssertEqual(sets.count, 18, "expected 18 Theme colour sets, found \(sets.sorted())")
+    // 16 Vigil* sets, OnTint, TertiaryFill and the six Cadence zone colours.
+    // A count guard keeps the loop below from passing vacuously on an empty
+    // folder or an unread file.
+    XCTAssertEqual(sets.count, 24, "expected 24 Theme colour sets, found \(sets.sorted())")
     XCTAssertEqual(Set(sets), Set(tokens.keys), "Theme colour sets and tokens.json iOS names must be the same set")
 
     for name in sets.sorted() {
