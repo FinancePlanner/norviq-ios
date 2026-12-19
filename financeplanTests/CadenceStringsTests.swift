@@ -9,7 +9,7 @@ final class CadenceStringsTests: XCTestCase {
   /// `Text(verbatim:)`, identifiers or previews.
   private static let callPrefixes = [
     "Text(\"", "Label(\"", "Button(\"", "Picker(\"", "String(localized: \"", "LocalizedStringKey(\"",
-    "accessibilityLabel(\"", "accessibilityValue(\"", "accessibilityHint(\"", "title: \"", "subtitle: \"",
+    "accessibilityLabel(\"", "accessibilityValue(\"", "accessibilityHint(\"", "title: \"", "subtitle: \""
   ]
 
   /// The source literal with each `\(…)` replaced by `§`.
@@ -44,10 +44,15 @@ final class CadenceStringsTests: XCTestCase {
   }
 
   /// A catalog key with its format specifiers as `§` and `%%` as `%`.
+  private static let specifiers: NSRegularExpression = {
+    // A fixed, valid pattern: a failure here is a typo in this file.
+    // swiftlint:disable:next force_try
+    try! NSRegularExpression(pattern: "%(\\d+\\$)?(lld|ld|d|@|f|\\.\\d+f)")
+  }()
+
   static func normalized(_ key: String) -> String {
-    let specifiers = try! NSRegularExpression(pattern: "%(\\d+\\$)?(lld|ld|d|@|f|\\.\\d+f)")
     let range = NSRange(key.startIndex..., in: key)
-    return specifiers.stringByReplacingMatches(in: key, range: range, withTemplate: "§")
+    return Self.specifiers.stringByReplacingMatches(in: key, range: range, withTemplate: "§")
       .replacingOccurrences(of: "%%", with: "%")
   }
 
