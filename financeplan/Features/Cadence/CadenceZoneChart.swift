@@ -12,6 +12,7 @@ struct CadenceZoneChart: View {
   let currencyCode: String?
 
   @State private var selectedDate: Date?
+  @Environment(\.colorScheme) private var colorScheme
 
   /// A level further than this from the price range is left to the list
   /// below the chart, so the price line is not squashed flat.
@@ -46,6 +47,32 @@ struct CadenceZoneChart: View {
     return max(0, low - pad)...(high + pad)
   }
 
+  /// Labels closer than this share of the chart's height would overlap.
+  static let labelGap = 0.08
+
+  /// The levels that keep a label. Walking outwards from the price (lower
+  /// zones down, upper zones up), a level too close to the last labelled one
+  /// keeps its line but loses its label: the zone nearer the price wins, and
+  /// the list below names them all.
+  nonisolated static func labelledKinds(_ levels: [CadenceStockTabModel.Level], span: Double) -> [CadenceZoneKind] {
+    guard span > 0 else { return [] }
+    let minGap = span * labelGap
+    func thin(_ ordered: [CadenceStockTabModel.Level]) -> [CadenceStockTabModel.Level] {
+      var kept: [CadenceStockTabModel.Level] = []
+      for level in ordered where kept.last.map({ abs($0.price - level.price) >= minGap }) ?? true {
+        kept.append(level)
+      }
+      return kept
+    }
+    let lower = thin(levels.filter { !$0.isUpper }.sorted { $0.price > $1.price })
+    let upper = thin(levels.filter(\.isUpper).sorted { $0.price < $1.price })
+    return (lower + upper).sorted { $0.price < $1.price }.map(\.kind)
+  }
+
+  private var labelled: Set<CadenceZoneKind> {
+    Set(Self.labelledKinds(visibleLevels, span: domain.upperBound - domain.lowerBound))
+  }
+
   private var visibleLevels: [CadenceStockTabModel.Level] {
     let closes = points.map(\.close)
     guard let lo = closes.min(), let hi = closes.max() else { return [] }
@@ -67,6 +94,12 @@ struct CadenceZoneChart: View {
       .filter { ![.steady, .insufficient, .unknown].contains($0.zone) }
   }
 
+  /// 12% everywhere, except gold on the dark page: at 12% it mixes with the
+  /// navy into brown, so the golden zones get a stronger wash there.
+  private func bandOpacity(_ zone: CadenceZoneKind) -> Double {
+    colorScheme == .dark && CadenceZoneStyle.of(zone).isGolden ? 0.22 : 0.12
+  }
+
   private var spansYears: Bool {
     guard let first = points.first?.date, let last = points.last?.date else { return true }
     return last.timeIntervalSince(first) > 2 * 365 * 86_400
@@ -81,18 +114,24 @@ struct CadenceZoneChart: View {
     Chart {
       ForEach(bands, id: \.end) { band in
         RectangleMark(xStart: .value("Start", band.start), xEnd: .value("End", band.end))
-          .foregroundStyle(CadenceZoneStyle.of(band.zone).color.opacity(0.12))
+          .foregroundStyle(CadenceZoneStyle.of(band.zone).color.opacity(bandOpacity(band.zone)))
+          // The chart speaks one summary; the bands would each be read as a
+          // bare date range.
+          .accessibilityHidden(true)
       }
       ForEach(visibleLevels, id: \.kind) { level in
         RuleMark(y: .value("Level", level.price))
           .foregroundStyle(CadenceZoneStyle.of(level.kind).color)
           .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+          .accessibilityHidden(true)
           .annotation(position: .overlay, alignment: .leading) {
-            Text(verbatim: CadenceZoneStyle.of(level.kind).title)
-              .typography(.nano)
-              .foregroundStyle(AppTheme.Colors.secondaryText)
-              .padding(.horizontal, AppTheme.Spacing.xs)
-              .background(AppTheme.Colors.cardBackground, in: Capsule())
+            if labelled.contains(level.kind) {
+              Text(verbatim: CadenceZoneStyle.of(level.kind).title)
+                .typography(.nano)
+                .foregroundStyle(AppTheme.Colors.secondaryText)
+                .padding(.horizontal, AppTheme.Spacing.xs)
+                .background(AppTheme.Colors.cardBackground, in: Capsule())
+            }
           }
       }
       ForEach(points) { point in
@@ -123,12 +162,16 @@ struct CadenceZoneChart: View {
     }
     .chartYScale(domain: domain)
     .chartXAxis {
-      AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+      AxisMarks(values: .automatic(desiredCount: 4)) { value in
         AxisGridLine()
-        // Right-aligned to its tick, so the newest label is never cut off.
-        // Under two years of history, years alone would repeat.
-        AxisValueLabel(format: spansYears ? .dateTime.year() : .dateTime.month(.abbreviated).year(.twoDigits),
-                       anchor: .topTrailing)
+        // Labels end at their tick, so the newest is never cut off. The first
+        // tick sits near the left edge, where its label is either cut off or
+        // runs into the next one, so it goes unlabelled. Under two years of
+        // history, years alone would repeat.
+        if value.index > 0 {
+          AxisValueLabel(format: spansYears ? .dateTime.year() : .dateTime.month(.abbreviated).year(.twoDigits),
+                         anchor: .topTrailing)
+        }
       }
     }
     .chartXSelection(value: $selectedDate)

@@ -448,7 +448,9 @@ struct CadenceStockTimeframePicker: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selection == tf ? .isSelected : [])
-        .accessibilityHint(locked ? Text("Pro") : Text(verbatim: ""))
+        // A value, not a hint: hints can be switched off, and the lock must
+        // be heard. Its icon is hidden from VoiceOver.
+        .accessibilityValue(locked ? Text("Part of Pro") : Text(verbatim: ""))
         .accessibilityIdentifier("cadence.timeframe.\(tf)")
       }
     }

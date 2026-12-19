@@ -76,16 +76,27 @@ final class CadenceUITests: XCTestCase {
 
   @MainActor
   private func openTools(_ app: XCUIApplication) {
-    app.tapTab(.plan)
     let tools = element(app, "hub.row.tools")
-    var swipes = 0
-    while !tools.waitForExistence(timeout: 2), swipes < 6 {
-      app.swipeUp()
-      swipes += 1
+    // A tab tap while the first screen is still loading can be lost: tap Plan
+    // again if its Tools row never shows up.
+    for _ in 0..<2 where !tools.exists {
+      app.tapTab(.plan)
+      var swipes = 0
+      while !tools.waitForExistence(timeout: 2), swipes < 6 {
+        app.swipeUp()
+        swipes += 1
+      }
     }
     XCTAssertTrue(tools.exists, "No Tools row in Plan")
-    tools.tap()
-    XCTAssertTrue(element(app, "tools.row.grow").waitForExistence(timeout: 10), "Tools did not open")
+    // A tap while the list is still settling from the swipe can be lost:
+    // wait until the row is hittable, and tap once more if Tools didn't open.
+    let opened = element(app, "tools.row.grow")
+    for _ in 0..<2 where !opened.exists {
+      _ = tools.waitForHittable(timeout: 5)
+      tools.tap()
+      _ = opened.waitForExistence(timeout: 8)
+    }
+    XCTAssertTrue(opened.exists, "Tools did not open")
   }
 
   // MARK: - Tests
@@ -114,6 +125,12 @@ final class CadenceUITests: XCTestCase {
     let headline = element(app, "cadence.headline")
     XCTAssertTrue(headline.waitForExistence(timeout: 10), "AMZN's Cadence tab did not open")
     XCTAssertTrue(headline.label.contains("2x"), "Headline should say 2x: \(headline.label)")
+
+    // VoiceOver: a locked timeframe says so, and the chart reads one summary.
+    let week = element(app, "cadence.timeframe.W")
+    XCTAssertEqual(week.value as? String, "Part of Pro", "Locked Week must be spoken as Pro")
+    let chart = element(app, "cadence.chart")
+    XCTAssertTrue(chart.label.hasPrefix("Price history since"), "Chart summary missing: \(chart.label)")
     XCTAssertTrue(
       headline.label.contains("Lower than 82% of the last 10 years on valuation"),
       "Headline comparison missing: \(headline.label)"
@@ -127,5 +144,14 @@ final class CadenceUITests: XCTestCase {
     let app = try launch(cadence: false)
     openTools(app)
     XCTAssertFalse(element(app, "tools.row.cadence").waitForExistence(timeout: 3), "Cadence listed while off")
+  }
+}
+
+private extension XCUIElement {
+  /// Waits until the element can take a tap (on screen and not covered).
+  func waitForHittable(timeout: TimeInterval) -> Bool {
+    let hittable = NSPredicate(format: "isHittable == true")
+    let expectation = XCTNSPredicateExpectation(predicate: hittable, object: self)
+    return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
   }
 }
