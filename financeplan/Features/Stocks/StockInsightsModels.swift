@@ -3,6 +3,7 @@ import StockPlanShared
 
 enum StockDetailTab: String, CaseIterable, Identifiable {
     case chart
+    case cadence
     case builder
     case overview
     case statements
@@ -19,6 +20,8 @@ enum StockDetailTab: String, CaseIterable, Identifiable {
         switch self {
         case .chart:
             "Chart"
+        case .cadence:
+            "Cadence"
         case .builder:
             "Builder"
         case .overview:
@@ -42,7 +45,7 @@ enum StockDetailTab: String, CaseIterable, Identifiable {
 
     var isProOnly: Bool {
         switch self {
-        case .chart, .overview, .news: return false
+        case .chart, .cadence, .overview, .news: return false
         case .builder, .forecast, .statements, .analysis, .compare, .earnings, .sentiment: return true
         }
     }

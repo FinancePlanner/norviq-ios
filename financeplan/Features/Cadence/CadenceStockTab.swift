@@ -1,0 +1,422 @@
+import Factory
+import StockPlanShared
+import SwiftUI
+
+/// The Cadence tab on a stock: where its price sits against its own history,
+/// and the prices where each zone starts. Loads its own detail from
+/// `CadenceStore`, so any screen with a symbol can host it.
+struct CadenceStockTab: View {
+  let symbol: String
+  /// The quote's currency; nil shows plain numbers rather than a guessed "$".
+  let currencyCode: String?
+  let isPro: Bool
+  let onShowPaywall: () -> Void
+
+  @InjectedObservable(\Container.cadenceStore) private var store
+  @State private var detail: CadenceStockDetailDTO?
+  @State private var loadError: String?
+  @State private var timeframe = "M"
+  @State private var watchlist: WatchlistAdd = .idle
+
+  enum WatchlistAdd: Equatable {
+    case idle, adding, added, failed
+  }
+
+  /// Monthly first: it is the free one and the only one with valuation.
+  static let timeframes = ["M", "W", "Q", "Y"]
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: AppTheme.Spacing.lg) {
+      if let detail {
+        CadenceStockTabContent(
+          detail: detail,
+          timeframe: $timeframe,
+          currencyCode: currencyCode,
+          isPro: isPro,
+          watchlist: watchlist,
+          onShowPaywall: onShowPaywall,
+          onAddToWatchlist: { Task { await addToWatchlist() } }
+        )
+      } else if let loadError {
+        errorCard(loadError)
+      } else {
+        GlassCard {
+          ProgressView()
+            .frame(maxWidth: .infinity, minHeight: 120)
+        }
+        .accessibilityLabel("Loading Cadence")
+      }
+    }
+    .accessibilityIdentifier("cadence.stockTab")
+    .task(id: symbol) { await load(refresh: false) }
+  }
+
+  private func errorCard(_ message: String) -> some View {
+    GlassCard {
+      VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
+        Text("Couldn't load Cadence").typography(.small, weight: .semibold)
+        Text(verbatim: message)
+          .typography(.caption)
+          .foregroundStyle(AppTheme.Colors.secondaryText)
+        Button("Try again") {
+          Task { await load(refresh: true) }
+        }
+        .buttonStyle(.bordered)
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+
+  // MARK: Loading
+
+  private func load(refresh: Bool) async {
+    loadError = nil
+    do {
+      detail = try await store.detail(for: symbol, refresh: refresh)
+    } catch {
+      if CadenceStore.isCancellation(error) { return }
+      loadError = error.localizedDescription
+    }
+  }
+
+  private func addToWatchlist() async {
+    watchlist = .adding
+    do {
+      _ = try await Container.shared.stockService().createWatchlistItem(
+        WatchlistItemRequest(symbol: symbol.uppercased()),
+        watchlistListId: nil
+      )
+      watchlist = .added
+    } catch {
+      // Already on the watchlist: the sweep will reach it all the same.
+      watchlist = (error as? any HTTPClientError)?.statusCode == 409 ? .added : .failed
+    }
+  }
+}
+
+/// The tab's cards for one loaded detail. Split from the loader so previews
+/// and screenshots can render any detail without a server.
+struct CadenceStockTabContent: View {
+  let detail: CadenceStockDetailDTO
+  @Binding var timeframe: String
+  let currencyCode: String?
+  let isPro: Bool
+  var watchlist: CadenceStockTab.WatchlistAdd = .idle
+  let onShowPaywall: () -> Void
+  var onAddToWatchlist: () -> Void = {}
+
+  private var symbol: String { detail.symbol }
+
+  var body: some View {
+    let model = CadenceStockTabModel(detail: detail, timeframe: timeframe)
+    VStack(alignment: .leading, spacing: AppTheme.Spacing.lg) {
+      if model.state != .notCovered {
+        CadenceStockTimeframePicker(selection: $timeframe, isPro: isPro, onLocked: onShowPaywall)
+      }
+      content(model)
+
+      Text("Norviq is a planning and organization tool. Not financial advice.")
+        .typography(.nano)
+        .foregroundStyle(AppTheme.Colors.secondaryText)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+
+  @ViewBuilder
+  private func content(_ model: CadenceStockTabModel) -> some View {
+    switch model.state {
+    case .notCovered:
+      notCoveredCard
+    case .locked:
+      messageCard(
+        title: "Part of Pro",
+        body: "Weekly, quarterly and yearly zones come with Pro. The monthly zone stays free.",
+        action: ("See Pro", onShowPaywall)
+      )
+    case .noReading:
+      messageCard(
+        title: "No reading yet",
+        body: "This timeframe needs more price history before Cadence can place it.",
+        action: nil
+      )
+    case .ready:
+      if let headline = model.headline {
+        CadenceStockHeadlineCard(headline: headline)
+      }
+      GlassCard {
+        VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
+          CadenceZoneChart(
+            points: model.chartPoints,
+            levels: model.levels,
+            isGolden: model.headline?.isGolden ?? false,
+            currencyCode: currencyCode
+          )
+          if !model.levels.isEmpty {
+            Text("Lines show where each zone starts at today's figures.")
+              .typography(.nano)
+              .foregroundStyle(AppTheme.Colors.secondaryText)
+          }
+        }
+      }
+      if !model.levels.isEmpty {
+        levelsCard(model.levels)
+      }
+      if !model.reasons.isEmpty {
+        reasonsCard(model)
+      }
+      if let trend = model.trendBadge {
+        GlassCard {
+          HStack {
+            Text("Price trend says")
+              .typography(.small, weight: .semibold)
+            Spacer()
+            CadenceZoneBadge(kind: trend, size: .small)
+          }
+          .accessibilityElement(children: .combine)
+        }
+      }
+    }
+  }
+
+  private func levelsCard(_ levels: [CadenceStockTabModel.Level]) -> some View {
+    GlassCard {
+      VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
+        Text("Where zones start")
+          .typography(.small, weight: .semibold)
+          .accessibilityAddTraits(.isHeader)
+        ForEach(levels, id: \.kind) { level in
+          let price = MoneyFormatter.string(level.price, currencyCode: currencyCode)
+          let text = level.isUpper ? String(localized: "above \(price)") : String(localized: "below \(price)")
+          ViewThatFits(in: .horizontal) {
+            HStack {
+              CadenceZoneBadge(kind: level.kind, size: .small)
+              Spacer()
+              Text(verbatim: text).typography(.small).monospacedDigit()
+            }
+            VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
+              CadenceZoneBadge(kind: level.kind, size: .small)
+              Text(verbatim: text).typography(.small).monospacedDigit()
+            }
+          }
+          .accessibilityElement(children: .ignore)
+          .accessibilityLabel(Text(verbatim: "\(CadenceZoneStyle.of(level.kind).title) \(text)"))
+        }
+      }
+    }
+  }
+
+  private func reasonsCard(_ model: CadenceStockTabModel) -> some View {
+    GlassCard {
+      VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
+        Text("Why")
+          .typography(.small, weight: .semibold)
+          .accessibilityAddTraits(.isHeader)
+        ForEach(model.reasons, id: \.label) { reason in
+          VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
+            Text(verbatim: reason.label)
+              .typography(.caption, weight: .semibold)
+            Text(verbatim: reason.text)
+              .typography(.small)
+              .monospacedDigit()
+            if let stale = reason.staleNote {
+              Text(verbatim: stale)
+                .typography(.nano)
+                .foregroundStyle(AppTheme.Colors.secondaryText)
+            }
+          }
+          .accessibilityElement(children: .combine)
+        }
+        if let note = model.disagreeNote {
+          Label {
+            Text(verbatim: note)
+          } icon: {
+            Image(systemName: "info.circle")
+          }
+          .typography(.caption)
+          .foregroundStyle(AppTheme.Colors.secondaryText)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+
+  private var notCoveredCard: some View {
+    GlassCard {
+      VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
+        Text("Cadence hasn't read \(symbol) yet")
+          .typography(.small, weight: .semibold)
+        switch watchlist {
+        case .added:
+          Text("On your watchlist. Zones appear within about 6 hours.")
+            .typography(.caption)
+            .foregroundStyle(AppTheme.Colors.secondaryText)
+        default:
+          Text("Cadence reads the stocks you hold or watch, every 6 hours. Add this one to your watchlist and its zones appear after the next update.")
+            .typography(.caption)
+            .foregroundStyle(AppTheme.Colors.secondaryText)
+          if watchlist == .failed {
+            Text("Couldn't add it. Try again.")
+              .typography(.caption)
+              .foregroundStyle(AppTheme.Colors.warning)
+          }
+          Button {
+            onAddToWatchlist()
+          } label: {
+            if watchlist == .adding {
+              ProgressView()
+            } else {
+              Text("Add to watchlist")
+            }
+          }
+          .buttonStyle(.borderedProminent)
+          .disabled(watchlist == .adding)
+          .accessibilityIdentifier("cadence.addToWatchlist")
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+
+  private func messageCard(
+    title: LocalizedStringKey,
+    body: LocalizedStringKey,
+    action: (LocalizedStringKey, () -> Void)?
+  ) -> some View {
+    GlassCard {
+      VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
+        Text(title).typography(.small, weight: .semibold)
+        Text(body)
+          .typography(.caption)
+          .foregroundStyle(AppTheme.Colors.secondaryText)
+        if let action {
+          Button(action.0, action: action.1)
+            .buttonStyle(.bordered)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+
+}
+
+/// The zone headline: badge, how today's price compares with its history,
+/// and the basis. The only gold besides the chart marker is this card's
+/// hairline, when the zone is 4x or 3x.
+struct CadenceStockHeadlineCard: View {
+  let headline: CadenceStockTabModel.Headline
+
+  var body: some View {
+    GlassCard {
+      VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
+        CadenceZoneBadge(kind: headline.kind)
+        if let comparison = headline.comparison {
+          Text(verbatim: comparison)
+            .typography(.body, weight: .semibold)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        if let previous = headline.previousNote {
+          Text(verbatim: previous)
+            .typography(.caption)
+            .foregroundStyle(AppTheme.Colors.secondaryText)
+        }
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: AppTheme.Spacing.sm) { basis; asOf }
+          VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) { basis; asOf }
+        }
+        if let note = headline.guardNote {
+          Label { Text(verbatim: note) } icon: { Image(systemName: "shield") }
+            .typography(.caption)
+            .foregroundStyle(AppTheme.Colors.secondaryText)
+        }
+        if let note = headline.guardUncheckedNote {
+          Label { Text(verbatim: note) } icon: { Image(systemName: "questionmark.circle") }
+            .typography(.caption)
+            .foregroundStyle(AppTheme.Colors.secondaryText)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .overlay {
+      if headline.isGolden {
+        RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
+          .strokeBorder(AppTheme.Colors.secondaryTint, lineWidth: 1)
+          .accessibilityHidden(true)
+      }
+    }
+    .accessibilityElement(children: .combine)
+    .accessibilityIdentifier("cadence.headline")
+  }
+
+  private var basis: some View {
+    Text(verbatim: headline.basisLabel)
+      .typography(.caption, weight: .semibold)
+      .foregroundStyle(AppTheme.Colors.secondaryText)
+  }
+
+  @ViewBuilder private var asOf: some View {
+    if let date = headline.asOf {
+      AsOfText(date)
+    }
+  }
+}
+
+/// M, W, Q, Y. The last three are Pro; a free user's tap opens the paywall.
+struct CadenceStockTimeframePicker: View {
+  @Binding var selection: String
+  let isPro: Bool
+  let onLocked: () -> Void
+
+  var body: some View {
+    // Scrolls sideways when the largest text sizes no longer fit four chips.
+    ScrollView(.horizontal, showsIndicators: false) {
+      chips
+    }
+  }
+
+  private var chips: some View {
+    HStack(spacing: AppTheme.Spacing.sm) {
+      ForEach(CadenceStockTab.timeframes, id: \.self) { tf in
+        let locked = tf != "M" && !isPro
+        Button {
+          if locked {
+            onLocked()
+          } else {
+            selection = tf
+          }
+        } label: {
+          HStack(spacing: AppTheme.Spacing.xs) {
+            Text(Self.title(tf))
+              .lineLimit(1)
+            if locked {
+              Image(systemName: "lock.fill")
+                .imageScale(.small)
+                .accessibilityHidden(true)
+            }
+          }
+          .typography(.caption, weight: .semibold)
+          .fixedSize()
+          .padding(.horizontal, AppTheme.Spacing.md)
+          .padding(.vertical, AppTheme.Spacing.sm)
+          .foregroundStyle(selection == tf ? AppTheme.Colors.onTint : AppTheme.Colors.foreground)
+          .background(
+            selection == tf ? AnyShapeStyle(AppTheme.Colors.tint) : AnyShapeStyle(Color.secondary.opacity(0.12)),
+            in: Capsule()
+          )
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selection == tf ? .isSelected : [])
+        .accessibilityHint(locked ? Text("Pro") : Text(verbatim: ""))
+        .accessibilityIdentifier("cadence.timeframe.\(tf)")
+      }
+    }
+  }
+
+  static func title(_ tf: String) -> LocalizedStringKey {
+    switch tf {
+    case "W": "Week"
+    case "Q": "Quarter"
+    case "Y": "Year"
+    default: "Month"
+    }
+  }
+}

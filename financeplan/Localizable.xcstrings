@@ -245,6 +245,16 @@
         }
       }
     },
+    "10-year median %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mediana a 10 anos %@"
+          }
+        }
+      }
+    },
     "2x" : {
       "localizations" : {
         "pt-PT" : {
@@ -281,6 +291,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "4x"
+          }
+        }
+      }
+    },
+    "Add to watchlist" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar à lista de observação"
           }
         }
       }
@@ -335,6 +355,16 @@
         }
       }
     },
+    "Based on price trend" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Com base na tendência do preço"
+          }
+        }
+      }
+    },
     "Brokers and imports" : {
       "localizations" : {
         "pt-PT" : {
@@ -351,6 +381,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Data de compra"
+          }
+        }
+      }
+    },
+    "Cadence hasn't read %@ yet" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Cadence ainda não leu %@"
+          }
+        }
+      }
+    },
+    "Cadence reads the stocks you hold or watch, every 6 hours. Add this one to your watchlist and its zones appear after the next update." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Cadence lê as ações que tem ou acompanha, a cada 6 horas. Adicione esta à sua lista de observação e as zonas aparecem após a próxima atualização."
           }
         }
       }
@@ -461,6 +511,416 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O que pode fazer?"
+          }
+        }
+      }
+    },
+    "Couldn't add it. Try again." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível adicionar. Tente novamente."
+          }
+        }
+      }
+    },
+    "Couldn't load Cadence" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível carregar o Cadence"
+          }
+        }
+      }
+    },
+    "Held at Steady by a safety check." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantido em Estável por uma verificação de segurança."
+          }
+        }
+      }
+    },
+    "Held at Steady: revenue and free cash flow are both falling." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantido em Estável: as receitas e o fluxo de caixa livre estão ambos a descer."
+          }
+        }
+      }
+    },
+    "Held at Steady: the price is above your bull case." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantido em Estável: o preço está acima do seu cenário otimista."
+          }
+        }
+      }
+    },
+    "Higher than %lld%% of the last %lld years against its price trend" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acima de %1$lld%% dos últimos %2$lld anos face à tendência do preço"
+          }
+        }
+      }
+    },
+    "Higher than %lld%% of the last %lld years on valuation" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acima de %1$lld%% dos últimos %2$lld anos pela avaliação"
+          }
+        }
+      }
+    },
+    "Highest of the last %lld years against its price trend" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O mais alto dos últimos %lld anos face à tendência do preço"
+          }
+        }
+      }
+    },
+    "Highest of the last %lld years on valuation" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O mais alto dos últimos %lld anos pela avaliação"
+          }
+        }
+      }
+    },
+    "Last month closed in %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O mês passado fechou em %@"
+          }
+        }
+      }
+    },
+    "Last quarter closed in %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O trimestre passado fechou em %@"
+          }
+        }
+      }
+    },
+    "Last quarter: %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Último trimestre: %@"
+          }
+        }
+      }
+    },
+    "Last week closed in %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A semana passada fechou em %@"
+          }
+        }
+      }
+    },
+    "Last year closed in %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O ano passado fechou em %@"
+          }
+        }
+      }
+    },
+    "Lines show where each zone starts at today's figures." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As linhas mostram onde começa cada zona com os números de hoje."
+          }
+        }
+      }
+    },
+    "Loading Cadence" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A carregar o Cadence"
+          }
+        }
+      }
+    },
+    "Lower than %lld%% of the last %lld years against its price trend" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abaixo de %1$lld%% dos últimos %2$lld anos face à tendência do preço"
+          }
+        }
+      }
+    },
+    "Lower than %lld%% of the last %lld years on valuation" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abaixo de %1$lld%% dos últimos %2$lld anos pela avaliação"
+          }
+        }
+      }
+    },
+    "Lowest of the last %lld years against its price trend" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O mais baixo dos últimos %lld anos face à tendência do preço"
+          }
+        }
+      }
+    },
+    "Lowest of the last %lld years on valuation" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O mais baixo dos últimos %lld anos pela avaliação"
+          }
+        }
+      }
+    },
+    "No reading yet" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ainda sem leitura"
+          }
+        }
+      }
+    },
+    "Norviq is a planning and organization tool. Not financial advice." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Norviq é uma ferramenta de planeamento e organização. Não é aconselhamento financeiro."
+          }
+        }
+      }
+    },
+    "Not enough price history to draw yet." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ainda não há histórico de preços suficiente para desenhar."
+          }
+        }
+      }
+    },
+    "Not meaningful now (counted as pricey)" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sem significado agora (conta como caro)"
+          }
+        }
+      }
+    },
+    "On valuation" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pela avaliação"
+          }
+        }
+      }
+    },
+    "On your watchlist. Zones appear within about 6 hours." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Na sua lista de observação. As zonas aparecem dentro de cerca de 6 horas."
+          }
+        }
+      }
+    },
+    "Part of Pro" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incluído no Pro"
+          }
+        }
+      }
+    },
+    "Price history since %@. Last close %@, in %@." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Histórico de preços desde %1$@. Último fecho %2$@, em %3$@."
+          }
+        }
+      }
+    },
+    "Price trend says" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A tendência do preço diz"
+          }
+        }
+      }
+    },
+    "Quarter" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trimestre"
+          }
+        }
+      }
+    },
+    "See Pro" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver o Pro"
+          }
+        }
+      }
+    },
+    "The multiples disagree. Read each one." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os múltiplos divergem. Leia cada um."
+          }
+        }
+      }
+    },
+    "The revenue and free cash flow check couldn't run for this stock." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível verificar as receitas e o fluxo de caixa livre desta ação."
+          }
+        }
+      }
+    },
+    "This timeframe needs more price history before Cadence can place it." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este período precisa de mais histórico de preços para o Cadence o situar."
+          }
+        }
+      }
+    },
+    "Week" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Semana"
+          }
+        }
+      }
+    },
+    "Weekly, quarterly and yearly zones come with Pro. The monthly zone stays free." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As zonas semanais, trimestrais e anuais estão incluídas no Pro. A zona mensal continua gratuita."
+          }
+        }
+      }
+    },
+    "Where zones start" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Onde começam as zonas"
+          }
+        }
+      }
+    },
+    "Why" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Porquê"
+          }
+        }
+      }
+    },
+    "above %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "acima de %@"
+          }
+        }
+      }
+    },
+    "below %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "abaixo de %@"
+          }
+        }
+      }
+    },
+    "cheaper than %lld%%" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mais barato que %lld%%"
           }
         }
       }
@@ -2172,6 +2632,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Não foi possível concluir. Tente novamente."
+          }
+        }
+      }
+    },
+    "pricier than %lld%%" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mais caro que %lld%%"
           }
         }
       }
@@ -6939,7 +7409,14 @@
       }
     },
     "Check in" : {
-
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fazer check-in"
+          }
+        }
+      }
     },
     "Check in daily and stay on budget to earn XP." : {
 
@@ -24514,16 +24991,6 @@
     },
     "XP" : {
 
-    },
-    "Check in" : {
-      "localizations" : {
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fazer check-in"
-          }
-        }
-      }
     },
     "Checked in today" : {
       "localizations" : {

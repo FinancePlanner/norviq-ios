@@ -100,6 +100,20 @@ final class CadenceStoreTests: XCTestCase {
     XCTAssertEqual(service.detailCalls, ["AAPL", "AAPL"])
   }
 
+  /// A pending symbol gets zones at the next sweep; a cached "pending" would
+  /// hide them for the rest of the session.
+  func testPendingDetailIsNotCached() async throws {
+    let service = MockCadenceService()
+    let pending = CadenceStockDetailDTO(
+      symbol: "ZZZZ", status: "pending", timeframes: [:], rules: CadenceStockDetailDTO.fixture().rules
+    )
+    service.detailResult = .success(pending)
+    let store = CadenceStore(service: service)
+    _ = try await store.detail(for: "ZZZZ")
+    _ = try await store.detail(for: "ZZZZ")
+    XCTAssertEqual(service.detailCalls, ["ZZZZ", "ZZZZ"])
+  }
+
   func testZonesAreCachedPerScope() async throws {
     let service = MockCadenceService()
     let store = CadenceStore(service: service)

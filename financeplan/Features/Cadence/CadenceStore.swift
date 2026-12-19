@@ -69,12 +69,17 @@ final class CadenceStore {
     }
   }
 
-  /// One symbol's zones, fetched once per session unless `refresh`.
+  /// One symbol's zones, fetched once per session unless `refresh`. A
+  /// pending answer is never kept: the next sweep may cover the symbol.
   func detail(for symbol: String, refresh: Bool = false) async throws -> CadenceStockDetailDTO {
     let key = symbol.uppercased()
     if !refresh, let cached = details[key] { return cached }
     let detail = try await service.detail(symbol: key)
-    details[key] = detail
+    if detail.status == "pending" {
+      details[key] = nil
+    } else {
+      details[key] = detail
+    }
     return detail
   }
 

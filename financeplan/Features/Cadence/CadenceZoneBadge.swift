@@ -10,7 +10,7 @@ struct CadenceZoneBadge: View {
   enum Size {
     case small, regular
 
-    var font: Font { self == .small ? .caption.weight(.semibold) : .subheadline.weight(.semibold) }
+    var typography: Typography { self == .small ? .caption : .small }
     var dot: CGFloat { self == .small ? 6 : 8 }
   }
 
@@ -23,7 +23,6 @@ struct CadenceZoneBadge: View {
     HStack(spacing: AppTheme.Spacing.xs) {
       if style.isGolden {
         Image(systemName: "sparkle")
-          .font(size.font)
           .foregroundStyle(AppTheme.Colors.secondaryTint)
           .accessibilityHidden(true)
       } else {
@@ -33,10 +32,11 @@ struct CadenceZoneBadge: View {
           .accessibilityHidden(true)
       }
       Text(style.title)
-        .font(size.font)
         .foregroundStyle(AppTheme.Colors.foreground)
         .lineLimit(1)
     }
+    // The app's type scale, like the text around the chip.
+    .typography(size.typography, weight: .semibold)
     .padding(.horizontal, AppTheme.Spacing.sm)
     .padding(.vertical, AppTheme.Spacing.xs)
     .background(style.color.opacity(0.12), in: Capsule())

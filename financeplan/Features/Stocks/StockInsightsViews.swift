@@ -6,6 +6,8 @@ import SwiftUI
 struct StockDetailTabBar: View {
     @Binding var selectedTab: StockDetailTab
     var isPro: Bool = false
+    /// Tabs whose feature is off for this account (Cadence until its probe says yes).
+    var hiddenTabs: Set<StockDetailTab> = []
     @Environment(\.colorScheme) private var colorScheme
     @Namespace private var selectionNamespace
 
@@ -13,7 +15,7 @@ struct StockDetailTabBar: View {
         AppGlassContainer(spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(StockDetailTab.allCases) { tab in
+                    ForEach(StockDetailTab.allCases.filter { !hiddenTabs.contains($0) }) { tab in
                         Button {
                             withAnimation(.snappy(duration: 0.22)) {
                                 selectedTab = tab
