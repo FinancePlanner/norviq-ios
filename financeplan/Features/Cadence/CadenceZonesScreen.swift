@@ -110,8 +110,12 @@ struct CadenceZonesScreen: View {
       return
     }
     loadError = nil
+    let requested = scope
     do {
-      items = try await store.zones(scope: scope, refresh: refresh)
+      let loaded = try await store.zones(scope: requested, refresh: refresh)
+      // A slow answer for the scope just left must not land under the new one.
+      guard requested == scope else { return }
+      items = loaded
       isOff = false
     } catch {
       if CadenceStore.isCancellation(error) { return }

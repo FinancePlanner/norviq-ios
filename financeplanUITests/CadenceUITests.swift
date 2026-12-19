@@ -137,6 +137,22 @@ final class CadenceUITests: XCTestCase {
     )
   }
 
+  /// Wealth's Planning menu lists Cadence while it is on, and opens the list.
+  @MainActor
+  func testPlanningMenuOpensCadence() throws {
+    let app = try launch(cadence: true)
+    app.tapTab(.wealth)
+    let planning = app.buttons["Open planning"].firstMatch
+    XCTAssertTrue(planning.waitForExistence(timeout: 15), "No Planning menu on Wealth")
+    _ = planning.waitForHittable(timeout: 5)
+    planning.tap()
+    let cadence = app.buttons["Cadence"].firstMatch
+    XCTAssertTrue(cadence.waitForExistence(timeout: 5), "Planning menu does not list Cadence")
+    cadence.tap()
+    XCTAssertTrue(element(app, "cadence.zonesScreen").waitForExistence(timeout: 10), "Cadence list did not open")
+    XCTAssertTrue(element(app, "cadence.row.AMZN").waitForExistence(timeout: 10), "No AMZN row")
+  }
+
   /// The server answers 404 on every Cadence route: the feature is off for
   /// this account, so Tools must not list it.
   @MainActor

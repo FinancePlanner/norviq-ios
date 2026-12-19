@@ -209,6 +209,7 @@ jobs:
             -only-testing:financeplanTests/CadenceZoneStyleTests \
             -only-testing:financeplanTests/CadenceZonesModelTests \
             -only-testing:financeplanTests/CadenceZoneChartTests \
+            -only-testing:financeplanTests/CadenceStringsTests \
             -only-testing:financeplanTests/ContactHashingTests \
             -only-testing:financeplanTests/LeaderboardViewModelTests \
             -only-testing:financeplanTests/GamificationStoreTests \
