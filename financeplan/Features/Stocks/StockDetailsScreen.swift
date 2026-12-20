@@ -19,6 +19,7 @@ struct StockDetailScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.modelContext) private var modelContext
     @InjectedObservable(\Container.billingManager) private var billingManager
+    @InjectedObservable(\Container.cadenceStore) private var cadenceStore
     @State private var viewModel = StockDetailsViewModel()
     @State private var activeSheet: ActiveSheet?
     @State private var isPaywallPresented = false
@@ -82,6 +83,16 @@ struct StockDetailScreen: View {
         }
         .task(id: selectedTab) {
             await loadSupplementaryData(for: selectedTab)
+        }
+        .task {
+            if cadenceStore.needsProbe {
+                await cadenceStore.load()
+            }
+        }
+        .onChange(of: cadenceStore.isAvailable) { _, isAvailable in
+            if !isAvailable, selectedTab == .cadence {
+                selectedTab = .overview
+            }
         }
         .onReceive(quoteRefreshTimer) { _ in
             refreshQuoteIfActive()
@@ -220,7 +231,11 @@ struct StockDetailScreen: View {
                     periodReturns: viewModel.periodReturns
                 )
 
-                StockDetailTabBar(selectedTab: $selectedTab, isPro: billingManager.isPro)
+                StockDetailTabBar(
+                    selectedTab: $selectedTab,
+                    isPro: billingManager.isPro,
+                    hiddenTabs: cadenceStore.isAvailable ? [] : [.cadence]
+                )
 
                 switch selectedTab {
                 case .chart:
@@ -230,6 +245,14 @@ struct StockDetailScreen: View {
                         isLoading: viewModel.isChartLoading,
                         errorMessage: viewModel.chartErrorMessage,
                         onSelectRange: viewModel.switchChartRange
+                    )
+                case .cadence:
+                    CadenceStockTab(
+                        symbol: viewModel.details?.symbol ?? initialSymbol,
+                        currencyCode: viewModel.marketSnapshot?.currency,
+                        isHeld: (viewModel.details?.shares ?? 0) > 0,
+                        isPro: billingManager.isPro,
+                        onShowPaywall: { isPaywallPresented = true }
                     )
                 case .builder:
                     ProGateView(billingManager: billingManager) {
@@ -341,6 +364,7 @@ struct StockDetailScreen: View {
         // The tint likewise comes from AppTintModifier at the root.
         .background(AppTheme.Colors.pageBackground.ignoresSafeArea())
         .refreshable {
+            cadenceStore.invalidate()
             await viewModel.load(stockId: stockId, force: true)
             await viewModel.loadSupplementaryDataIfNeeded(for: selectedTab)
         }

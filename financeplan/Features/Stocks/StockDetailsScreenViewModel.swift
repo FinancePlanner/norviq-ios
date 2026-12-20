@@ -474,7 +474,8 @@ final class StockDetailsViewModel {
             isSentimentLoading = false
             loadedTabs.insert(.sentiment)
             loadingTabs.remove(.sentiment)
-        case .builder, .overview, .news:
+        // Cadence loads its own detail from CadenceStore.
+        case .builder, .overview, .news, .cadence:
             return
         }
     }

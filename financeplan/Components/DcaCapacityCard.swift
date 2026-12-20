@@ -10,6 +10,7 @@ import SwiftUI
 struct DcaCapacityCard: View {
   @Environment(\.colorScheme) private var scheme
   @State private var viewModel = DcaCapacityViewModel()
+  @InjectedObservable(\Container.cadenceStore) private var cadenceStore
 
   var body: some View {
     Group {
@@ -59,6 +60,15 @@ struct DcaCapacityCard: View {
         Text(capacity.disclaimer)
           .font(.caption2)
           .foregroundStyle(.secondary)
+
+        // Where each holding sits now: the other half of "how much this month".
+        if cadenceStore.isAvailable {
+          NavigationLink(value: ToolsRoute.cadence) {
+            Label("See Cadence zones", systemImage: "metronome")
+              .font(.subheadline.weight(.semibold))
+          }
+          .accessibilityIdentifier("dcaCapacity.cadence")
+        }
       }
     }
   }
