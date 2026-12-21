@@ -4,18 +4,19 @@ Norviq is stock planning and portfolio intelligence for disciplined investors. S
 
 WHY IT MOVED
 • Today's contributors, with price action and market context
-• X-informed sentiment on the names you actually hold
+• News sentiment on the names you actually hold
 • Trading pressure: relative volume and insider flow — intensity, not a buy signal
 • A written thesis on each position, so you remember your reasons
 
 PLAN EACH POSITION
 • Terminal position sizing: the shares a target value takes, and how far along you are
 • Targets, scenarios, rebalancing plans, and 10-year projections — you stay in control
+• Cadence: where each stock's price sits against its own long-term trend, and the price where each zone starts
 • Allocation, chart builder, DCF, financials, earnings, and research
 
 WEALTH
 • Stocks, ETFs, crypto, watchlists, and net worth in one workspace
-• Read-only IBKR connect, plus CSV and spreadsheet import
+• Import holdings from IBKR, DEGIRO, Trading 212 or Revolut screenshots, or another broker's CSV
 
 SPENDING
 • Expenses, budgets, receipt scanning, and read-only bank sync
@@ -26,7 +27,7 @@ SPENDING
 INTELLIGENCE
 • In-app AI assistant over your real holdings and budget, from any screen, by voice or text
 • Attach a screenshot, PDF or CSV: Q reads it, and updates your portfolio only after you confirm
-• Connect Claude, ChatGPT, or Cursor to your numbers via MCP (you bring the model)
+• Connect Claude, Cursor or another MCP client to your numbers (you bring the model)
 • Markets heatmap, movers, news, and a country-aware economy hub
 • Telegram connect and cloud sync across devices
 
