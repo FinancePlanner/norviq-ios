@@ -1,19 +1,16 @@
 import Foundation
 
-/// Static demo data used by Screens 10 (swipe-to-build) and 11 (value reveal).
-/// Sparkline values are synthetic — we deliberately do NOT call the live stock service
-/// during onboarding (no auth yet, must work offline-first, must feel instant).
+/// Static demo data used by the demo build (swipe-to-build) and value reveal steps.
+/// A ticker here is a symbol, a name and a plain description of what the company or fund
+/// is. It carries no price, chart or other figure: PRODUCT.md forbids invented prices,
+/// even in illustrations, and onboarding runs before sign-in with no live data.
 struct OnboardingDemoTicker: Identifiable, Equatable {
   let id: String
   let symbol: String
   let name: String
   let blurb: String
   let tags: [String]
-  let sparkline: [Double]
   let glyphSystemName: String
-
-  /// Nominal "as-if" current price used purely to render the sparkline axis.
-  var lastValue: Double { sparkline.last ?? 0 }
 }
 
 enum OnboardingDemoTickers {
@@ -22,77 +19,69 @@ enum OnboardingDemoTickers {
       id: "AAPL",
       symbol: "AAPL",
       name: "Apple",
-      blurb: "The iPhone, Mac, and a services business that quietly prints money.",
+      blurb: "Makes the iPhone and the Mac, and sells services on top of them.",
       tags: ["Tech", "Mega-cap"],
-      sparkline: [172, 175, 171, 178, 184, 182, 188, 192, 195, 191, 198, 204],
       glyphSystemName: "applelogo"
     ),
     OnboardingDemoTicker(
       id: "MSFT",
       symbol: "MSFT",
       name: "Microsoft",
-      blurb: "Cloud (Azure), enterprise software, and AI infrastructure.",
+      blurb: "Sells cloud computing (Azure) and business software.",
       tags: ["Tech", "Mega-cap"],
-      sparkline: [340, 345, 342, 351, 358, 362, 369, 374, 380, 376, 388, 396],
       glyphSystemName: "cube.transparent.fill"
     ),
     OnboardingDemoTicker(
       id: "NVDA",
       symbol: "NVDA",
       name: "NVIDIA",
-      blurb: "The company quietly powering most of AI.",
+      blurb: "Designs the chips used in graphics and AI computing.",
       tags: ["Tech", "Semis"],
-      sparkline: [410, 432, 458, 471, 502, 538, 572, 611, 648, 692, 731, 778],
       glyphSystemName: "cpu.fill"
     ),
     OnboardingDemoTicker(
       id: "GOOG",
       symbol: "GOOG",
       name: "Alphabet",
-      blurb: "Search, YouTube, Cloud, Android — all under one roof.",
+      blurb: "Runs Google Search, YouTube, Google Cloud and Android.",
       tags: ["Tech", "Mega-cap"],
-      sparkline: [128, 130, 132, 135, 138, 141, 139, 144, 148, 145, 152, 156],
       glyphSystemName: "magnifyingglass.circle.fill"
     ),
     OnboardingDemoTicker(
       id: "AMZN",
       symbol: "AMZN",
       name: "Amazon",
-      blurb: "E-commerce + AWS — the original two-engine business.",
+      blurb: "Runs an online store and the AWS cloud business.",
       tags: ["Tech", "E-com"],
-      sparkline: [142, 145, 141, 148, 152, 156, 154, 159, 163, 160, 168, 174],
       glyphSystemName: "shippingbox.fill"
     ),
     OnboardingDemoTicker(
       id: "TSLA",
       symbol: "TSLA",
       name: "Tesla",
-      blurb: "EVs, energy storage, and the volatility that comes with both.",
-      tags: ["Auto", "Volatile"],
-      sparkline: [248, 261, 232, 245, 218, 240, 258, 235, 264, 241, 256, 272],
+      blurb: "Makes electric vehicles and energy storage products.",
+      tags: ["Auto", "Energy"],
       glyphSystemName: "bolt.car.fill"
     ),
     OnboardingDemoTicker(
       id: "VTI",
       symbol: "VTI",
       name: "Vanguard Total Stock Market ETF",
-      blurb: "Owns ~all of the US stock market in one ticker.",
+      blurb: "A fund that holds nearly every listed US company.",
       tags: ["ETF", "Diversified"],
-      sparkline: [228, 230, 233, 236, 239, 242, 245, 248, 251, 254, 257, 261],
       glyphSystemName: "chart.line.uptrend.xyaxis"
     ),
     OnboardingDemoTicker(
       id: "VOO",
       symbol: "VOO",
       name: "Vanguard S&P 500 ETF",
-      blurb: "Tracks the S&P 500. The default \"I just want the market.\"",
+      blurb: "A fund that tracks the S&P 500 index.",
       tags: ["ETF", "Index"],
-      sparkline: [415, 419, 423, 427, 432, 437, 441, 445, 450, 455, 459, 464],
       glyphSystemName: "chart.bar.fill"
     )
   ]
 
-  /// Reorder cards so categories the user prefers (Screen 8a) surface first.
+  /// Reorder cards so categories the user prefers (holdings step) surface first.
   /// Stable order preserved within each tier.
   static func ordered(forHoldings holdings: Set<OnboardingHoldingType>) -> [OnboardingDemoTicker] {
     guard !holdings.isEmpty else { return all }

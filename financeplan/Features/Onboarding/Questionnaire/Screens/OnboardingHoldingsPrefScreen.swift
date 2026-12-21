@@ -19,7 +19,6 @@ struct OnboardingHoldingsPrefScreen: View {
           LazyVGrid(columns: columns, spacing: 12) {
             ForEach(OnboardingHoldingType.allCases) { holding in
               OnboardingSelectableTile(
-                emoji: holding.emoji,
                 title: holding.title,
                 isSelected: selectedHoldings.contains(holding),
                 action: {

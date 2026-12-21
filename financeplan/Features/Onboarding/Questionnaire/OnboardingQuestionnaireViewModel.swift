@@ -9,13 +9,8 @@ final class OnboardingQuestionnaireViewModel {
     case welcome = 0
     case goal
     case painPoints
-    case socialProof
-    case swipeStatements
-    case solution
-    case comparison
     case holdingsPreference
     case spendingPreference
-    case processing
     case demoBuild
     case valueReveal
     case accountCreation
@@ -40,8 +35,7 @@ final class OnboardingQuestionnaireViewModel {
 
   /// Steps that show the progress bar at the top. Welcome / account creation / paywall hide it.
   static let progressBarSteps: [Step] = [
-    .goal, .painPoints, .socialProof, .swipeStatements, .solution, .comparison,
-    .holdingsPreference, .spendingPreference, .processing, .demoBuild, .valueReveal
+    .goal, .painPoints, .holdingsPreference, .spendingPreference, .demoBuild, .valueReveal
   ]
 
   var progressBarVisible: Bool {
@@ -83,14 +77,6 @@ final class OnboardingQuestionnaireViewModel {
       answers.painPoints.remove(pain)
     } else {
       answers.painPoints.insert(pain)
-    }
-  }
-
-  func recordSwipe(at index: Int, agreed: Bool) {
-    if agreed {
-      answers.swipeStatementsAgreed.insert(index)
-    } else {
-      answers.swipeStatementsAgreed.remove(index)
     }
   }
 
@@ -142,7 +128,6 @@ final class OnboardingQuestionnaireViewModel {
         "purchased": purchased,
         "goal": answers.goal?.rawValue ?? "skipped",
         "pain_count": answers.painPoints.count,
-        "swipe_yes_count": answers.swipeStatementsAgreed.count,
         "holdings_count": answers.holdings.count,
         "leak_count": answers.spendingLeaks.count,
         "demo_picks": answers.demoPicks
@@ -157,13 +142,8 @@ extension OnboardingQuestionnaireViewModel.Step {
     case .welcome: "welcome"
     case .goal: "goal"
     case .painPoints: "pain_points"
-    case .socialProof: "social_proof"
-    case .swipeStatements: "swipe_statements"
-    case .solution: "solution"
-    case .comparison: "comparison"
     case .holdingsPreference: "holdings_preference"
     case .spendingPreference: "spending_preference"
-    case .processing: "processing"
     case .demoBuild: "demo_build"
     case .valueReveal: "value_reveal"
     case .accountCreation: "account_creation"

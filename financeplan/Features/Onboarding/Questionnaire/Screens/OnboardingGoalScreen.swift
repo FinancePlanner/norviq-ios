@@ -17,7 +17,6 @@ struct OnboardingGoalScreen: View {
           VStack(spacing: 10) {
             ForEach(OnboardingGoal.allCases) { goal in
               OnboardingSelectableRow(
-                emoji: goal.emoji,
                 title: goal.title,
                 isSelected: selectedGoal == goal,
                 isMultiSelect: false,

@@ -1,6 +1,6 @@
 import Foundation
 
-// MARK: - Goal (Screen 2, single-select)
+// MARK: - Goal (single-select)
 
 enum OnboardingGoal: String, CaseIterable, Identifiable, Codable {
   case trackEverything
@@ -11,17 +11,6 @@ enum OnboardingGoal: String, CaseIterable, Identifiable, Codable {
   case justLooking
 
   var id: String { rawValue }
-
-  var emoji: String {
-    switch self {
-    case .trackEverything: "🧮"
-    case .seeWhereMoneyGoes: "💸"
-    case .planLongTerm: "📈"
-    case .saveSpendSmarter: "🪙"
-    case .getSeriousAboutPortfolio: "📊"
-    case .justLooking: "🤔"
-    }
-  }
 
   var title: String {
     switch self {
@@ -35,7 +24,7 @@ enum OnboardingGoal: String, CaseIterable, Identifiable, Codable {
   }
 }
 
-// MARK: - Pain points (Screen 3, multi-select)
+// MARK: - Pain points (multi-select)
 
 enum OnboardingPainPoint: String, CaseIterable, Identifiable, Codable {
   case scattered
@@ -48,18 +37,6 @@ enum OnboardingPainPoint: String, CaseIterable, Identifiable, Codable {
 
   var id: String { rawValue }
 
-  var emoji: String {
-    switch self {
-    case .scattered: "🧩"
-    case .mysterySpending: "🕳️"
-    case .notOnTrack: "📉"
-    case .spreadsheetChore: "📓"
-    case .saveMoreVibe: "🎯"
-    case .overweight: "⚖️"
-    case .forgetExpenses: "🔁"
-    }
-  }
-
   var title: String {
     switch self {
     case .scattered: "My investments are scattered across apps"
@@ -67,13 +44,13 @@ enum OnboardingPainPoint: String, CaseIterable, Identifiable, Codable {
     case .notOnTrack: "I can't tell if I'm actually on track"
     case .spreadsheetChore: "My spreadsheet is a chore"
     case .saveMoreVibe: "\"Save more\" is a vibe, not a plan"
-    case .overweight: "I might be overweight in one stock — who knows"
+    case .overweight: "I might be overweight in one stock"
     case .forgetExpenses: "I keep forgetting to log expenses"
     }
   }
 }
 
-// MARK: - Holding types (Screen 8a, multi-select)
+// MARK: - Holding types (multi-select)
 
 enum OnboardingHoldingType: String, CaseIterable, Identifiable, Codable {
   case indexFunds
@@ -84,17 +61,6 @@ enum OnboardingHoldingType: String, CaseIterable, Identifiable, Codable {
   case justFiguringOut
 
   var id: String { rawValue }
-
-  var emoji: String {
-    switch self {
-    case .indexFunds: "📊"
-    case .individualStocks: "🏢"
-    case .dividendPayers: "💎"
-    case .international: "🌐"
-    case .bonds: "🏛️"
-    case .justFiguringOut: "🤔"
-    }
-  }
 
   var title: String {
     switch self {
@@ -108,7 +74,7 @@ enum OnboardingHoldingType: String, CaseIterable, Identifiable, Codable {
   }
 }
 
-// MARK: - Spending leak categories (Screen 8b, multi-select)
+// MARK: - Spending leak categories (multi-select)
 
 enum OnboardingSpendingLeak: String, CaseIterable, Identifiable, Codable {
   case dining
@@ -119,17 +85,6 @@ enum OnboardingSpendingLeak: String, CaseIterable, Identifiable, Codable {
   case smallDailySpends
 
   var id: String { rawValue }
-
-  var emoji: String {
-    switch self {
-    case .dining: "🍔"
-    case .subscriptions: "📺"
-    case .shopping: "🛍️"
-    case .travel: "✈️"
-    case .transport: "🚗"
-    case .smallDailySpends: "☕"
-    }
-  }
 
   var title: String {
     switch self {
@@ -142,7 +97,7 @@ enum OnboardingSpendingLeak: String, CaseIterable, Identifiable, Codable {
     }
   }
 
-  /// Plain-text noun for inline mention in dynamic copy (e.g. Screen 11 callout).
+  /// Plain-text noun for inline mention in dynamic copy (the value reveal spending card).
   var inlineNoun: String {
     switch self {
     case .dining: "dining"
@@ -155,33 +110,25 @@ enum OnboardingSpendingLeak: String, CaseIterable, Identifiable, Codable {
   }
 }
 
-// MARK: - Leak callout tier (Screen 11, dynamic copy)
+// MARK: - Demo allocation (value reveal, share text)
 
-enum OnboardingLeakCalloutTier {
-  case none
-  case low
-  case mid
-  case high
-
-  /// Monthly redirect range copy (e.g. "$200–$400/mo").
-  var monthlyRange: String {
-    switch self {
-    case .none: ""
-    case .low: "$100–$200/mo"
-    case .mid: "$200–$400/mo"
-    case .high: "$300–$500/mo"
-    }
+/// The sample allocation built from the demo picks: symbols and equal weights only.
+/// PRODUCT.md forbids invented figures and promises about returns, so this never
+/// carries a price, a balance or a projected outcome.
+enum OnboardingDemoAllocation {
+  /// Equal weight per pick as a percentage label, e.g. "33.3%" for three picks.
+  static func weightLabel(count: Int) -> String {
+    guard count > 0 else { return "0%" }
+    return String(format: "%.1f%%", 100.0 / Double(count))
   }
 
-  /// 10-year compounded portfolio impact range copy (e.g. "$30,000–$60,000").
-  /// Computed from `monthlyRange` * 12 * 10 with a ~7% return assumption (annuity FV ≈ 14× principal).
-  var tenYearImpact: String {
-    switch self {
-    case .none: ""
-    case .low: "$15,000–$30,000"
-    case .mid: "$30,000–$60,000"
-    case .high: "$45,000–$75,000"
-    }
+  /// Share text listing each pick with its weight, e.g.
+  /// "My Norviq starter plan: VTI 33.3%, AAPL 33.3%, MSFT 33.3%."
+  static func shareText(symbols: [String]) -> String {
+    guard !symbols.isEmpty else { return "My Norviq starter plan." }
+    let weight = weightLabel(count: symbols.count)
+    let parts = symbols.map { "\($0) \(weight)" }.joined(separator: ", ")
+    return "My Norviq starter plan: \(parts)."
   }
 }
 
@@ -190,23 +137,12 @@ enum OnboardingLeakCalloutTier {
 struct OnboardingQuestionnaireAnswers: Equatable {
   var goal: OnboardingGoal?
   var painPoints: Set<OnboardingPainPoint> = []
-  /// Indexes (0..<5) of swipe-statements the user agreed with on Screen 5.
-  var swipeStatementsAgreed: Set<Int> = []
   var holdings: Set<OnboardingHoldingType> = []
   var spendingLeaks: Set<OnboardingSpendingLeak> = []
-  /// Demo-card ticker symbols selected on Screen 10.
+  /// Demo-card ticker symbols selected on the demo build step.
   var demoPicks: [String] = []
 
-  var leakCalloutTier: OnboardingLeakCalloutTier {
-    switch spendingLeaks.count {
-    case 0: .none
-    case 1...2: .low
-    case 3...4: .mid
-    default: .high
-    }
-  }
-
-  /// Inline copy fragment listing the leak categories the user picked, used in Screen 11.
+  /// Inline copy fragment listing the leak categories the user picked, used on the value reveal.
   /// Returns "dining and subscriptions" for two picks, "dining, subscriptions and travel" for three, etc.
   var spendingLeaksInlinePhrase: String {
     let nouns = OnboardingSpendingLeak.allCases

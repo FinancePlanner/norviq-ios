@@ -17,7 +17,6 @@ struct OnboardingPainPointsScreen: View {
           VStack(spacing: 10) {
             ForEach(OnboardingPainPoint.allCases) { pain in
               OnboardingSelectableRow(
-                emoji: pain.emoji,
                 title: pain.title,
                 isSelected: selectedPainPoints.contains(pain),
                 isMultiSelect: true,

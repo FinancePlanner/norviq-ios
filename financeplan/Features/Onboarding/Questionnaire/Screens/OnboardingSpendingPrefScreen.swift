@@ -13,13 +13,12 @@ struct OnboardingSpendingPrefScreen: View {
           OnboardingQuestionHeader(
             watch: .spending,
             title: "Where does your money tend to leak?",
-            subtitle: "Be honest — we won't tell."
+            subtitle: "Pick all that apply."
           )
 
           LazyVGrid(columns: columns, spacing: 12) {
             ForEach(OnboardingSpendingLeak.allCases) { leak in
               OnboardingSelectableTile(
-                emoji: leak.emoji,
                 title: leak.title,
                 isSelected: selectedLeaks.contains(leak),
                 action: {
