@@ -17,11 +17,13 @@ struct CadenceStockTab: View {
 
   /// A price in the quote's currency, or a plain number when it is unknown
   /// (never MoneyFormatter's missing-currency mark).
-  static func price(_ value: Double, currencyCode: String?) -> String {
+  nonisolated static func price(
+    _ value: Double, currencyCode: String?, locale: Locale = MoneyFormatter.defaultLocale
+  ) -> String {
     guard MoneyFormatter.resolvedCode(currencyCode) != nil else {
-      return value.formatted(.number.precision(.fractionLength(2)).locale(MoneyFormatter.defaultLocale))
+      return value.formatted(.number.precision(.fractionLength(2)).locale(locale))
     }
-    return MoneyFormatter.string(value, currencyCode: currencyCode)
+    return MoneyFormatter.string(value, currencyCode: currencyCode, locale: locale)
   }
 
   @InjectedObservable(\Container.cadenceStore) private var store
@@ -158,19 +160,20 @@ struct CadenceStockTabContent: View {
     case .locked:
       messageCard(
         title: "Part of Pro",
-        body: "Weekly, quarterly and yearly zones come with Pro. The monthly zone stays free.",
+        body: Text("Weekly, quarterly and yearly zones come with Pro. The monthly zone stays free."),
         action: ("See Pro", onShowPaywall)
       )
     case .updatingPlan:
       messageCard(
         title: "Updating your plan",
-        body: "Your Pro timeframes are on their way. Try again in a moment.",
+        body: Text("Your Pro timeframes are on their way. Try again in a moment."),
         action: ("Try again", onRefresh)
       )
     case .noReading:
       messageCard(
         title: "No reading yet",
-        body: "This timeframe needs more price history before Cadence can place it.",
+        body: model.noReadingNote.map { Text(verbatim: $0) }
+          ?? Text("This timeframe needs more price history before Cadence can place it."),
         action: nil
       )
     case .ready:
@@ -284,7 +287,9 @@ struct CadenceStockTabContent: View {
         Text("Cadence hasn't read \(symbol) yet")
           .typography(.small, weight: .semibold)
         if isHeld {
-          Text("Cadence needs more price history for this stock before it can place it. It checks again every 6 hours.")
+          // Pending while held means no stored prices yet: the daily price
+          // fetch hasn't reached it, not too short a history.
+          Text("Cadence has no price history for \(symbol) yet. Prices are fetched once a day, and the reading follows within 6 hours.")
             .typography(.caption)
             .foregroundStyle(AppTheme.Colors.secondaryText)
             .fixedSize(horizontal: false, vertical: true)
@@ -331,13 +336,13 @@ struct CadenceStockTabContent: View {
 
   private func messageCard(
     title: LocalizedStringKey,
-    body: LocalizedStringKey,
+    body: Text,
     action: (LocalizedStringKey, () -> Void)?
   ) -> some View {
     GlassCard {
       VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
         Text(title).typography(.small, weight: .semibold)
-        Text(body)
+        body
           .typography(.caption)
           .foregroundStyle(AppTheme.Colors.secondaryText)
           .fixedSize(horizontal: false, vertical: true)

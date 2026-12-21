@@ -41,6 +41,43 @@ final class MarketDataModelsTests: XCTestCase {
     XCTAssertFalse(financials.overviewItems[5].detail?.isEmpty ?? true)
   }
 
+  private func financials(finnhubReturn: Double?, oneYear: Double? = nil) -> StockBasicFinancials {
+    StockBasicFinancials(
+      symbol: "RKLB", metricType: "all", currencyCode: "USD", peRatio: nil, netMargin: nil,
+      currentRatio: nil, beta: nil, fiftyTwoWeekHigh: nil, fiftyTwoWeekLow: nil, fiftyTwoWeekLowDate: nil,
+      fiftyTwoWeekPriceReturnDaily: finnhubReturn, tenDayAverageTradingVolume: nil,
+      salesPerShareAnnual: [], currentRatioAnnual: [], netMarginAnnual: []
+    ).withOneYearReturn(oneYear)
+  }
+
+  func testFiftyTwoWeekReturnPrefersTheReturnsEndpoint() throws {
+    let item = try XCTUnwrap(financials(finnhubReturn: 12.1, oneYear: 72.4).overviewItems.first { $0.id == "52WeekReturn" })
+    XCTAssertEqual(item.value, 72.4, accuracy: 0.0001)
+  }
+
+  func testFiftyTwoWeekReturnFallsBackToFinnhub() throws {
+    let item = try XCTUnwrap(financials(finnhubReturn: 12.1).overviewItems.first { $0.id == "52WeekReturn" })
+    XCTAssertEqual(item.value, 12.1, accuracy: 0.0001)
+  }
+
+  /// Finnhub answers 0 when it has no figure (RKLB showed "0.0%").
+  func testFiftyTwoWeekReturnRowHidesWhenOnlyAZeroOrNothingIsKnown() {
+    XCTAssertFalse(financials(finnhubReturn: 0).overviewItems.contains { $0.id == "52WeekReturn" })
+    XCTAssertFalse(financials(finnhubReturn: nil).overviewItems.contains { $0.id == "52WeekReturn" })
+    XCTAssertFalse(financials(finnhubReturn: .nan).overviewItems.contains { $0.id == "52WeekReturn" })
+  }
+
+  func testAReturnsEndpointZeroIsReal() {
+    // A measured flat year from stored prices is a real 0, unlike Finnhub's.
+    XCTAssertEqual(StockBasicFinancials.resolvedOneYearReturn(oneYear: 0, finnhub: 5), 0)
+  }
+
+  func testTenDayVolumeFormatsCompactInShares() {
+    let enUS = Locale(identifier: "en_US")
+    XCTAssertEqual(StockMetricFormatter.compactNumber(18_570_000, locale: enUS), "18.6M")
+    XCTAssertEqual(StockMetricFormatter.compactNumber(1_250_000_000, locale: enUS), "1.25B")
+  }
+
   func testStockBasicFinancials_AnnualSeriesItemsUseLatestPointPerMetric() async throws {
     await Task.yield()
     let financials = StockBasicFinancials(

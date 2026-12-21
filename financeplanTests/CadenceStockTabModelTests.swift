@@ -17,14 +17,16 @@ final class CadenceStockTabModelTests: XCTestCase {
     guardReason: String? = nil,
     guardChecked: Bool = true,
     trendZone: CadenceZoneKind? = .steady,
-    asOf: String = "2026-12-01"
+    asOf: String = "2026-12-01",
+    shortHistory: Bool? = nil,
+    historyMonths: Int? = nil
   ) -> CadenceZoneDTO {
     CadenceZoneDTO(
       zone: zone, cappedZone: capped ?? zone, multiplier: 2, guardReason: guardReason,
       guardChecked: guardChecked, periodEnd: "2026-12-31", asOf: asOf, close: 300, trend: 280,
       distance: 0.07, percentile: percentile, sampleCount: sampleCount, touchZone: nil, ruleVersion: 2,
       basis: basis, trendZone: trendZone, trendPercentile: 0.6, valuationZone: zone,
-      valuationPercentile: percentile
+      valuationPercentile: percentile, shortHistory: shortHistory, historyMonths: historyMonths
     )
   }
 
@@ -65,11 +67,13 @@ final class CadenceStockTabModelTests: XCTestCase {
     forming: CadenceZoneDTO?,
     history: [CadenceHistoryPointDTO]? = nil,
     valuation: CadenceValuationDTO? = nil,
+    priceLevels: CadencePriceLevelsDTO? = nil,
     locked: Bool = false
   ) -> CadenceStockDetailDTO {
     let tf = CadenceTimeframeDTO(
       locked: locked, confirmed: confirmed, forming: forming,
-      history: history ?? [point("2026-10-31"), point("2026-11-30")], valuation: valuation
+      history: history ?? [point("2026-10-31"), point("2026-11-30")], valuation: valuation,
+      priceLevels: priceLevels
     )
     return CadenceStockDetailDTO(
       symbol: "AAPL", status: status, timeframes: [timeframe: tf],
@@ -134,6 +138,102 @@ final class CadenceStockTabModelTests: XCTestCase {
     let m = model(detail(forming: reading(zone: .unknown)))
     XCTAssertEqual(m.headline?.kind, .unknown)
     XCTAssertEqual(m.headline?.isGolden, false)
+  }
+
+  // MARK: Short history (rule version 3)
+
+  private func short(_ percentile: Double?, basis: String = "trend", months: Int? = 54) -> CadenceZoneDTO {
+    reading(
+      zone: .x3, percentile: percentile, basis: basis, sampleCount: 40, shortHistory: true, historyMonths: months
+    )
+  }
+
+  func testShortHistoryRanksAgainstItsOwnYears() {
+    let m = model(detail(forming: short(0.22)))
+    XCTAssertEqual(m.headline?.comparison, "Lower than 78% of its 4.5 years of history against its price trend")
+    XCTAssertEqual(m.headline?.basisLabel, "Based on price trend · Short history")
+    XCTAssertEqual(m.headline?.isShortHistory, true)
+  }
+
+  func testShortHistoryEveryWording() {
+    XCTAssertEqual(
+      model(detail(forming: short(0))).headline?.comparison,
+      "Lowest of its 4.5 years of history against its price trend"
+    )
+    XCTAssertEqual(
+      model(detail(forming: short(0.8))).headline?.comparison,
+      "Higher than 80% of its 4.5 years of history against its price trend"
+    )
+    XCTAssertEqual(
+      model(detail(forming: short(1))).headline?.comparison,
+      "Highest of its 4.5 years of history against its price trend"
+    )
+    let valuation = model(detail(forming: short(0.22, basis: "valuation")))
+    XCTAssertEqual(valuation.headline?.comparison, "Lower than 78% of its 4.5 years of history on valuation")
+    XCTAssertEqual(valuation.headline?.basisLabel, "On valuation · Short history")
+    XCTAssertNil(model(detail(forming: short(nil))).headline?.comparison)
+  }
+
+  func testShortHistoryYearsUseOneDecimalAndTheLocale() {
+    XCTAssertEqual(CadenceStockTabModel.historyYears(months: 29, locale: enUS), "2.4")
+    XCTAssertEqual(CadenceStockTabModel.historyYears(months: 60, locale: enUS), "5.0")
+    XCTAssertEqual(CadenceStockTabModel.historyYears(months: 54, locale: Locale(identifier: "pt_PT")), "4,5")
+  }
+
+  func testShortHistoryWithoutMonthsKeepsTheWindowWordingButStillSaysShort() {
+    let m = model(detail(forming: short(0.22, months: nil)))
+    XCTAssertEqual(m.headline?.comparison, "Lower than 78% of the last 3 years against its price trend")
+    XCTAssertEqual(m.headline?.basisLabel, "Based on price trend · Short history")
+  }
+
+  func testFullHistoryIsNotShort() {
+    let m = model(detail(forming: reading(percentile: 0.18, shortHistory: false, historyMonths: 200)))
+    XCTAssertEqual(m.headline?.comparison, "Lower than 82% of the last 10 years on valuation")
+    XCTAssertEqual(m.headline?.basisLabel, "On valuation")
+    XCTAssertEqual(m.headline?.isShortHistory, false)
+  }
+
+  // MARK: Under the floor
+
+  func testMonthlyUnderTheFloorSaysHowMuchHistoryThereIs() {
+    let m = model(detail(forming: reading(zone: .insufficient, percentile: nil, historyMonths: 18)))
+    XCTAssertEqual(m.state, .noReading)
+    XCTAssertEqual(m.noReadingNote, "AAPL has 18 months of price history. Cadence places a stock after 24.")
+    XCTAssertNil(m.headline)
+  }
+
+  /// A gap in the prices can leave a long-listed stock insufficient; it
+  /// must never read "has 120 months … after 24".
+  func testInsufficientAtOrAboveTheFloorKeepsTheOldReading() {
+    for months in [24, 120] {
+      let m = model(detail(forming: reading(zone: .insufficient, percentile: nil, historyMonths: months)))
+      XCTAssertEqual(m.state, .ready, "\(months) months")
+      XCTAssertNil(m.noReadingNote)
+    }
+    XCTAssertEqual(
+      model(detail(forming: reading(zone: .insufficient, percentile: nil, historyMonths: 23))).state, .noReading
+    )
+  }
+
+  func testInsufficientWithoutMonthsKeepsTheOldReading() {
+    let m = model(detail(forming: reading(zone: .insufficient, percentile: nil)))
+    XCTAssertEqual(m.state, .ready)
+    XCTAssertNil(m.noReadingNote)
+  }
+
+  func testOtherTimeframesNeverGetTheMonthlyFloorLine() {
+    let m = model(
+      detail(timeframe: "W", forming: reading(zone: .insufficient, percentile: nil, historyMonths: 18)),
+      timeframe: "W"
+    )
+    XCTAssertEqual(m.state, .ready)
+    XCTAssertNil(m.noReadingNote)
+  }
+
+  func testNoReadingWithoutAReadingKeepsTheGenericLine() {
+    let m = model(detail(forming: nil))
+    XCTAssertEqual(m.state, .noReading)
+    XCTAssertNil(m.noReadingNote)
   }
 
   // MARK: Which reading leads

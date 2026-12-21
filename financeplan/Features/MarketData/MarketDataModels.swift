@@ -222,6 +222,23 @@ struct StockBasicFinancials: Equatable {
   let salesPerShareAnnual: [StockBasicFinancialSeriesPoint]
   let currentRatioAnnual: [StockBasicFinancialSeriesPoint]
   let netMarginAnnual: [StockBasicFinancialSeriesPoint]
+  /// The returns endpoint's `oneYear`, from stored daily prices; preferred
+  /// over Finnhub's 52-week return, which is 0 when Finnhub has no data.
+  var oneYearReturn: Double?
+
+  /// `oneYearReturn` when valid, else Finnhub's figure unless it is exactly
+  /// 0 (its value for a missing one). Nil hides the row.
+  static func resolvedOneYearReturn(oneYear: Double?, finnhub: Double?) -> Double? {
+    if let oneYear, oneYear.isFinite { return oneYear }
+    if let finnhub, finnhub.isFinite, finnhub != 0 { return finnhub }
+    return nil
+  }
+
+  func withOneYearReturn(_ value: Double?) -> StockBasicFinancials {
+    var copy = self
+    copy.oneYearReturn = value
+    return copy
+  }
 
   var overviewItems: [StockBasicFinancialMetricItem] {
     [
@@ -240,7 +257,7 @@ struct StockBasicFinancials: Equatable {
       item(
         id: "52WeekReturn",
         title: "52W return",
-        value: fiftyTwoWeekPriceReturnDaily,
+        value: Self.resolvedOneYearReturn(oneYear: oneYearReturn, finnhub: fiftyTwoWeekPriceReturnDaily),
         format: .percentPoints
       ),
       item(

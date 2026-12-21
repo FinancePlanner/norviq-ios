@@ -9,6 +9,8 @@ nonisolated struct StockPeriodReturnsResponse: Codable, Equatable, Sendable {
   let threeMonth: Double?
   let sixMonth: Double?
   let yearToDate: Double?
+  /// Trailing twelve months. Optional: older servers don't send it.
+  var oneYear: Double?
   let asOf: String?
 
   var hasUsableWindows: Bool {

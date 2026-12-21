@@ -315,7 +315,8 @@ final class MarketDataServiceTests: XCTestCase {
     XCTAssertEqual(try XCTUnwrap(response.fiftyTwoWeekLow), 10.69, accuracy: 0.0001)
     XCTAssertEqual(response.fiftyTwoWeekLowDate, "2025-04-21")
     XCTAssertEqual(try XCTUnwrap(response.fiftyTwoWeekPriceReturnDaily), 12.1169, accuracy: 0.0001)
-    XCTAssertEqual(try XCTUnwrap(response.tenDayAverageTradingVolume), 7.52443, accuracy: 0.0001)
+    // Finnhub sends millions; the model holds shares.
+    XCTAssertEqual(try XCTUnwrap(response.tenDayAverageTradingVolume), 7_524_430, accuracy: 0.5)
     XCTAssertEqual(response.salesPerShareAnnual.map(\.period), ["2025-12-31", "2024-12-31"])
     XCTAssertEqual(try XCTUnwrap(response.salesPerShareAnnual.first).value, 5.9109, accuracy: 0.0001)
     XCTAssertEqual(try XCTUnwrap(response.currentRatioAnnual.first).value, 1.5968, accuracy: 0.0001)

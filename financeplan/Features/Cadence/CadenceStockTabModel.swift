@@ -12,7 +12,8 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
     /// A Pro user, but the answer still says locked: the purchase hasn't
     /// reached the server (or the cached answer) yet.
     case updatingPlan
-    /// Covered, but no reading for this timeframe yet.
+    /// Covered, but no reading for this timeframe yet, or a monthly one on
+    /// too little history to place (see `noReadingNote`).
     case noReading
     case ready
   }
@@ -26,8 +27,11 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
     /// From `cappedZone`: the guard decides the badge and the gold.
     let kind: CadenceZoneKind
     /// "Lower than 82% of the last 10 years on valuation"; nil when unranked.
+    /// On short history: "Lower than 78% of its 4.5 years of history …".
     let comparison: String?
+    /// "On valuation", plus " · Short history" when it applies.
     let basisLabel: String
+    let isShortHistory: Bool
     /// "Last month closed in 2x" when the forming zone differs.
     let previousNote: String?
     /// The reading's `asOf`, a local calendar day.
@@ -60,6 +64,9 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
 
   let timeframe: String
   let state: State
+  /// Replaces the generic no-reading line when the server says how much
+  /// history a monthly reading had: "RKLB has 18 months of price history. …"
+  let noReadingNote: String?
   let headline: Headline?
   let levels: [Level]
   let reasons: [Reason]
@@ -78,6 +85,9 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
   /// A quarter is usable 60 days after it ends, so the newest one can be up
   /// to about 152 days old. Older than this means a newer one is missing.
   static let staleQuarterDays = 155
+  /// The monthly floor in months listed (rule version 3), as the
+  /// under-floor sentence says it.
+  static let floorMonths = 24
 
   init(
     detail: CadenceStockDetailDTO,
@@ -90,17 +100,27 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
     let tf = detail.timeframes[timeframe]
     let reading = tf?.forming ?? tf?.confirmed
 
+    // A monthly reading under the floor says how much history there is;
+    // that sentence beats a "Not enough history" badge on an empty chart.
+    // An insufficient reading on more history than the floor (a gap in the
+    // prices) keeps the old reading: the sentence would contradict itself.
+    let underFloorMonths = timeframe == "M" && reading?.cappedZone == .insufficient
+      ? reading?.historyMonths.flatMap { $0 < Self.floorMonths ? $0 : nil } : nil
+
     let state: State
     if detail.status == "pending" {
       state = .notCovered
     } else if tf?.locked == true {
       state = isPro ? .updatingPlan : .locked
-    } else if reading == nil {
+    } else if reading == nil || underFloorMonths != nil {
       state = .noReading
     } else {
       state = .ready
     }
     self.state = state
+    noReadingNote = state == .noReading
+      ? underFloorMonths.map { Self.underFloorNote(symbol: detail.symbol, months: $0) }
+      : nil
 
     guard state == .ready, let tf, let reading else {
       headline = nil
@@ -117,7 +137,7 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
     self.isValuation = isValuation
     headline = Self.headline(
       reading: reading, confirmed: tf.forming == nil ? nil : tf.confirmed,
-      timeframe: timeframe, isValuation: isValuation, calendar: calendar
+      timeframe: timeframe, isValuation: isValuation, locale: locale, calendar: calendar
     )
     trendBadge = isValuation ? reading.trendZone : nil
 
@@ -154,6 +174,7 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
     confirmed: CadenceZoneDTO?,
     timeframe: String,
     isValuation: Bool,
+    locale: Locale,
     calendar: Calendar
   ) -> Headline {
     let kind = reading.cappedZone
@@ -161,10 +182,15 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
     if let confirmed, confirmed.cappedZone != kind {
       previousNote = closedIn(CadenceZoneStyle.of(confirmed.cappedZone).title, timeframe: timeframe)
     }
+    let basis = isValuation ? String(localized: "On valuation") : String(localized: "Based on price trend")
+    let isShort = reading.isShortHistory
+    let shortYears = isShort ? reading.historyMonths.map { historyYears(months: $0, locale: locale) } : nil
     return Headline(
       kind: kind,
-      comparison: comparison(reading, timeframe: timeframe, isValuation: isValuation),
-      basisLabel: isValuation ? String(localized: "On valuation") : String(localized: "Based on price trend"),
+      comparison: shortYears.map { shortComparison(reading, years: $0, isValuation: isValuation) }
+        ?? comparison(reading, timeframe: timeframe, isValuation: isValuation),
+      basisLabel: isShort ? "\(basis) · \(String(localized: "Short history"))" : basis,
+      isShortHistory: isShort,
       previousNote: previousNote,
       asOf: day(reading.asOf, calendar: calendar),
       close: reading.close,
@@ -214,6 +240,44 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
       : String(localized: "Higher than \(pct)% of the last \(years) years against its price trend")
   }
 
+  /// "4.5": years of history to one decimal, in the reader's locale.
+  static func historyYears(months: Int, locale: Locale) -> String {
+    (Double(months) / 12).formatted(.number.precision(.fractionLength(1)).locale(locale))
+  }
+
+  /// The short-history wording: ranked against all the stock's history, not
+  /// a fixed window. `years` is already formatted ("4.5").
+  private static func shortComparison(_ reading: CadenceZoneDTO, years: String, isValuation: Bool) -> String? {
+    guard let p = reading.percentile else { return nil }
+    if p < 0.5 {
+      if p == 0 {
+        return isValuation
+          ? String(localized: "Lowest of its \(years) years of history on valuation")
+          : String(localized: "Lowest of its \(years) years of history against its price trend")
+      }
+      let pct = percent(1 - p)
+      return isValuation
+        ? String(localized: "Lower than \(pct)% of its \(years) years of history on valuation")
+        : String(localized: "Lower than \(pct)% of its \(years) years of history against its price trend")
+    }
+    if p == 1 {
+      return isValuation
+        ? String(localized: "Highest of its \(years) years of history on valuation")
+        : String(localized: "Highest of its \(years) years of history against its price trend")
+    }
+    let pct = percent(p)
+    return isValuation
+      ? String(localized: "Higher than \(pct)% of its \(years) years of history on valuation")
+      : String(localized: "Higher than \(pct)% of its \(years) years of history against its price trend")
+  }
+
+  /// The floor is 15 monthly samples on a 10-month trend: about 24 months
+  /// listed (rule version 3). A reading needs the trend, so `months` is at
+  /// least 10 and the sentence is always plural.
+  static func underFloorNote(symbol: String, months: Int) -> String {
+    String(localized: "\(symbol) has \(months) months of price history. Cadence places a stock after 24.")
+  }
+
   /// A share as a whole percent, 100 only when it is exactly all.
   private static func percent(_ share: Double) -> Int {
     share >= 1 ? 100 : min(99, Int((share * 100).rounded()))
@@ -239,7 +303,7 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
 
   // MARK: Valuation
 
-  private static func levels(_ l: CadencePriceLevelsDTO) -> [Level] {
+  static func levels(_ l: CadencePriceLevelsDTO) -> [Level] {
     let below: [(CadenceZoneKind, Double?)] = [(.x4, l.x4), (.x3, l.x3), (.x2, l.x2)]
     let above: [(CadenceZoneKind, Double?)] = [(.extended, l.extended), (.veryExtended, l.veryExtended)]
     return below.compactMap { kind, price in price.map { Level(kind: kind, price: $0, isUpper: false) } }

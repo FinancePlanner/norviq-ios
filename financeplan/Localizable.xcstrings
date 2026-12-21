@@ -415,16 +415,6 @@
         }
       }
     },
-    "Cadence needs more price history for this stock before it can place it. It checks again every 6 hours." : {
-      "localizations" : {
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O Cadence precisa de mais histórico de preços desta ação para a situar. Volta a verificar a cada 6 horas."
-          }
-        }
-      }
-    },
     "Cadence reads the stocks you hold or watch, every 6 hours. Add this one to your watchlist and Cadence reads it at the next update." : {
       "localizations" : {
         "pt-PT" : {
@@ -26213,6 +26203,156 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Não foi possível carregar o valor da carteira."
+          }
+        }
+      }
+    },
+    "Lower than %lld%% of its %@ years of history against its price trend" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abaixo de %1$lld%% dos seus %2$@ anos de histórico face à tendência do preço"
+          }
+        }
+      }
+    },
+    "Lower than %lld%% of its %@ years of history on valuation" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abaixo de %1$lld%% dos seus %2$@ anos de histórico pela avaliação"
+          }
+        }
+      }
+    },
+    "Higher than %lld%% of its %@ years of history against its price trend" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acima de %1$lld%% dos seus %2$@ anos de histórico face à tendência do preço"
+          }
+        }
+      }
+    },
+    "Higher than %lld%% of its %@ years of history on valuation" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acima de %1$lld%% dos seus %2$@ anos de histórico pela avaliação"
+          }
+        }
+      }
+    },
+    "Lowest of its %@ years of history against its price trend" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O mais baixo dos seus %@ anos de histórico face à tendência do preço"
+          }
+        }
+      }
+    },
+    "Lowest of its %@ years of history on valuation" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O mais baixo dos seus %@ anos de histórico pela avaliação"
+          }
+        }
+      }
+    },
+    "Highest of its %@ years of history against its price trend" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O mais alto dos seus %@ anos de histórico face à tendência do preço"
+          }
+        }
+      }
+    },
+    "Highest of its %@ years of history on valuation" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O mais alto dos seus %@ anos de histórico pela avaliação"
+          }
+        }
+      }
+    },
+    "Short history" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Histórico curto"
+          }
+        }
+      }
+    },
+    "Cadence has no price history for %@ yet. Prices are fetched once a day, and the reading follows within 6 hours." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Cadence ainda não tem histórico de preços de %@. Os preços são obtidos uma vez por dia, e a leitura segue em até 6 horas."
+          }
+        }
+      }
+    },
+    "Last close %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Último fecho %@"
+          }
+        }
+      }
+    },
+    "%@ above %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ acima de %2$@"
+          }
+        }
+      }
+    },
+    "%@ below %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ abaixo de %2$@"
+          }
+        }
+      }
+    },
+    "Cadence ranks price against the stock's own history. Not financial advice." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Cadence compara o preço com o histórico da própria ação. Não é aconselhamento financeiro."
+          }
+        }
+      }
+    },
+    "%@ has %lld months of price history. Cadence places a stock after 24." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ tem %2$lld meses de histórico de preços. O Cadence situa uma ação a partir dos 24."
           }
         }
       }
