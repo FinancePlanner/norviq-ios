@@ -32,7 +32,7 @@ final class TodayFocusTests: XCTestCase {
 
   func testFixtureCases() throws {
     let fixtures = try loadFixtures()
-    XCTAssertEqual(fixtures.cases.count, 15)
+    XCTAssertEqual(fixtures.cases.count, 16)
     for c in fixtures.cases {
       XCTAssertEqual(
         TodayFocus.items(c.input, today: c.today, dismissed: Set(c.dismissed)), c.expected, c.name)

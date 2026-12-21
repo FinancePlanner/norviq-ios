@@ -1,3 +1,4 @@
+import Factory
 import SwiftUI
 
 /// Top-level container for the questionnaire-style onboarding flow.
@@ -181,6 +182,7 @@ struct OnboardingQuestionnaireFlow: View {
         demoPicks: viewModel.answers.demoPicks,
         onAuthenticated: {
           viewModel.captureAnswered(.accountCreation, properties: ["method": "auth_success"])
+          Container.shared.onboardingAnswersUploader().submit(viewModel.answers)
           viewModel.advance()
         },
         onLogInRequested: onLogInRequested

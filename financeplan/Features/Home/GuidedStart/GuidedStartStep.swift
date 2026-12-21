@@ -72,8 +72,28 @@ nonisolated enum GuidedStartStep: String, CaseIterable, Identifiable, Sendable {
   }
 }
 
+extension GuidedStartStep {
+  /// The steps in the order the server asks for (`guidedStartOrder`, derived
+  /// from the user's onboarding goal). Ids this build does not know and
+  /// repeats are dropped, and any step the server left out follows in the
+  /// default order, so the result always holds each step once. With no order
+  /// it is `allCases`, today's order.
+  static func ordered(by ids: [String]?) -> [GuidedStartStep] {
+    var steps: [GuidedStartStep] = []
+    for id in ids ?? [] {
+      if let step = GuidedStartStep(rawValue: id), !steps.contains(step) {
+        steps.append(step)
+      }
+    }
+    return steps + allCases.filter { !steps.contains($0) }
+  }
+}
+
 struct GuidedStartProgress: Equatable, Sendable {
+  /// Every step, in the order to show them.
+  let steps: [GuidedStartStep]
   let completed: Set<GuidedStartStep>
+  /// The first step in `steps` that is not done.
   let next: GuidedStartStep?
 
   var isAllDone: Bool { next == nil }
@@ -81,12 +101,15 @@ struct GuidedStartProgress: Equatable, Sendable {
 
   init(_ state: OnboardingStateDTO?) {
     guard let state else {
+      steps = GuidedStartStep.allCases
       completed = []
       next = GuidedStartStep.allCases.first
       return
     }
-    completed = Set(GuidedStartStep.allCases.filter { $0.isComplete(in: state) })
-    next = GuidedStartStep.allCases.first { !$0.isComplete(in: state) }
+    let ordered = GuidedStartStep.ordered(by: state.guidedStartOrder)
+    steps = ordered
+    completed = Set(ordered.filter { $0.isComplete(in: state) })
+    next = ordered.first { !$0.isComplete(in: state) }
   }
 }
 
