@@ -1,5 +1,7 @@
+import CoreTransferable
 import StockPlanShared
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// What the Cadence share image says, worked out from the server's detail.
 /// Pure, so the copy rules are unit-tested. Monthly only: it is the free
@@ -89,16 +91,19 @@ nonisolated struct CadenceShareCardModel: Equatable, Sendable {
 }
 
 /// The Cadence image shared from the stock page: 360×450 points, rendered at
-/// 3x to 1080×1350. Drawn in the colour scheme it is given, because
-/// `ImageRenderer` does not inherit the phone's. Flat fills only: no glow,
-/// no candlesticks (only month-end closes are stored), no return figures.
+/// 3x to 1080×1350. Always dark, whatever the phone's setting, so it matches
+/// the web Cadence card and both platforms share the same image. Flat fills
+/// only: no glow, no candlesticks (only month-end closes are stored), no
+/// return figures.
 struct CadenceShareCard: View {
   static let size = CGSize(width: 360, height: 450)
   static let scale: CGFloat = 3
 
   let model: CadenceShareCardModel
   let currencyCode: String?
-  let colorScheme: ColorScheme
+
+  /// Fixed, so the image is the same on every phone and on the web.
+  static let colorScheme: ColorScheme = .dark
 
   var body: some View {
     VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
@@ -168,18 +173,50 @@ struct CadenceShareCard: View {
     .padding(AppTheme.Spacing.xl)
     .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
     .background(AppTheme.Colors.pageBackground)
-    .environment(\.colorScheme, colorScheme)
+    .environment(\.colorScheme, Self.colorScheme)
     // Fixed type: the image is the same whatever text size the phone uses.
     .dynamicTypeSize(.large)
   }
 
   /// The image to share, 1080×1350.
   @MainActor
-  static func render(model: CadenceShareCardModel, currencyCode: String?, colorScheme: ColorScheme) -> UIImage? {
+  static func render(model: CadenceShareCardModel, currencyCode: String?) -> UIImage? {
     ChartExporter.exportToImage(
-      CadenceShareCard(model: model, currencyCode: currencyCode, colorScheme: colorScheme),
+      CadenceShareCard(model: model, currencyCode: currencyCode),
       size: size,
       scale: scale
     )
+  }
+}
+
+/// What the share menu's Cadence item hands to `ShareLink`. The PNG is
+/// rendered only when the share sheet asks for it, never when the stock
+/// page opens.
+nonisolated struct CadenceShareItem: Transferable, Equatable, Sendable {
+  enum RenderError: Error {
+    case failed
+  }
+
+  let model: CadenceShareCardModel
+  let currencyCode: String?
+
+  var fileName: String { "norviq-cadence-\(model.symbol).png" }
+
+  /// Renders the card on the main actor, where `ImageRenderer` must run.
+  func pngData() async throws -> Data {
+    let model = model
+    let currencyCode = currencyCode
+    let data = await MainActor.run {
+      CadenceShareCard.render(model: model, currencyCode: currencyCode)?.pngData()
+    }
+    guard let data else { throw RenderError.failed }
+    return data
+  }
+
+  static var transferRepresentation: some TransferRepresentation {
+    DataRepresentation(exportedContentType: .png) { item in
+      try await item.pngData()
+    }
+    .suggestedFileName { $0.fileName }
   }
 }
