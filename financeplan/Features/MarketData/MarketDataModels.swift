@@ -23,7 +23,7 @@ enum FMPFreeTierCoverage {
   }
 
   static func unsupportedConsensusMessage(for symbol: String) -> String {
-    "Analyst consensus is not available for \(symbol.uppercased()) on the current market data coverage. You can still review the parts of this stock profile that are available."
+    String(localized: "No analyst consensus for \(symbol.uppercased()).")
   }
 
   static func unsupportedAnalysisMessage(for symbol: String) -> String {

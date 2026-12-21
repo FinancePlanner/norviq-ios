@@ -150,7 +150,7 @@ final class MarketDataModelsTests: XCTestCase {
     XCTAssertFalse(StockAnalystConsensus.isSupportedTicker("ZETA"))
     XCTAssertEqual(
       StockAnalystConsensus.unsupportedPlanMessage(for: "zeta"),
-      "Analyst consensus is not available for ZETA on the current market data coverage. You can still review the parts of this stock profile that are available."
+      "No analyst consensus for ZETA."
     )
   }
 

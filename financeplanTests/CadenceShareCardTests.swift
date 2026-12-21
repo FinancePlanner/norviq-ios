@@ -161,23 +161,32 @@ final class CadenceShareCardRenderTests: XCTestCase {
     )
   }
 
-  func testRendersAt1080By1350InLightAndDark() throws {
+  /// Always dark, matching the web Cadence card, whatever the phone says.
+  func testRendersDarkAt1080By1350EvenWhenThePhoneIsLight() throws {
     let model = try sampleModel(shortHistory: true)
-    for scheme in [ColorScheme.light, .dark] {
-      let image = try XCTUnwrap(CadenceShareCard.render(model: model, currencyCode: "USD", colorScheme: scheme))
-      XCTAssertEqual(image.size.width * image.scale, 1080, accuracy: 1)
-      XCTAssertEqual(image.size.height * image.scale, 1350, accuracy: 1)
-      let corner = try brightness(image)
-      if scheme == .dark {
-        XCTAssertLessThan(corner, 0.3, "dark card rendered light")
-      } else {
-        XCTAssertGreaterThan(corner, 0.85, "light card rendered dark")
-      }
-      // Optional artifact for eyeballing; the simulator shares the host filesystem.
-      if let dir = ProcessInfo.processInfo.environment["CADENCE_SHARE_PREVIEW_DIR"] {
-        let name = scheme == .dark ? "share-card-dark.png" : "share-card-light.png"
-        try image.pngData()?.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name))
-      }
+    let card = CadenceShareCard(model: model, currencyCode: "USD").environment(\.colorScheme, .light)
+    let fromLightPhone = try XCTUnwrap(
+      ChartExporter.exportToImage(card, size: CadenceShareCard.size, scale: CadenceShareCard.scale)
+    )
+    XCTAssertLessThan(try brightness(fromLightPhone), 0.3, "card followed the phone's light scheme")
+
+    let image = try XCTUnwrap(CadenceShareCard.render(model: model, currencyCode: "USD"))
+    XCTAssertEqual(image.size.width * image.scale, 1080, accuracy: 1)
+    XCTAssertEqual(image.size.height * image.scale, 1350, accuracy: 1)
+    XCTAssertLessThan(try brightness(image), 0.3, "card rendered light")
+    // Optional artifact for eyeballing; the simulator shares the host filesystem.
+    if let dir = ProcessInfo.processInfo.environment["CADENCE_SHARE_PREVIEW_DIR"] {
+      try image.pngData()?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("share-card-dark.png"))
     }
+  }
+
+  /// The share item carries only the model; the PNG is made when asked for.
+  func testShareItemRendersAPNGOnDemand() async throws {
+    let item = CadenceShareItem(model: try sampleModel(shortHistory: false), currencyCode: "USD")
+    XCTAssertEqual(item.fileName, "norviq-cadence-SAMPLE.png")
+    let data = try await item.pngData()
+    XCTAssertEqual(Array(data.prefix(4)), [0x89, 0x50, 0x4E, 0x47])
+    let image = try XCTUnwrap(UIImage(data: data))
+    XCTAssertEqual(image.size.width * image.scale, 1080, accuracy: 1)
   }
 }

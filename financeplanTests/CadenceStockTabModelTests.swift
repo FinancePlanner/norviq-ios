@@ -351,7 +351,9 @@ final class CadenceStockTabModelTests: XCTestCase {
 
   // MARK: Valuation blocks
 
-  func testTrendBasisHidesReasonsLevelsAndTheTrendBadge() {
+  /// The valuation levels hold only on a valuation basis; without the
+  /// timeframe's own levels (an older server) a trend reading has none.
+  func testTrendBasisHidesReasonsValuationLevelsAndTheTrendBadge() {
     let m = model(detail(forming: reading(basis: "trend", sampleCount: 180), valuation: valuation()))
     XCTAssertTrue(m.reasons.isEmpty)
     XCTAssertTrue(m.levels.isEmpty)
@@ -413,6 +415,41 @@ final class CadenceStockTabModelTests: XCTestCase {
     XCTAssertEqual(m.levels.map(\.kind), [.x3, .x2, .extended, .veryExtended])
     XCTAssertEqual(m.levels.map(\.isUpper), [false, false, true, true])
     XCTAssertEqual(m.levels.first?.price, 310.5)
+  }
+
+  func testTrendBasisShowsTheTimeframeLevels() {
+    let m = model(
+      detail(
+        forming: reading(basis: "trend", sampleCount: 180),
+        valuation: valuation(),
+        priceLevels: CadencePriceLevelsDTO(x4: 240, x3: 255.5, x2: 270, extended: 330.25, veryExtended: 350)
+      )
+    )
+    XCTAssertEqual(m.levels.map(\.kind), [.x4, .x3, .x2, .extended, .veryExtended])
+    XCTAssertEqual(m.levels.map(\.price), [240, 255.5, 270, 330.25, 350])
+    XCTAssertTrue(m.reasons.isEmpty)
+  }
+
+  func testTimeframeLevelsBeatTheValuationOnes() {
+    let m = model(
+      detail(
+        forming: reading(),
+        valuation: valuation(),
+        priceLevels: CadencePriceLevelsDTO(x4: nil, x3: 301, x2: 340, extended: nil, veryExtended: nil)
+      )
+    )
+    XCTAssertEqual(m.levels.map(\.kind), [.x3, .x2])
+    XCTAssertEqual(m.levels.map(\.price), [301, 340])
+  }
+
+  func testAllNilTimeframeLevelsShowNone() {
+    let m = model(
+      detail(
+        forming: reading(basis: "trend", sampleCount: 180),
+        priceLevels: CadencePriceLevelsDTO(x4: nil, x3: nil, x2: nil, extended: nil, veryExtended: nil)
+      )
+    )
+    XCTAssertTrue(m.levels.isEmpty)
   }
 
   // MARK: Chart
