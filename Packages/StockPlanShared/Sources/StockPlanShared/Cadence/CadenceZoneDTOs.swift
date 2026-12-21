@@ -46,6 +46,15 @@ public struct CadenceZoneDTO: Codable, Sendable, Equatable {
     public let trendPercentile: Double?
     public let valuationZone: CadenceZoneKind?
     public let valuationPercentile: Double?
+    /// Rule version 3: a monthly reading on about 2 to 5.8 years of prices,
+    /// its zone capped at 3x or Extended. Absent from older servers.
+    public let shortHistory: Bool?
+    /// Months of monthly price history behind the reading, also set on an
+    /// insufficient one. Absent from older servers.
+    public let historyMonths: Int?
+
+    /// False when the server doesn't say.
+    public var isShortHistory: Bool { shortHistory == true }
 
     public init(
         zone: CadenceZoneKind, cappedZone: CadenceZoneKind, multiplier: Double,
@@ -53,7 +62,8 @@ public struct CadenceZoneDTO: Codable, Sendable, Equatable {
         close: Double, trend: Double?, distance: Double?, percentile: Double?,
         sampleCount: Int, touchZone: CadenceZoneKind?, ruleVersion: Int, basis: String?,
         trendZone: CadenceZoneKind?, trendPercentile: Double?,
-        valuationZone: CadenceZoneKind?, valuationPercentile: Double?
+        valuationZone: CadenceZoneKind?, valuationPercentile: Double?,
+        shortHistory: Bool? = nil, historyMonths: Int? = nil
     ) {
         self.zone = zone
         self.cappedZone = cappedZone
@@ -74,6 +84,8 @@ public struct CadenceZoneDTO: Codable, Sendable, Equatable {
         self.trendPercentile = trendPercentile
         self.valuationZone = valuationZone
         self.valuationPercentile = valuationPercentile
+        self.shortHistory = shortHistory
+        self.historyMonths = historyMonths
     }
 }
 
@@ -186,19 +198,24 @@ public struct CadenceTimeframeDTO: Codable, Sendable, Equatable {
     public let forming: CadenceZoneDTO?
     public let history: [CadenceHistoryPointDTO]?
     public let valuation: CadenceValuationDTO?
+    /// Where each zone starts for the current reading, under whichever lens
+    /// leads it. Absent from older servers.
+    public let priceLevels: CadencePriceLevelsDTO?
 
     public init(
         locked: Bool,
         confirmed: CadenceZoneDTO?,
         forming: CadenceZoneDTO?,
         history: [CadenceHistoryPointDTO]?,
-        valuation: CadenceValuationDTO?
+        valuation: CadenceValuationDTO?,
+        priceLevels: CadencePriceLevelsDTO? = nil
     ) {
         self.locked = locked
         self.confirmed = confirmed
         self.forming = forming
         self.history = history
         self.valuation = valuation
+        self.priceLevels = priceLevels
     }
 }
 

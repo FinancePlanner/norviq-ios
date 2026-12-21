@@ -1327,6 +1327,25 @@ final class StockDetailsViewModelTests: XCTestCase {
     XCTAssertEqual(marketDataService.fetchPeriodReturnsCalls, 1)
   }
 
+  func testLoad_OneYearReturnReachesTheBasicFinancials() async {
+    let service = StockServiceMock()
+    let marketDataService = MarketDataServiceMock()
+    let viewModel = StockDetailsViewModel(service: service, marketDataService: marketDataService)
+
+    service.fetchStockDetailsResult = .success(makeDetails(symbol: "AAPL"))
+    marketDataService.fetchBasicFinancialsResult = .success(makeBasicFinancials())
+    marketDataService.fetchPeriodReturnsResult = .success(
+      StockPeriodReturnsResponse(
+        symbol: "AAPL", threeMonth: 12.5, sixMonth: -3.1, yearToDate: 18.2, oneYear: 44.4, asOf: nil
+      )
+    )
+
+    await viewModel.load(stockId: "stock-1")
+
+    XCTAssertEqual(viewModel.basicFinancials?.oneYearReturn, 44.4)
+    XCTAssertEqual(viewModel.basicFinancials?.overviewItems.first { $0.id == "52WeekReturn" }?.value, 44.4)
+  }
+
   func testLoad_LeavesPeriodReturnsNilWhenFetchFails() async {
     let service = StockServiceMock()
     let marketDataService = MarketDataServiceMock()

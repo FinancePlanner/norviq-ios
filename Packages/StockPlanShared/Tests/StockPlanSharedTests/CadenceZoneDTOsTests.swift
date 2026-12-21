@@ -22,6 +22,11 @@ struct CadenceZoneDTOsTests {
     [{"symbol":"AAPL","status":"ready","confirmed":{"zone":"x3","cappedZone":"x3","multiplier":3,"guardReason":null,"guardChecked":false,"periodEnd":"2026-10-31","asOf":"2026-10-30","close":300,"trend":280,"distance":0.07,"percentile":0.08,"sampleCount":110,"touchZone":null,"ruleVersion":2,"basis":"valuation","trendZone":"steady","trendPercentile":0.6,"valuationZone":"x3","valuationPercentile":0.08},"forming":{"zone":"x5","cappedZone":"very_extended","multiplier":3,"guardReason":null,"guardChecked":false,"periodEnd":"2026-11-30","asOf":"2026-11-29","close":300,"trend":280,"distance":0.07,"percentile":0.08,"sampleCount":110,"touchZone":null,"ruleVersion":2,"basis":"valuation","trendZone":"steady","trendPercentile":0.6,"valuationZone":"x3","valuationPercentile":0.08}}]
     """#
 
+    /// Rule version 3: a short-history reading, and timeframe price levels.
+    private static let shortHistory = #"""
+    {"symbol":"RKLB","status":"ready","timeframes":{"M":{"locked":false,"confirmed":null,"forming":{"zone":"x3","cappedZone":"x3","multiplier":3,"guardReason":null,"guardChecked":false,"periodEnd":"2026-12-31","asOf":"2026-12-18","close":20,"trend":24,"distance":-0.16,"percentile":0.08,"sampleCount":40,"touchZone":null,"ruleVersion":3,"basis":"trend","trendZone":"x3","trendPercentile":0.08,"valuationZone":null,"valuationPercentile":null,"shortHistory":true,"historyMonths":54},"history":[],"valuation":null,"priceLevels":{"x4":null,"x3":21.5,"x2":23.75,"extended":31,"veryExtended":null}},"Q":{"locked":true},"W":{"locked":true},"Y":{"locked":true}},"rules":{"version":3,"x4":0.03,"x3":0.1,"x2":0.25,"extended":0.9,"veryExtended":0.97,"lens":"trend"}}
+    """#
+
     private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
         try JSONDecoder.stockPlanShared.decode(type, from: Data(json.utf8))
     }
@@ -98,6 +103,30 @@ struct CadenceZoneDTOsTests {
         let items = try decode([CadenceListItemDTO].self, Self.listWithUnknownZone)
         #expect(items[0].forming?.zone == .unknown)
         #expect(items[0].forming?.cappedZone == .veryExtended)
+    }
+
+    @Test("rule version 3 fields decode: short history, history months, timeframe price levels")
+    func shortHistoryDecodes() throws {
+        let d = try decode(CadenceStockDetailDTO.self, Self.shortHistory)
+        let m = try #require(d.timeframes["M"])
+        let forming = try #require(m.forming)
+        #expect(forming.isShortHistory)
+        #expect(forming.historyMonths == 54)
+        let levels = try #require(m.priceLevels)
+        #expect(levels.x4 == nil)
+        #expect(levels.x3 == 21.5)
+        #expect(levels.extended == 31)
+        #expect(levels.veryExtended == nil)
+    }
+
+    @Test("an older server without the version 3 fields still decodes")
+    func versionTwoHasNoShortHistory() throws {
+        let d = try decode(CadenceStockDetailDTO.self, Self.detail)
+        let m = try #require(d.timeframes["M"])
+        #expect(m.priceLevels == nil)
+        #expect(m.forming?.shortHistory == nil)
+        #expect(m.forming?.isShortHistory == false)
+        #expect(m.forming?.historyMonths == nil)
     }
 
     @Test("zone raw values match the wire")

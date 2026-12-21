@@ -18,6 +18,7 @@ struct StockDetailScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.colorScheme) private var colorScheme
     @InjectedObservable(\Container.billingManager) private var billingManager
     @InjectedObservable(\Container.cadenceStore) private var cadenceStore
     @State private var viewModel = StockDetailsViewModel()
@@ -28,6 +29,8 @@ struct StockDetailScreen: View {
     @State private var selectedStatementPeriod: StockFinancialStatementPeriod = .fy
     @State private var pendingDCFValuation: DCFValuationPreset?
     @State private var isConfirmingDCFValuationApply = false
+    /// The monthly Cadence card, rendered once a ready reading has loaded.
+    @State private var cadenceShareImage: Image?
     private let quoteRefreshTimer = Timer.publish(every: 20, on: .main, in: .common).autoconnect()
 
     private enum ActiveSheet: String, Identifiable {
@@ -88,6 +91,9 @@ struct StockDetailScreen: View {
             if cadenceStore.needsProbe {
                 await cadenceStore.load()
             }
+        }
+        .task(id: cadenceShareKey) {
+            await renderCadenceShareImage()
         }
         .onChange(of: cadenceStore.isAvailable) { _, isAvailable in
             if !isAvailable, selectedTab == .cadence {
@@ -185,6 +191,24 @@ struct StockDetailScreen: View {
                         }
                     }
 
+                    if let cadenceShareImage {
+                        ShareLink(
+                            item: cadenceShareImage,
+                            message: Text(verbatim: "norviq.org"),
+                            preview: SharePreview(
+                                Text(verbatim: "\(symbol) · Cadence"),
+                                image: cadenceShareImage
+                            )
+                        ) {
+                            // The product name, never translated.
+                            Label {
+                                Text(verbatim: "Cadence")
+                            } icon: {
+                                Image(systemName: "chart.line.text.clipboard")
+                            }
+                        }
+                    }
+
                     if let priceTargetsPayload {
                         ShareLink(
                             item: shareURL,
@@ -210,6 +234,33 @@ struct StockDetailScreen: View {
                 .accessibilityLabel("Share stock snapshot")
             }
         }
+    }
+
+    /// Everything the Cadence share image depends on; a change renders it again.
+    private var cadenceShareKey: String {
+        let symbol = viewModel.details?.symbol ?? initialSymbol
+        let currency = viewModel.marketSnapshot?.currency ?? ""
+        return "\(symbol)#\(cadenceStore.isAvailable)#\(cadenceStore.generation)#\(currency)#\(colorScheme == .dark)"
+    }
+
+    /// The share item appears only with a ready monthly reading in a real
+    /// zone; any failure just leaves it out of the menu.
+    private func renderCadenceShareImage() async {
+        guard cadenceStore.isAvailable else {
+            cadenceShareImage = nil
+            return
+        }
+        let symbol = viewModel.details?.symbol ?? initialSymbol
+        let currency = viewModel.marketSnapshot?.currency
+        guard let detail = try? await cadenceStore.detail(for: symbol),
+              !Task.isCancelled,
+              let model = CadenceShareCardModel(detail: detail, currencyCode: currency)
+        else {
+            if !Task.isCancelled { cadenceShareImage = nil }
+            return
+        }
+        cadenceShareImage = CadenceShareCard.render(model: model, currencyCode: currency, colorScheme: colorScheme)
+            .map { Image(uiImage: $0) }
     }
 
     private var content: some View {

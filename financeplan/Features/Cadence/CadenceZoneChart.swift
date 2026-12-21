@@ -10,6 +10,8 @@ struct CadenceZoneChart: View {
   let levels: [CadenceStockTabModel.Level]
   let isGolden: Bool
   let currencyCode: String?
+  /// The share card draws it shorter.
+  var height: CGFloat = 220
 
   @State private var selectedDate: Date?
   @Environment(\.colorScheme) private var colorScheme
@@ -179,7 +181,7 @@ struct CadenceZoneChart: View {
       }
     }
     .chartXSelection(value: $selectedDate)
-    .frame(height: 220)
+    .frame(height: height)
     // Axis labels share a fixed plot; past this size they collide. The chart
     // speaks its summary to VoiceOver, and the levels are listed below it.
     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)

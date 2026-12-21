@@ -341,7 +341,8 @@ final class StockDetailsViewModel {
             let analystConsensusResult = await analystConsensusTask
             self.analystConsensus = analystConsensusResult.consensus
             self.analystConsensusMessage = analystConsensusResult.message
-            self.basicFinancials = await basicFinancialsTask
+            // The returns endpoint covers stocks Finnhub has no 52-week figure for.
+            self.basicFinancials = await basicFinancialsTask?.withOneYearReturn(periodReturns?.oneYear)
             self.portfolioSummary = await portfolioSummaryTask
             self.stockEarnings = []
             self.earningsIncomeStatements = []

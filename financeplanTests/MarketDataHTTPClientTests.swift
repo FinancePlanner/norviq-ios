@@ -212,6 +212,22 @@ final class MarketDataHTTPClientTests: XCTestCase {
     XCTAssertTrue(response.isEmpty)
   }
 
+  func testPeriodReturnsDecodeOneYearWhenPresentAndNilWhenAbsent() throws {
+    let withOneYear = try JSONDecoder().decode(
+      StockPeriodReturnsResponse.self,
+      from: Data(#"{"symbol":"RKLB","threeMonth":4.2,"sixMonth":null,"yearToDate":61.3,"oneYear":72.4}"#.utf8)
+    )
+    XCTAssertEqual(withOneYear.oneYear, 72.4)
+    XCTAssertEqual(withOneYear.yearToDate, 61.3)
+    XCTAssertTrue(withOneYear.hasUsableWindows)
+
+    let older = try JSONDecoder().decode(
+      StockPeriodReturnsResponse.self,
+      from: Data(#"{"symbol":"AAPL","threeMonth":12.5,"sixMonth":-3.1,"yearToDate":18.2}"#.utf8)
+    )
+    XCTAssertNil(older.oneYear)
+  }
+
   func testFetchPeriodReturns_SendsCorrectRequestAndDecodesResponse() async throws {
     let session = SessionMock()
     let baseURL = try XCTUnwrap(URL(string: "https://api.example.com"))

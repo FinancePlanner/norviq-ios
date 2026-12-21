@@ -269,7 +269,8 @@ nonisolated struct MarketBasicFinancialsResponse: Sendable {
       fiftyTwoWeekLow: metric.number("52WeekLow"),
       fiftyTwoWeekLowDate: metric.string("52WeekLowDate"),
       fiftyTwoWeekPriceReturnDaily: metric.number("52WeekPriceReturnDaily"),
-      tenDayAverageTradingVolume: metric.number("10DayAverageTradingVolume"),
+      // Finnhub sends this in millions of shares: 18.57 means 18,570,000.
+      tenDayAverageTradingVolume: metric.number("10DayAverageTradingVolume").map { $0 * 1_000_000 },
       salesPerShareAnnual: series.points(for: "salesPerShare", frequency: .annual),
       currentRatioAnnual: series.points(for: "currentRatio", frequency: .annual),
       netMarginAnnual: series.points(for: "netMargin", frequency: .annual)
