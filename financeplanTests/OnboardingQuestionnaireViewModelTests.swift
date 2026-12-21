@@ -98,24 +98,6 @@ final class OnboardingQuestionnaireViewModelTests: XCTestCase {
     XCTAssertFalse(viewModel.answers.painPoints.contains(.scattered))
   }
 
-  func testRecordSwipeStoresAgreementOnly() async {
-    await Task.yield()
-    let viewModel = OnboardingQuestionnaireViewModel()
-    viewModel.recordSwipe(at: 0, agreed: true)
-    viewModel.recordSwipe(at: 1, agreed: false)
-    viewModel.recordSwipe(at: 2, agreed: true)
-
-    XCTAssertEqual(viewModel.answers.swipeStatementsAgreed, [0, 2])
-  }
-
-  func testRecordSwipeUpdatesPriorAgreement() async {
-    await Task.yield()
-    let viewModel = OnboardingQuestionnaireViewModel()
-    viewModel.recordSwipe(at: 0, agreed: true)
-    viewModel.recordSwipe(at: 0, agreed: false)
-    XCTAssertFalse(viewModel.answers.swipeStatementsAgreed.contains(0))
-  }
-
   func testRecordDemoPickIsIdempotent() async {
     await Task.yield()
     let viewModel = OnboardingQuestionnaireViewModel()
@@ -133,47 +115,88 @@ final class OnboardingQuestionnaireViewModelTests: XCTestCase {
     XCTAssertEqual(viewModel.answers.demoPicks, OnboardingDemoTickers.fallbackPicks)
   }
 
-  // MARK: - Leak callout tier (the dynamic copy logic)
+  // MARK: - Demo allocation (no prices, no outcomes)
 
-  func testLeakTierIsNoneWithoutSelections() async {
+  func testDemoAllocationWeightIsEqualSplit() async {
     await Task.yield()
-    var answers = OnboardingQuestionnaireAnswers()
-    XCTAssertEqual(answers.leakCalloutTier, .none)
-    answers.spendingLeaks = []
-    XCTAssertEqual(answers.leakCalloutTier, .none)
+    XCTAssertEqual(OnboardingDemoAllocation.weightLabel(count: 3), "33.3%")
+    XCTAssertEqual(OnboardingDemoAllocation.weightLabel(count: 2), "50.0%")
+    XCTAssertEqual(OnboardingDemoAllocation.weightLabel(count: 0), "0%")
   }
 
-  func testLeakTierLowFor1Or2Selections() async {
+  func testShareTextListsPicksAndWeightsOnly() async {
     await Task.yield()
-    var answers = OnboardingQuestionnaireAnswers()
-    answers.spendingLeaks = [.dining]
-    XCTAssertEqual(answers.leakCalloutTier, .low)
-    answers.spendingLeaks = [.dining, .subscriptions]
-    XCTAssertEqual(answers.leakCalloutTier, .low)
+    let text = OnboardingDemoAllocation.shareText(symbols: ["VTI", "AAPL", "MSFT"])
+    XCTAssertEqual(text, "My Norviq starter plan: VTI 33.3%, AAPL 33.3%, MSFT 33.3%.")
+    XCTAssertFalse(text.contains("$"), "share text must not carry a dollar figure")
+    XCTAssertFalse(text.contains("years"), "share text must not project an outcome")
   }
 
-  func testLeakTierMidFor3Or4Selections() async {
+  // MARK: - Step list (trimmed questionnaire)
+
+  func testStepOrderIsTheTrimmedFlow() async {
     await Task.yield()
-    var answers = OnboardingQuestionnaireAnswers()
-    answers.spendingLeaks = [.dining, .subscriptions, .shopping]
-    XCTAssertEqual(answers.leakCalloutTier, .mid)
-    answers.spendingLeaks = [.dining, .subscriptions, .shopping, .travel]
-    XCTAssertEqual(answers.leakCalloutTier, .mid)
+    XCTAssertEqual(
+      OnboardingQuestionnaireViewModel.Step.allCases.map(\.analyticsName),
+      [
+        "welcome", "goal", "pain_points", "holdings_preference", "spending_preference",
+        "demo_build", "value_reveal", "account_creation", "paywall"
+      ]
+    )
   }
 
-  func testLeakTierHighFor5OrMoreSelections() async {
+  func testAdvanceWalksEveryStepInOrder() async {
     await Task.yield()
-    var answers = OnboardingQuestionnaireAnswers()
-    answers.spendingLeaks = Set(OnboardingSpendingLeak.allCases)
-    XCTAssertEqual(answers.leakCalloutTier, .high)
+    let viewModel = OnboardingQuestionnaireViewModel()
+    var visited = [viewModel.step]
+    for _ in 0..<OnboardingQuestionnaireViewModel.Step.allCases.count {
+      viewModel.advance()
+      if visited.last != viewModel.step { visited.append(viewModel.step) }
+    }
+    XCTAssertEqual(visited, OnboardingQuestionnaireViewModel.Step.allCases)
   }
 
-  func testLeakTierMonthlyAndImpactMatchTier() async {
+  func testPainPointsAdvancesStraightToHoldings() async {
     await Task.yield()
-    var answers = OnboardingQuestionnaireAnswers()
-    answers.spendingLeaks = [.dining, .subscriptions, .shopping]
-    XCTAssertEqual(answers.leakCalloutTier.monthlyRange, "$200–$400/mo")
-    XCTAssertEqual(answers.leakCalloutTier.tenYearImpact, "$30,000–$60,000")
+    let viewModel = OnboardingQuestionnaireViewModel()
+    viewModel.transition(to: .painPoints)
+    viewModel.advance()
+    XCTAssertEqual(viewModel.step, .holdingsPreference)
+  }
+
+  func testSpendingAdvancesStraightToDemoBuild() async {
+    await Task.yield()
+    let viewModel = OnboardingQuestionnaireViewModel()
+    viewModel.transition(to: .spendingPreference)
+    viewModel.advance()
+    XCTAssertEqual(viewModel.step, .demoBuild)
+  }
+
+  func testProgressBarCoversTheSixQuestionSteps() async {
+    await Task.yield()
+    XCTAssertEqual(
+      OnboardingQuestionnaireViewModel.progressBarSteps,
+      [.goal, .painPoints, .holdingsPreference, .spendingPreference, .demoBuild, .valueReveal]
+    )
+    let viewModel = OnboardingQuestionnaireViewModel()
+    viewModel.transition(to: .valueReveal)
+    XCTAssertEqual(viewModel.progressFraction, 1.0, accuracy: 0.0001)
+  }
+
+  func testOptionTitlesCarryNoEmojiOrEmDash() async {
+    await Task.yield()
+    let titles = OnboardingGoal.allCases.map(\.title)
+      + OnboardingPainPoint.allCases.map(\.title)
+      + OnboardingHoldingType.allCases.map(\.title)
+      + OnboardingSpendingLeak.allCases.map(\.title)
+    for title in titles {
+      XCTAssertFalse(title.contains("\u{2014}"), "em dash in \(title)")
+      XCTAssertFalse(title.contains("!"), "exclamation mark in \(title)")
+      XCTAssertFalse(
+        title.unicodeScalars.contains { $0.properties.isEmojiPresentation },
+        "emoji in \(title)"
+      )
+    }
   }
 
   // MARK: - Inline phrase builder (Screen 11 dynamic copy)

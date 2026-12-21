@@ -2,7 +2,8 @@ import Factory
 import RevenueCat
 import SwiftUI
 
-/// Screen 13 — paywall reusing existing `BillingManager` / RevenueCat wiring.
+/// Questionnaire paywall step, reusing the existing `BillingManager` / RevenueCat wiring.
+/// No review quote: the placeholder one was removed until real, attributable reviews exist.
 /// Soft-gated: "Continue with limited Norviq" link below the trial CTA matches the
 /// pattern in `PreLoginPaywallScreen`.
 struct OnboardingQuestionnairePaywallScreen: View {
@@ -16,7 +17,6 @@ struct OnboardingQuestionnairePaywallScreen: View {
       VStack(spacing: 18) {
         logoBlock
         headlineBlock
-        testimonialCard
         PaywallComparisonTable()
         planCards
 
@@ -89,34 +89,6 @@ struct OnboardingQuestionnairePaywallScreen: View {
       return "Cancel anytime."
     }
     return days == 1 ? "1 day free. Cancel anytime." : "\(days) days free. Cancel anytime."
-  }
-
-  // MARK: - Testimonial
-  // TODO: replace placeholder testimonial with real beta-user review before App Store submission.
-
-  private var testimonialCard: some View {
-    GlassCard(cornerRadius: 18) {
-      VStack(alignment: .leading, spacing: 8) {
-        HStack(spacing: 4) {
-          ForEach(0..<5, id: \.self) { _ in
-            Image(systemName: "star.fill")
-              .font(.caption)
-              .foregroundStyle(AppTheme.Colors.warning)
-          }
-        }
-        .accessibilityLabel("5 stars")
-
-        Text("\u{201C}Found $200/month I didn't know I was wasting. Paid for itself in week one.\u{201D}")
-          .font(.subheadline.weight(.medium))
-          .fixedSize(horizontal: false, vertical: true)
-
-        Text("— Marcus R. · Saver-investor")
-          .font(.caption)
-          .foregroundStyle(.secondary)
-      }
-      .padding(.vertical, 4)
-      .frame(maxWidth: .infinity, alignment: .leading)
-    }
   }
 
   // MARK: - Plan Cards

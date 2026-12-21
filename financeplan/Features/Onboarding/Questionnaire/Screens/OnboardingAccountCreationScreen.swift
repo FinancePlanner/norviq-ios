@@ -123,7 +123,7 @@ struct OnboardingAccountCreationScreen: View {
 
         benefitRow(icon: "icloud.fill", text: "Sync across all your devices")
         benefitRow(icon: "chart.line.uptrend.xyaxis", text: "Live prices and daily updates")
-        benefitRow(icon: "lock.shield.fill", text: "Bank-level encryption — no broker linking required")
+        benefitRow(icon: "lock.shield.fill", text: "Bank-level encryption, no broker linking required")
       }
       .padding(.vertical, 4)
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -203,17 +203,9 @@ private struct PickChip: View {
   @Environment(\.colorScheme) private var colorScheme
 
   var body: some View {
-    HStack(spacing: 6) {
-      Text(ticker.symbol)
-        .typography(.nano, weight: .bold)
-      SparklinePath(values: ticker.sparkline)
-        .stroke(
-          AppTheme.Colors.tint(for: colorScheme),
-          style: StrokeStyle(lineWidth: 1.5, lineCap: .round)
-        )
-        .frame(width: 30, height: 14)
-    }
-    .padding(.horizontal, 10)
+    Text(ticker.symbol)
+      .typography(.nano, weight: .bold)
+      .padding(.horizontal, 10)
     .padding(.vertical, 6)
     .background(Capsule().fill(AppTheme.Colors.tintSoft(for: colorScheme)))
   }

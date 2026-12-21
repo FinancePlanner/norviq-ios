@@ -47,8 +47,8 @@ position is stored.
   instead of the session keys. The session keeps a copy for the request only.
 - iOS: `ContentView` reads this instead of the per-user `UserDefaults` flags.
   `UserDefaults` stays as an offline cache and never overrides a server value.
-- Questionnaire answers that are not already persisted stay client-local; only
-  the position syncs.
+- Questionnaire answers are stored once, after the account exists; see
+  "Onboarding answers" below. Demo picks stay client-local.
 - The server row is the only authority. `gate.go`'s old "has holdings means
   done" shortcut goes away: a user who imported holdings and left before the
   budget step resumes at `budget`. Accounts that predate this contract are
@@ -75,6 +75,9 @@ position is stored.
 | `add_holding` | Add a holding | "Add one stock or ETF you own." | `holding-add` | `addHoldingCompleted` |
 | `set_budget` | Set your budget | "Enter your monthly take-home pay." | `budget-salary` | `setBudgetCompleted` |
 | `set_goal` | Set a goal | "Pick one thing you're saving for." | `goal-create` | `setGoalCompleted` |
+
+The table is the default order. The order a client shows is
+`guidedStartOrder` from `GET /v1/onboarding`; see "Onboarding answers".
 
 Card headline: **Get started with Norviq**. Progress reads `n of 3`.
 Completion line: **"You're set up. Everything else builds on these three."**
@@ -140,11 +143,60 @@ addHoldingCompleted   Bool     firstHoldingAt  Date?
 setBudgetCompleted    Bool     firstBudgetAt   Date?
 setGoalCompleted      Bool     firstGoalAt     Date?
 guidedStartDismissedAt Date?
+guidedStartOrder      [String]?   step ids in display order; absent on an older server
 ```
 
 The web reaches it through a hand-written `DoJSON` wrapper in
 `norviq-web/internal/api/`, like `dca_capacity.go`, and `openapi.yaml` gains
 both operations.
+
+## Onboarding answers
+
+What the user picked in the first-run questionnaire: goal, pain points,
+holdings preference and spending preference. Enum values only, no free text,
+validated against a server allowlist (`internal/platform/onboarding/answers.go`).
+They say what the user wants from the app. They are not an investor profile:
+there is no risk tolerance, horizon or income, and nothing reads them as
+suitability. The assistant does not see them.
+
+`GET /v1/onboarding/answers` returns the stored set (empty lists when there is
+none). `PUT /v1/onboarding/answers` takes
+`goal`, `painPoints`, `holdingsPreference`, `spendingPreference` and `replace`.
+
+- **First write wins.** Without `replace`, the first call stores the answers
+  (201) and every later call returns what is stored, unchanged (200). This is
+  a server rule, because the sign-up step also succeeds when the user signs in
+  to an account that already exists. Clients never send `replace` from
+  onboarding.
+- `replace: true` is the user's explicit edit and overwrites the whole set. No
+  client sends it yet; a Settings editor will.
+- An answer set with nothing in it is rejected, so it cannot take the first
+  write.
+- iOS and the web ask the same four questions with different options. Each
+  allowlist is both sets, a value is stored as sent, and a client treats a
+  value it does not know as no answer.
+- iOS uploads after the account-creation step succeeds, on its own task with
+  retries (`OnboardingAnswersUploader`); the flow never waits for it. The web
+  writes them in the questionnaire form action, which runs after sign-up.
+- The answers are in the data export (type `onboardingAnswers`) and are
+  deleted with the account.
+
+The one consumer today is the order of the three guided steps. The server
+derives it from the goal and returns it as `guidedStartOrder` on
+`OnboardingStateDTO`, so no client holds the mapping:
+
+| Goal (iOS / web) | Order |
+|---|---|
+| `seeWhereMoneyGoes` / `control_spending` | `set_budget`, `add_holding`, `set_goal` |
+| `saveSpendSmarter` | `set_budget`, `set_goal`, `add_holding` |
+| `planLongTerm` / `build_wealth` | `set_goal`, `add_holding`, `set_budget` |
+| any other goal, or no answers | `add_holding`, `set_budget`, `set_goal` (the default) |
+
+A client shows the steps in that order: the card rows and their numbers, and
+"the first incomplete step" wherever this file says it. It drops ids it does
+not know, appends any step the server left out, and falls back to the default
+when the field is absent. Only the order changes: the steps, their targets and
+their completion signals are the same for every goal.
 
 ## Visibility
 

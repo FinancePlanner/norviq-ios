@@ -23,7 +23,7 @@ struct GuidedStartCard: View {
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
         }
-        ForEach(Array(GuidedStartStep.allCases.enumerated()), id: \.element) { index, step in
+        ForEach(Array(progress.steps.enumerated()), id: \.element) { index, step in
           row(index: index, step: step)
         }
         if progress.isAllDone {
@@ -65,7 +65,7 @@ struct GuidedStartCard: View {
       .contentShape(.rect)
     }
     .buttonStyle(.plain)
-    .accessibilityLabel("Step \(index + 1) of \(GuidedStartStep.allCases.count), \(step.title)")
+    .accessibilityLabel("Step \(index + 1) of \(progress.steps.count), \(step.title)")
     .accessibilityValue(done ? "Done" : "Not started")
     .accessibilityHint(step.line)
   }

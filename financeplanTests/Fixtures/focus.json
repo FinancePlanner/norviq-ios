@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-02b",
+  "version": "2026-12-21a",
   "source": "docs/superpowers/specs/2026-11-24-norviq-design-system-2-design.md §9.1 item 4; rules in docs/superpowers/plans/2026-12-02-ds2-p4-today-web.md 'Focus rules'",
   "rules": [
     "Inputs are evaluated on the calendar date `today` (the user's local date). Dates are yyyy-MM-dd.",
@@ -7,7 +7,7 @@
     "goals: the goals whose driftState is 'behind', in input order. One item at most. goalId and title are the first such goal's; count is how many. key = 'goals-behind:' + the behind ids sorted ascending and joined with ','.",
     "rebalance: alerts with status 'open' (the backend opens an alert at |drift| >= threshold and keeps it open until |drift| < 0.8 x threshold, so an open alert is the signal; no client threshold check). driftBasisPoints is signed (negative = under target). One item at most: the largest |driftBasisPoints| (ties: input order). params carry the signed value; copy shows the absolute value. key = 'rebalance:<alertId>'.",
     "earnings: events whose symbol, upper-cased, is in heldSymbols upper-cased, and whose date is between today and today + 7 days, both inclusive (a window may cross a month or year end). One item at most. symbols = distinct upper-case symbols ordered by date, then symbol. date = the earliest date. key = 'earnings:<date>:' + symbols sorted ascending and joined with ','.",
-    "setup: only when setup.cardVisible is false. The first step not done, in the order add_holding, set_budget, set_goal. No item when all are done. key = 'setup:<step>'.",
+    "setup: only when setup.cardVisible is false. The first step not done, in setup.order when present (the server's guidedStartOrder; unknown ids are ignored and missing steps follow), else in the order add_holding, set_budget, set_goal. No item when all are done. key = 'setup:<step>'.",
     "Priority: budget, goals, rebalance, earnings, setup. Items whose key is in `dismissed` are dropped first; then the first 3 are kept.",
     "The fixture pins kind, key and params. Copy is per platform and is not pinned here."
   ],
@@ -604,6 +604,38 @@
             "planned": 2000,
             "remaining": -50,
             "daysLeft": 2
+          }
+        }
+      ]
+    },
+    {
+      "name": "setup follows the guided-start order when one is given",
+      "today": "2026-11-20",
+      "input": {
+        "budget": null,
+        "goals": [],
+        "alerts": [],
+        "earnings": [],
+        "heldSymbols": [],
+        "setup": {
+          "cardVisible": false,
+          "done": [
+            "set_budget"
+          ],
+          "order": [
+            "set_budget",
+            "set_goal",
+            "add_holding"
+          ]
+        }
+      },
+      "dismissed": [],
+      "expected": [
+        {
+          "kind": "setup",
+          "key": "setup:set_goal",
+          "params": {
+            "step": "set_goal"
           }
         }
       ]

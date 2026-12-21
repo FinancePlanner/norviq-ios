@@ -9,8 +9,13 @@ nonisolated struct FocusInput: Codable, Sendable, Equatable {
     let id: String; let scopeName: String; let driftBasisPoints: Int; let thresholdBasisPoints: Int; let status: String
   }
   struct Earning: Codable, Sendable, Equatable { let symbol: String; let date: String }
-  /// `done` holds "add_holding" | "set_budget" | "set_goal".
-  struct Setup: Codable, Sendable, Equatable { let cardVisible: Bool; let done: [String] }
+  /// `done` holds "add_holding" | "set_budget" | "set_goal". `order` is the guided card's step
+  /// order (the server's guidedStartOrder); nil, as in a snapshot saved before it, is the default.
+  struct Setup: Codable, Sendable, Equatable {
+    let cardVisible: Bool
+    let done: [String]
+    var order: [String]?
+  }
 
   let budget: Budget?
   let goals: [Goal]
@@ -130,7 +135,11 @@ nonisolated enum TodayFocus {
   }
 
   private static func setup(_ setup: FocusInput.Setup?) -> FocusItem? {
-    guard let setup, !setup.cardVisible, let step = setupSteps.first(where: { !setup.done.contains($0) }) else { return nil }
+    guard let setup, !setup.cardVisible else { return nil }
+    // The guided card's order first, so this item names the step the card would; unknown ids are
+    // skipped and any step the order leaves out follows in the default order.
+    let order = (setup.order ?? []).filter(setupSteps.contains) + setupSteps
+    guard let step = order.first(where: { !setup.done.contains($0) }) else { return nil }
     return FocusItem(kind: .setup, key: "setup:\(step)", params: FocusParams(step: step))
   }
 

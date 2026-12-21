@@ -1,9 +1,8 @@
 import SwiftUI
 
 /// Full-width selectable row used by single-select (goal) and multi-select (pain points) screens.
-/// Visual: emoji glyph + title + selection indicator (check or radio).
+/// Visual: title + selection indicator (check or radio). Text only: the voice is literal, no emoji.
 struct OnboardingSelectableRow: View {
-  let emoji: String
   let title: String
   let isSelected: Bool
   let isMultiSelect: Bool
@@ -14,10 +13,6 @@ struct OnboardingSelectableRow: View {
   var body: some View {
     Button(action: action) {
       HStack(spacing: 14) {
-        Text(emoji)
-          .font(.title2)
-          .frame(width: 32, height: 32)
-
         Text(title)
           .typography(.label, weight: .medium)
           .multilineTextAlignment(.leading)

@@ -1,17 +1,16 @@
 import Charts
 import SwiftUI
 
-/// Screen 11 — value delivery + viral moment.
-/// Mini-load (~1.5s) → reveals donut + 10-yr projection + dynamic leak callout.
+/// Value reveal: the user's own sample allocation (picked symbols and equal weights)
+/// and, when they named any, the spending categories they flagged.
+/// No prices, balances or projected outcomes (PRODUCT.md: no promises about returns,
+/// no invented figures), and no artificial loading delay.
 struct OnboardingValueRevealScreen: View {
   let demoPicks: [String]
-  let leakTier: OnboardingLeakCalloutTier
   let leakInlinePhrase: String
   let onSavePlan: () -> Void
 
-  @State private var revealed = false
   @Environment(\.colorScheme) private var colorScheme
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   private var pickedTickers: [OnboardingDemoTicker] {
     demoPicks.compactMap { symbol in
@@ -19,60 +18,15 @@ struct OnboardingValueRevealScreen: View {
     }
   }
 
+  // MARK: - Body
+
   var body: some View {
-    Group {
-      if revealed {
-        revealContent
-          .transition(.opacity)
-      } else {
-        loadingState
-          .transition(.opacity)
-      }
-    }
-    .onAppear {
-      Task { @MainActor in
-        try? await Task.sleep(for: .milliseconds(1500))
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.4)) {
-          revealed = true
-        }
-      }
-    }
-  }
-
-  // MARK: - Loading
-
-  private var loadingState: some View {
-    VStack(spacing: 24) {
-      Spacer()
-
-      ZStack {
-        Circle()
-          .fill(AppTheme.Colors.tintSoft(for: colorScheme))
-          .frame(width: 96, height: 96)
-        Image(systemName: "chart.pie.fill")
-          .font(.largeTitle.bold())
-          .foregroundStyle(AppTheme.Colors.tint(for: colorScheme))
-      }
-
-      Text("Setting your first watch…")
-        .typography(.title, weight: .bold)
-        .multilineTextAlignment(.center)
-        .padding(.horizontal, 32)
-
-      Spacer()
-    }
-  }
-
-  // MARK: - Reveal
-
-  private var revealContent: some View {
     VStack(spacing: 0) {
       ScrollView {
         VStack(spacing: 18) {
           headlineBlock
           allocationCard
-          projectionCard
-          if leakTier != .none {
+          if !leakInlinePhrase.isEmpty {
             leakCard
           }
           shareLink
@@ -96,7 +50,7 @@ struct OnboardingValueRevealScreen: View {
         .typography(.title, weight: .bold)
         .multilineTextAlignment(.center)
 
-      Text("Based on what you picked. Real you, real numbers — once you're in.")
+      Text("A sample built from what you picked. Your own figures appear once you add your holdings.")
         .typography(.label)
         .foregroundStyle(.secondary)
         .multilineTextAlignment(.center)
@@ -132,47 +86,13 @@ struct OnboardingValueRevealScreen: View {
                 Text(ticker.symbol)
                   .typography(.small, weight: .semibold)
                 Spacer()
-                Text(equalWeightPercent(count: pickedTickers.count))
+                Text(OnboardingDemoAllocation.weightLabel(count: pickedTickers.count))
                   .typography(.small)
                   .foregroundStyle(.secondary)
               }
             }
           }
         }
-      }
-      .padding(.vertical, 4)
-    }
-  }
-
-  private func equalWeightPercent(count: Int) -> String {
-    guard count > 0 else { return "0%" }
-    let pct = 100.0 / Double(count)
-    return String(format: "%.1f%%", pct)
-  }
-
-  // MARK: - Projection card
-
-  private var projectionCard: some View {
-    GlassCard(cornerRadius: 22) {
-      VStack(alignment: .leading, spacing: 10) {
-        Text("If you put $10,000 in today,")
-          .typography(.caption, weight: .semibold)
-          .foregroundStyle(.secondary)
-
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-          Text("≈ $19,700")
-            .typography(.hero, weight: .bold)
-            .foregroundStyle(AppTheme.Colors.success)
-
-          Text("in 10 years*")
-            .typography(.label, weight: .semibold)
-            .foregroundStyle(.secondary)
-        }
-
-        Text("*Based on the historical S&P 500 average of ~7% annual return — past performance doesn't guarantee future results.")
-          .typography(.nano)
-          .foregroundStyle(.secondary)
-          .fixedSize(horizontal: false, vertical: true)
       }
       .padding(.vertical, 4)
     }
@@ -188,49 +108,17 @@ struct OnboardingValueRevealScreen: View {
           .tracking(1.2)
           .foregroundStyle(AppTheme.Colors.bronze(for: colorScheme))
 
-        HStack(spacing: 8) {
-          Image(systemName: "drop.degreesign")
-            .font(.title3)
-            .foregroundStyle(AppTheme.Colors.tint(for: colorScheme))
-          Text("Money you could find from spending")
-            .typography(.label, weight: .bold)
-        }
+        Text("Where you want to watch")
+          .typography(.label, weight: .bold)
 
-        Text(calloutBody)
+        Text("You flagged \(leakInlinePhrase). Norviq tracks these against a monthly budget once you log or import your expenses.")
           .typography(.small)
           .foregroundStyle(.secondary)
           .fixedSize(horizontal: false, vertical: true)
-
-        HStack(spacing: 14) {
-          metricChip(value: leakTier.monthlyRange, label: "redirected / mo")
-          metricChip(value: leakTier.tenYearImpact, label: "in 10 years")
-        }
       }
       .padding(.vertical, 4)
+      .frame(maxWidth: .infinity, alignment: .leading)
     }
-  }
-
-  private var calloutBody: String {
-    if leakInlinePhrase.isEmpty {
-      return "Tracking your top spending categories helps people redirect real money into investments."
-    }
-    return "Tracking \(leakInlinePhrase) helps people redirect real money into investments."
-  }
-
-  private func metricChip(value: String, label: String) -> some View {
-    VStack(alignment: .leading, spacing: 2) {
-      Text(value)
-        .typography(.label, weight: .bold)
-        .foregroundStyle(AppTheme.Colors.success)
-      Text(label)
-        .typography(.nano)
-        .foregroundStyle(.secondary)
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(.vertical, 10)
-    .padding(.horizontal, 14)
-    .background(AppTheme.Colors.tintSoft(for: colorScheme))
-    .clipShape(RoundedRectangle(cornerRadius: 14))
   }
 
   // MARK: - Share
@@ -243,7 +131,7 @@ struct OnboardingValueRevealScreen: View {
       message: Text(summary),
       preview: SharePreview(
         "My Norviq starter plan",
-        image: Image(systemName: "chart.line.uptrend.xyaxis")
+        image: Image(systemName: "chart.pie")
       )
     ) {
       HStack(spacing: 8) {
@@ -256,9 +144,9 @@ struct OnboardingValueRevealScreen: View {
     }
   }
 
+  /// The picked symbols and their weights; never a price or an outcome.
   private var shareSummary: String {
-    let symbols = demoPicks.joined(separator: ", ")
-    return "My Norviq starter plan: \(symbols). $10k → ≈$19,700 in 10 years (7% blended)."
+    OnboardingDemoAllocation.shareText(symbols: pickedTickers.map(\.symbol))
   }
 }
 
@@ -269,10 +157,12 @@ private struct AllocationDonutChart: View {
   @Environment(\.colorScheme) private var colorScheme
 
   static func color(for index: Int, in scheme: ColorScheme) -> Color {
+    // Brand and neutral tones only. Gain and loss colours mean financial
+    // direction (PRODUCT.md), and an equal-weight sample has none.
     let palette: [Color] = [
       AppTheme.Colors.tint(for: scheme),
       AppTheme.Colors.secondaryTint(for: scheme),
-      AppTheme.Colors.success
+      AppTheme.Colors.secondaryText
     ]
     return palette[index % palette.count]
   }

@@ -478,7 +478,9 @@ final class TodayAssemblyTests: XCTestCase {
       snapshot: { state }, applySnapshot: { _ in })
     XCTAssertTrue(known.isProgressKnown)
     let setup = TodayLoader.setup(from: known)
-    XCTAssertEqual(setup, FocusInput.Setup(cardVisible: false, done: []))
+    // No answers, so guidedStartOrder is absent and the order is the default one.
+    XCTAssertEqual(
+      setup, FocusInput.Setup(cardVisible: false, done: [], order: ["add_holding", "set_budget", "set_goal"]))
     let withSetup = FocusInput(budget: nil, goals: [], alerts: [], earnings: [], heldSymbols: [], setup: setup)
     XCTAssertEqual(TodayFocus.items(withSetup, today: "2026-11-20", dismissed: []).map(\.key), ["setup:add_holding"])
   }

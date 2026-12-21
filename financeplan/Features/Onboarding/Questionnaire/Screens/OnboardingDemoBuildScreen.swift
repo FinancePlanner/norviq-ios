@@ -137,25 +137,52 @@ struct OnboardingDemoBuildScreen: View {
 
   private var actionButtons: some View {
     HStack(spacing: 24) {
-      circleButton(systemName: "xmark", tint: AppTheme.Colors.danger.opacity(0.85)) {
+      // Add is the primary action (brand tint); skip is neutral. Gain and loss
+      // colours mean financial direction only, so neither is used here.
+      circleButton(
+        systemName: "xmark",
+        label: "Skip",
+        fill: AppTheme.Colors.elevatedCardBackground,
+        foreground: AppTheme.Colors.secondaryText,
+        outlined: true
+      ) {
         finishSwipe(adding: false)
       }
 
-      circleButton(systemName: "plus", tint: AppTheme.Colors.success) {
+      circleButton(
+        systemName: "plus",
+        label: "Add",
+        fill: AppTheme.Colors.tint,
+        foreground: AppTheme.Colors.onTint,
+        outlined: false
+      ) {
         finishSwipe(adding: true)
       }
     }
     .frame(maxWidth: .infinity)
   }
 
-  private func circleButton(systemName: String, tint: Color, action: @escaping () -> Void) -> some View {
+  private func circleButton(
+    systemName: String,
+    label: LocalizedStringKey,
+    fill: Color,
+    foreground: Color,
+    outlined: Bool,
+    action: @escaping () -> Void
+  ) -> some View {
     Button(action: action) {
       Image(systemName: systemName)
         .font(.title2.weight(.bold))
-        .foregroundStyle(.white)
+        .foregroundStyle(foreground)
         .frame(width: 64, height: 64)
-        .background(Circle().fill(tint))
+        .background(Circle().fill(fill))
+        .overlay {
+          if outlined {
+            Circle().strokeBorder(AppTheme.Colors.separator, lineWidth: 1)
+          }
+        }
     }
+    .accessibilityLabel(label)
     .buttonStyle(PressableStyle())
     .disabled(topIndex >= deck.count)
   }
@@ -253,13 +280,6 @@ private struct TickerSwipeCard: View {
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
 
-          SparklinePath(values: ticker.sparkline)
-            .stroke(
-              AppTheme.Colors.tint(for: colorScheme),
-              style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round)
-            )
-            .frame(height: 56)
-
           HStack(spacing: 8) {
             ForEach(ticker.tags, id: \.self) { tag in
               Text(tag)
@@ -278,11 +298,11 @@ private struct TickerSwipeCard: View {
     }
     .frame(height: 360)
     .overlay(alignment: .topLeading) {
-      stamp("SKIP", color: AppTheme.Colors.danger, visible: dragTranslation.width < 0)
+      stamp("SKIP", color: AppTheme.Colors.secondaryText, visible: dragTranslation.width < 0)
         .padding(20)
     }
     .overlay(alignment: .topTrailing) {
-      stamp("ADD", color: AppTheme.Colors.success, visible: dragTranslation.width > 0)
+      stamp("ADD", color: AppTheme.Colors.tint, visible: dragTranslation.width > 0)
         .padding(20)
     }
     .scaleEffect(stackOffset == 0 ? 1.0 : (1.0 - CGFloat(stackOffset) * 0.04))

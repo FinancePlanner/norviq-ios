@@ -1,3 +1,4 @@
+import Factory
 import SwiftUI
 
 /// Top-level container for the questionnaire-style onboarding flow.
@@ -6,8 +7,8 @@ import SwiftUI
 /// Outcomes:
 /// - `onLogInRequested`: user tapped "Log in" on the welcome screen — caller should route
 ///   to the existing `LoginScreen` for this session. This is not questionnaire completion.
-/// - `onCompleted`: user reached the end of the flow (signed up via Screen 12 + chose a
-///   paywall outcome on Screen 13). At this point the user IS authenticated; the caller
+/// - `onCompleted`: user reached the end of the flow (signed up on the account step and
+///   chose a paywall outcome). At this point the user IS authenticated; the caller
 ///   should apply authenticated state.
 struct OnboardingQuestionnaireFlow: View {
   @State private var viewModel = OnboardingQuestionnaireViewModel()
@@ -43,7 +44,7 @@ struct OnboardingQuestionnaireFlow: View {
 
   @ViewBuilder
   private var topChrome: some View {
-    let showsBack = viewModel.step != .welcome && viewModel.step != .paywall && viewModel.step != .processing
+    let showsBack = viewModel.step != .welcome && viewModel.step != .paywall
     HStack(spacing: 12) {
       if showsBack {
         Button { viewModel.goBack() } label: {
@@ -118,28 +119,6 @@ struct OnboardingQuestionnaireFlow: View {
         }
       )
 
-    case .socialProof:
-      OnboardingSocialProofScreen(onContinue: { viewModel.advance() })
-
-    case .swipeStatements:
-      OnboardingSwipeStatementsScreen(
-        onSwipe: { index, agreed in
-          viewModel.recordSwipe(at: index, agreed: agreed)
-        },
-        onComplete: {
-          viewModel.captureAnswered(.swipeStatements, properties: [
-            "agreed_count": viewModel.answers.swipeStatementsAgreed.count
-          ])
-          viewModel.advance()
-        }
-      )
-
-    case .solution:
-      OnboardingSolutionScreen(onContinue: { viewModel.advance() })
-
-    case .comparison:
-      OnboardingComparisonScreen(onContinue: { viewModel.advance() })
-
     case .holdingsPreference:
       OnboardingHoldingsPrefScreen(
         selectedHoldings: Binding(
@@ -170,9 +149,6 @@ struct OnboardingQuestionnaireFlow: View {
         }
       )
 
-    case .processing:
-      OnboardingProcessingScreen(onComplete: { viewModel.advance() })
-
     case .demoBuild:
       OnboardingDemoBuildScreen(
         holdingsHint: viewModel.answers.holdings,
@@ -194,7 +170,6 @@ struct OnboardingQuestionnaireFlow: View {
     case .valueReveal:
       OnboardingValueRevealScreen(
         demoPicks: viewModel.answers.demoPicks,
-        leakTier: viewModel.answers.leakCalloutTier,
         leakInlinePhrase: viewModel.answers.spendingLeaksInlinePhrase,
         onSavePlan: {
           viewModel.captureAnswered(.valueReveal, properties: [:])
@@ -207,6 +182,7 @@ struct OnboardingQuestionnaireFlow: View {
         demoPicks: viewModel.answers.demoPicks,
         onAuthenticated: {
           viewModel.captureAnswered(.accountCreation, properties: ["method": "auth_success"])
+          Container.shared.onboardingAnswersUploader().submit(viewModel.answers)
           viewModel.advance()
         },
         onLogInRequested: onLogInRequested

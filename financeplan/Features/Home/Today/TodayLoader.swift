@@ -169,8 +169,10 @@ private let todayLoaderLogger = Logger(
   /// is unknown (no coordinator yet, or its state was never read).
   static func setup(from guided: GuidedStartCoordinator?) -> FocusInput.Setup? {
     guard let guided, guided.isProgressKnown else { return nil }
+    let progress = guided.progress
     return FocusInput.Setup(
-      cardVisible: guided.isCardVisible, done: guided.progress.completed.map(\.rawValue).sorted())
+      cardVisible: guided.isCardVisible, done: progress.completed.map(\.rawValue).sorted(),
+      order: progress.steps.map(\.rawValue))
   }
 
   /// The portfolios Today's figures count: owned by the user, actual (not a
