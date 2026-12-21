@@ -18,7 +18,6 @@ struct StockDetailScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.modelContext) private var modelContext
-    @Environment(\.colorScheme) private var colorScheme
     @InjectedObservable(\Container.billingManager) private var billingManager
     @InjectedObservable(\Container.cadenceStore) private var cadenceStore
     @State private var viewModel = StockDetailsViewModel()
@@ -29,8 +28,9 @@ struct StockDetailScreen: View {
     @State private var selectedStatementPeriod: StockFinancialStatementPeriod = .fy
     @State private var pendingDCFValuation: DCFValuationPreset?
     @State private var isConfirmingDCFValuationApply = false
-    /// The monthly Cadence card, rendered once a ready reading has loaded.
-    @State private var cadenceShareImage: Image?
+    /// The monthly Cadence card to share, once a ready reading has loaded.
+    /// Its image is rendered only when the share sheet asks for it.
+    @State private var cadenceShareItem: CadenceShareItem?
     private let quoteRefreshTimer = Timer.publish(every: 20, on: .main, in: .common).autoconnect()
 
     private enum ActiveSheet: String, Identifiable {
@@ -93,7 +93,7 @@ struct StockDetailScreen: View {
             }
         }
         .task(id: cadenceShareKey) {
-            await renderCadenceShareImage()
+            await loadCadenceShareItem()
         }
         .onChange(of: cadenceStore.isAvailable) { _, isAvailable in
             if !isAvailable, selectedTab == .cadence {
@@ -191,13 +191,13 @@ struct StockDetailScreen: View {
                         }
                     }
 
-                    if let cadenceShareImage {
+                    if let cadenceShareItem {
                         ShareLink(
-                            item: cadenceShareImage,
+                            item: cadenceShareItem,
                             message: Text(verbatim: "norviq.org"),
                             preview: SharePreview(
                                 Text(verbatim: "\(symbol) · Cadence"),
-                                image: cadenceShareImage
+                                image: Image("NorviqIcon")
                             )
                         ) {
                             // The product name, never translated.
@@ -236,18 +236,20 @@ struct StockDetailScreen: View {
         }
     }
 
-    /// Everything the Cadence share image depends on; a change renders it again.
+    /// Everything the Cadence share item depends on; a change works it out again.
     private var cadenceShareKey: String {
         let symbol = viewModel.details?.symbol ?? initialSymbol
         let currency = viewModel.marketSnapshot?.currency ?? ""
-        return "\(symbol)#\(cadenceStore.isAvailable)#\(cadenceStore.generation)#\(currency)#\(colorScheme == .dark)"
+        return "\(symbol)#\(cadenceStore.isAvailable)#\(cadenceStore.generation)#\(currency)"
     }
 
     /// The share item appears only with a ready monthly reading in a real
-    /// zone; any failure just leaves it out of the menu.
-    private func renderCadenceShareImage() async {
+    /// zone; any failure just leaves it out of the menu. The detail comes
+    /// from `CadenceStore`'s cache, shared with the Cadence tab, so this is
+    /// at most one fetch per symbol per hour. Nothing is rendered here.
+    private func loadCadenceShareItem() async {
         guard cadenceStore.isAvailable else {
-            cadenceShareImage = nil
+            cadenceShareItem = nil
             return
         }
         let symbol = viewModel.details?.symbol ?? initialSymbol
@@ -256,11 +258,10 @@ struct StockDetailScreen: View {
               !Task.isCancelled,
               let model = CadenceShareCardModel(detail: detail, currencyCode: currency)
         else {
-            if !Task.isCancelled { cadenceShareImage = nil }
+            if !Task.isCancelled { cadenceShareItem = nil }
             return
         }
-        cadenceShareImage = CadenceShareCard.render(model: model, currencyCode: currency, colorScheme: colorScheme)
-            .map { Image(uiImage: $0) }
+        cadenceShareItem = CadenceShareItem(model: model, currencyCode: currency)
     }
 
     private var content: some View {
