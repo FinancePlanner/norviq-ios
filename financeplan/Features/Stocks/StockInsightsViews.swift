@@ -696,7 +696,7 @@ struct StockConsensusPlaceholderCard: View {
                             Text("Consensus")
                                 .typography(.small, weight: .semibold)
 
-                            Text(message ?? "Analyst consensus is limited by the current market data coverage.")
+                            Text(message ?? String(localized: "No analyst consensus for this stock."))
                                 .typography(.small)
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)

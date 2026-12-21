@@ -141,13 +141,16 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
     )
     trendBadge = isValuation ? reading.trendZone : nil
 
+    // The timeframe's own levels follow whichever lens leads, so a
+    // trend-led reading has prices too; an older server only sends the
+    // valuation ones, which hold on a valuation basis.
+    levels = (tf.priceLevels ?? (isValuation ? tf.valuation?.priceLevels : nil)).map(Self.levels) ?? []
+
     if isValuation, let valuation = tf.valuation {
-      levels = Self.levels(valuation.priceLevels)
       let asOf = valuation.asOf.flatMap { Self.day($0, calendar: calendar) }
       reasons = valuation.multiples.map { Self.reason($0, asOf: asOf, locale: locale, calendar: calendar) }
       disagreeNote = valuation.disagree ? String(localized: "The multiples disagree. Read each one.") : nil
     } else {
-      levels = []
       reasons = []
       disagreeNote = nil
     }
@@ -301,7 +304,7 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
     }
   }
 
-  // MARK: Valuation
+  // MARK: Levels and valuation
 
   static func levels(_ l: CadencePriceLevelsDTO) -> [Level] {
     let below: [(CadenceZoneKind, Double?)] = [(.x4, l.x4), (.x3, l.x3), (.x2, l.x2)]

@@ -58,17 +58,16 @@ nonisolated struct CadenceShareCardModel: Equatable, Sendable {
     let price = { (value: Double) in CadenceStockTab.price(value, currencyCode: currencyCode, locale: locale) }
     closeLine = String(localized: "Last close \(price(reading.close))")
 
-    // The timeframe's own levels follow whichever lens leads; an older
-    // server only sends the valuation ones, which hold on a valuation basis.
-    let source = tf.priceLevels ?? (reading.basis == "valuation" ? tf.valuation?.priceLevels : nil)
-    levels = source.map { Self.nearest(CadenceStockTabModel.levels($0), to: reading.close) }?
+    // The tab model picks the lens that leads, as the "Where zones start"
+    // card shows it.
+    levels = Self.nearest(tab.levels, to: reading.close)
       .map { level in
         let title = CadenceZoneStyle.of(level.kind).title
         let text = level.isUpper
           ? String(localized: "\(title) above \(price(level.price))")
           : String(localized: "\(title) below \(price(level.price))")
         return LevelLine(level: level, text: text)
-      } ?? []
+      }
   }
 
   /// The `maxLevels` levels nearest the close, highest price first, so the
