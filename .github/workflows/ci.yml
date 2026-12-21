@@ -266,6 +266,22 @@ jobs:
             -parallel-testing-enabled NO \
             -quiet
 
+      - name: Run UI Smoke Tests
+        run: |
+          xcodebuild test-without-building \
+            -project financeplan.xcodeproj \
+            -scheme financeplan \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath "$DERIVED_DATA" \
+            -clonedSourcePackagesDirPath "$SPM_DIR" \
+            -only-testing:financeplanUITests/StockDetailTabTests \
+            -only-testing:financeplanUITests/QuickAssistantUITests \
+            -only-testing:financeplanUITests/NavigationUITests \
+            -only-testing:financeplanUITests/TodayUITests \
+            -only-testing:financeplanUITests/CadenceUITests \
+            -parallel-testing-enabled NO \
+            -quiet
+
       # The full bundle, non-blocking. Read the log — a failure here is real
       # signal, it just cannot gate merges yet.
       #
@@ -302,8 +318,16 @@ jobs:
       #
       # It runs on pushes to main only: it cannot fail a PR, so on PRs it only
       # added ~9 minutes of wall time.
+      #
+      # It runs AFTER the UI smoke tests, on purpose. Its abrt kills the app
+      # host on the very simulator the UI tests then use; run before them, it
+      # left that simulator starved, and the first UI test to launch failed on
+      # main only (never on PRs, which skip this step): "Timed out while
+      # acquiring background assertion" at launch, or a slow app that missed
+      # a 5 s wait ("Paywall did not close", "Q missing on Plan", "Plan tab
+      # not selected"). `!cancelled()` keeps it running when UI smoke fails.
       - name: Run Unit Tests (full bundle, informational)
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && !cancelled()
         continue-on-error: true
         run: |
           xcodebuild test-without-building \
@@ -313,22 +337,6 @@ jobs:
             -derivedDataPath "$DERIVED_DATA" \
             -clonedSourcePackagesDirPath "$SPM_DIR" \
             -only-testing:financeplanTests \
-            -parallel-testing-enabled NO \
-            -quiet
-
-      - name: Run UI Smoke Tests
-        run: |
-          xcodebuild test-without-building \
-            -project financeplan.xcodeproj \
-            -scheme financeplan \
-            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
-            -derivedDataPath "$DERIVED_DATA" \
-            -clonedSourcePackagesDirPath "$SPM_DIR" \
-            -only-testing:financeplanUITests/StockDetailTabTests \
-            -only-testing:financeplanUITests/QuickAssistantUITests \
-            -only-testing:financeplanUITests/NavigationUITests \
-            -only-testing:financeplanUITests/TodayUITests \
-            -only-testing:financeplanUITests/CadenceUITests \
             -parallel-testing-enabled NO \
             -quiet
 
