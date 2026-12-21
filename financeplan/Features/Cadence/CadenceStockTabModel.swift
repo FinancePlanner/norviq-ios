@@ -85,6 +85,9 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
   /// A quarter is usable 60 days after it ends, so the newest one can be up
   /// to about 152 days old. Older than this means a newer one is missing.
   static let staleQuarterDays = 155
+  /// The monthly floor in months listed (rule version 3), as the
+  /// under-floor sentence says it.
+  static let floorMonths = 24
 
   init(
     detail: CadenceStockDetailDTO,
@@ -99,8 +102,10 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
 
     // A monthly reading under the floor says how much history there is;
     // that sentence beats a "Not enough history" badge on an empty chart.
+    // An insufficient reading on more history than the floor (a gap in the
+    // prices) keeps the old reading: the sentence would contradict itself.
     let underFloorMonths = timeframe == "M" && reading?.cappedZone == .insufficient
-      ? reading?.historyMonths : nil
+      ? reading?.historyMonths.flatMap { $0 < Self.floorMonths ? $0 : nil } : nil
 
     let state: State
     if detail.status == "pending" {

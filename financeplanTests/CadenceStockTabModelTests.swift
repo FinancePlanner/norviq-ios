@@ -202,6 +202,19 @@ final class CadenceStockTabModelTests: XCTestCase {
     XCTAssertNil(m.headline)
   }
 
+  /// A gap in the prices can leave a long-listed stock insufficient; it
+  /// must never read "has 120 months … after 24".
+  func testInsufficientAtOrAboveTheFloorKeepsTheOldReading() {
+    for months in [24, 120] {
+      let m = model(detail(forming: reading(zone: .insufficient, percentile: nil, historyMonths: months)))
+      XCTAssertEqual(m.state, .ready, "\(months) months")
+      XCTAssertNil(m.noReadingNote)
+    }
+    XCTAssertEqual(
+      model(detail(forming: reading(zone: .insufficient, percentile: nil, historyMonths: 23))).state, .noReading
+    )
+  }
+
   func testInsufficientWithoutMonthsKeepsTheOldReading() {
     let m = model(detail(forming: reading(zone: .insufficient, percentile: nil)))
     XCTAssertEqual(m.state, .ready)
