@@ -1,11 +1,14 @@
-• Norviq 2.0 has five tabs: Today, Money, Wealth, Plan and More. Plan gathers goals, forecasts, retirement, scenarios and tax. More holds the market brief, markets, community and settings
-• Today shows your total and its chart, what needs your attention, this month's spending and goals, and your recent activity
-• Ask Q from any tab with one button
+Norviq 2.0
+
+• Cadence: the stocks you hold or watch get a zone, from 4x to Very extended, that shows where its price sits against its own long-term trend. See the chart, the price where each zone starts, and a list of your stocks by zone. The lowest zones, 4x and 3x, are marked in gold. Newer stocks get a reading once they have about two years of history, labelled Short history. Weekly, quarterly and yearly views come with Pro
+• Share a stock's Cadence card as an image, from the share menu on the stock page
+• Five tabs: Today, Money, Wealth, Plan and More. Plan gathers goals, forecasts, retirement, scenarios and tax. More holds the market brief, markets, community and settings
+• A new Today: your total and its chart, what needs your attention, this month's spending and goals, and your recent activity. Focus this week is there too: add points and tick them off
+• Ask Q from any tab with one button, including about the news sentiment on a stock
 • Import from broker: bring in holdings from IBKR, DEGIRO, Trading 212, Revolut or another broker's CSV, and see which positions an import replaces. It takes the place of the old IBKR token connection
-• Portfolio chart: your real history, with a range picker. A change says which period it covers, and the chart tells you when prices are out of date
-• Every amount shows in its own currency
-• Export a market brief as a social image, a story, a PDF report or a link
-• A cleaner look: serif page titles, solid cards, and Liquid Glass on iOS 26 controls
+• Holdings priced in other currencies are converted at daily ECB rates, so totals add up
+• Drift and budget alerts now open the right screen
+• A shorter setup for new accounts, ordered by the goal you pick
 • Your daily check-in is now in Settings › Achievements
 • Bug fixes
 

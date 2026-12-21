@@ -11,6 +11,7 @@ WHY IT MOVED
 PLAN EACH POSITION
 • Terminal position sizing: the shares a target value takes, and how far along you are
 • Targets, scenarios, rebalancing plans, and 10-year projections — you stay in control
+• Cadence: where each stock's price sits against its own long-term trend, and the price where each zone starts
 • Allocation, chart builder, DCF, financials, earnings, and research
 
 WEALTH
