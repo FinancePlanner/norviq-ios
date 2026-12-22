@@ -183,6 +183,23 @@ platform :ios do
     version = options[:version] ||
       project.scan(/MARKETING_VERSION = ([\d.]+);/).flatten.max_by { |v| Gem::Version.new(v) }
     UI.user_error!("No marketing version found") unless version
+
+    # Log what is about to be replaced (all of it public listing text), so an
+    # edit made by hand in App Store Connect can be put back.
+    Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(hash: api_key)
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    UI.user_error!("Could not find #{BUNDLE_ID} on App Store Connect") unless app
+    app.get_app_store_versions.first(3).each do |v|
+      UI.message("Version #{v.version_string} #{v.app_store_state}")
+      v.get_app_store_version_localizations.each do |loc|
+        UI.message("  #{loc.locale} keywords: #{loc.keywords}")
+        UI.message("  #{loc.locale} promotional text: #{loc.promotional_text}")
+      end
+    end
+    (app.fetch_edit_app_info || app.fetch_live_app_info)&.get_app_info_localizations&.each do |info|
+      UI.message("  #{info.locale} name: #{info.name} | subtitle: #{info.subtitle}")
+    end
+
     has_screenshots = Dir.glob(File.expand_path("screenshots/*/*.{jpg,png}", __dir__)).any?
 
     upload_to_app_store(
