@@ -1,7 +1,7 @@
 Norviq 2.0
 
 • Cadence: the stocks you hold or watch get a zone, from 4x to Very extended, that shows where its price sits against its own long-term trend. See the chart, the price where each zone starts, and a list of your stocks by zone. The lowest zones, 4x and 3x, are marked in gold. Newer stocks get a reading once they have about two years of history, labelled Short history. Weekly, quarterly and yearly views come with Pro
-• Share a stock's Cadence card as an image, from the share menu on the stock page
+• Share a stock's Cadence card as an image, from the Cadence tab or the share menu on the stock page. Each zone comes with a one-line explanation
 • Five tabs: Today, Money, Wealth, Plan and More. Plan gathers goals, forecasts, retirement, scenarios and tax. More holds the market brief, markets, community and settings
 • A new Today: your total and its chart, what needs your attention, this month's spending and goals, and your recent activity. Focus this week is there too: add points and tick them off
 • Ask Q from any tab with one button, including about the news sentiment on a stock
