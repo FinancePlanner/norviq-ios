@@ -6,6 +6,8 @@ import SwiftUI
 @MainActor
 @Observable
 private final class FinancingCommitmentsModel {
+  nonisolated deinit {}
+
   var projections: [FinancingProjectionResponse] = []
   var didLoad = false
   private let service: any ExpensesServicing

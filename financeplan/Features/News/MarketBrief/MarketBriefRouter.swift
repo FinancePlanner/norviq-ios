@@ -8,6 +8,8 @@ import StockPlanShared
 @MainActor
 @Observable
 final class MarketBriefRouter {
+  nonisolated deinit {}
+
   struct Request: Equatable, Identifiable {
     let id: UUID
     /// Nil shows the latest brief.

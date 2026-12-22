@@ -6,6 +6,8 @@ import StockPlanShared
 @MainActor
 @Observable
 final class MacroViewModel {
+  nonisolated deinit {}
+
   var snapshot: InflationSnapshotResponse?
   var focusedTopMovers: [TopMoverDTO] = []
   var series: MacroSeriesResponse?

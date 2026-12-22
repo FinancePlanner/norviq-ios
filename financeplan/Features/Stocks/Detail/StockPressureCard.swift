@@ -234,6 +234,8 @@ enum PressurePalette {
 @MainActor
 @Observable
 final class StockPressureViewModel {
+  nonisolated deinit {}
+
   var pressure: MarketPressureResponse?
   var isLoading = false
 

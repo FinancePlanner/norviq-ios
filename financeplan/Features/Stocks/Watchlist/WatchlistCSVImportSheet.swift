@@ -137,6 +137,8 @@ struct WatchlistCSVImportSheet: View {
 
 @MainActor
 final class WatchlistCSVImportViewModel: ObservableObject {
+  nonisolated deinit {}
+
   @Published private(set) var selectedFileName: String?
   @Published private(set) var previewResponse: WatchlistCsvImportPreviewResponse?
   @Published private(set) var commitResponse: WatchlistCsvImportCommitResponse?

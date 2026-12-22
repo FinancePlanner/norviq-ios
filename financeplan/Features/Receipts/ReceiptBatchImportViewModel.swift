@@ -46,6 +46,8 @@ struct ReceiptBatchEntry: Identifiable, Equatable {
 @MainActor
 @Observable
 final class ReceiptBatchImportViewModel {
+  nonisolated deinit {}
+
   static let maxImages = ReceiptsHTTPClient.maxBatchImages
 
   var pickedItems: [PhotosPickerItem] = [] {

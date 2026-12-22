@@ -5,6 +5,8 @@ import PostHog
 
 @MainActor
 final class AnalyticsService {
+    nonisolated deinit {}
+
     let amplitude: Amplitude
     
     init() {

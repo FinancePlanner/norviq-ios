@@ -5,6 +5,8 @@ import StockPlanShared
 
 @Observable @MainActor
 final class ReportsViewModel {
+  nonisolated deinit {}
+
   var portfolioStatistics: ImportedStocksStatisticsDTO?
   var monthlySummaries: [BudgetMonthSummary] = []
   var yearlySummaries: [BudgetYearSummaryResponse] = []

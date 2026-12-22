@@ -6,6 +6,8 @@ import SwiftUI
 // MARK: - View Model
 
 @MainActor @Observable final class ScenarioPlanningViewModel {
+  nonisolated deinit {}
+
   var catalog: ScenarioCatalogPayload?
   var runs: [ScenarioRunSummary] = []
   var scenarios: [ScenarioDefinitionSummary] = []

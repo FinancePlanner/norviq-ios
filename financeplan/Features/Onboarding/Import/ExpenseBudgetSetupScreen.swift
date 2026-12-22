@@ -404,6 +404,8 @@ private struct ExpenseEntryCard: View {
 
 @MainActor
 final class ExpenseBudgetSetupViewModel: ObservableObject {
+  nonisolated deinit {}
+
   @Published var monthlyIncome: String = ""
   @Published var pillars: [BudgetPillar: Double] = [
     .fundamentals: 50,

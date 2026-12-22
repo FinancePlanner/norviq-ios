@@ -34,6 +34,8 @@ enum TerminalPositionsErrorText {
 
 @MainActor @Observable
 final class TerminalPositionsViewModel {
+  nonisolated deinit {}
+
   /// Footer totals over valid rows. "Total shares-needed notional at terminal
   /// prices" is left out on purpose: it always equals total value wanted.
   struct Totals: Equatable {

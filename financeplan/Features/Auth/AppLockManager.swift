@@ -28,6 +28,8 @@ protocol AppLockManaging: AnyObject {
 
 @MainActor
 final class AppLockManager: AppLockManaging {
+  nonisolated deinit {}
+
   private enum UnlockResult {
     case unlocked
     case denied
@@ -176,6 +178,8 @@ protocol SecurityCodeManaging {
 }
 
 final class SecurityCodeManager: SecurityCodeManaging {
+  nonisolated deinit {}
+
   private struct StoredCode: Codable, Equatable {
     let salt: String
     let hash: String

@@ -48,6 +48,8 @@ enum Constants {
 
 @Observable
 final class AppEnvironmentManager: @unchecked Sendable {
+  nonisolated deinit {}
+
   private(set) var current: AppEnvironment
   private let defaults: UserDefaults
 

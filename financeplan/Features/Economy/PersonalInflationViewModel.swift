@@ -6,6 +6,8 @@ import StockPlanShared
 @MainActor
 @Observable
 final class PersonalInflationViewModel {
+  nonisolated deinit {}
+
   typealias Loader = @MainActor @Sendable (String, Int) async throws -> PersonalInflationResponse
 
   var response: PersonalInflationResponse?

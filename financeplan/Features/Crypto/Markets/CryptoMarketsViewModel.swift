@@ -16,6 +16,8 @@ protocol CryptoMarketsFetching: Sendable {
 /// itself only refreshes every few minutes).
 @MainActor
 final class CryptoMarketsViewModel: ObservableObject {
+    nonisolated deinit {}
+
     static let coinLimit = 100
     static let freshness: TimeInterval = 60
     private static let timeframeKey = "crypto.markets.timeframe"

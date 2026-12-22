@@ -5,6 +5,8 @@ import StockPlanShared
 
 @Observable @MainActor
 final class SectorGainsViewModel {
+  nonisolated deinit {}
+
   var response: SectorGainsResponse?
   var isLoading = false
   var errorMessage: String?

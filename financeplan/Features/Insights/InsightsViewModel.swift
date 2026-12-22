@@ -5,6 +5,8 @@ import StockPlanShared
 
 @MainActor
 final class InsightsViewModel: ObservableObject {
+    nonisolated deinit {}
+
     enum CardState: Equatable {
         case idle
         case loading

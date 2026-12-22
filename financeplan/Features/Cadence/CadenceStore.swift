@@ -9,6 +9,8 @@ import StockPlanShared
 @MainActor
 @Observable
 final class CadenceStore {
+  nonisolated deinit {}
+
   enum Availability: Equatable {
     /// Not loaded yet, or the last load failed for a reason other than 404.
     case unknown

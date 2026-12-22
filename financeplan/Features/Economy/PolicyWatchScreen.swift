@@ -6,6 +6,8 @@ import SwiftUI
 @MainActor
 @Observable
 final class PolicyWatchViewModel {
+  nonisolated deinit {}
+
   var response: PolicyWatchResponse?
   var isLoading = false
   var errorMessage: String?

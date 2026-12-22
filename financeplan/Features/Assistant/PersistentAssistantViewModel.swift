@@ -8,6 +8,8 @@ import UniformTypeIdentifiers
 
 @Observable @MainActor
 final class PersistentAssistantViewModel {
+    nonisolated deinit {}
+
     private(set) var conversations: [AIConversationSummaryResponse] = []
     private(set) var activeConversation: AIConversationResponse?
     private(set) var tips: [AITipResponse] = []

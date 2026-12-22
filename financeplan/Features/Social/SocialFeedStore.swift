@@ -7,6 +7,8 @@ import Observation
 @MainActor
 @Observable
 final class SocialFeedStore {
+  nonisolated deinit {}
+
   static let pageSize = 20
 
   private(set) var items: [SocialFeedItem] = []

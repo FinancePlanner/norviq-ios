@@ -10,6 +10,8 @@ import StockPlanShared
 @MainActor
 @Observable
 final class GroupsStore {
+  nonisolated deinit {}
+
   enum ConnectionState: Equatable {
     case idle
     case connecting

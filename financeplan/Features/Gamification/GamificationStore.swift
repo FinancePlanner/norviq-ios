@@ -7,6 +7,8 @@ import Observation
 @MainActor
 @Observable
 final class GamificationStore {
+  nonisolated deinit {}
+
   private(set) var xp: XPSummary?
   private(set) var streaks: StreakSummary?
   /// The last check-in made from this device this session, for the "+10 XP" line.

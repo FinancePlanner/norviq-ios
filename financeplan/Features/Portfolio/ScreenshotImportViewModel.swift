@@ -46,6 +46,8 @@ struct ScreenshotImportRow: Identifiable, Equatable {
 @MainActor
 @Observable
 final class ScreenshotImportViewModel {
+  nonisolated deinit {}
+
   static let maxImages = BrokerHTTPClient.maxScreenshotImages
 
   /// Provider label recorded against imported positions. Screenshots carry no

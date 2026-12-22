@@ -3,6 +3,8 @@ import Factory
 import SwiftUI
 
 final class WindowSize: ObservableObject {
+  nonisolated deinit {}
+
   @Published var size: CGSize = .zero
   @Published var horizontalSizeClass: UserInterfaceSizeClass?
 

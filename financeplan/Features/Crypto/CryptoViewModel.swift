@@ -6,6 +6,8 @@ import SwiftUI
 
 @MainActor
 final class CryptoViewModel: ObservableObject {
+    nonisolated deinit {}
+
     @Published var topAssets: [CryptoQuoteResponse] = []
     @Published var marketNews: [StockNews] = []
     @Published var userHoldings: [CryptoPortfolioItemResponse] = []

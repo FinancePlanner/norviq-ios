@@ -56,6 +56,8 @@ final class OAuthWebAuthenticator: NSObject, OAuthWebAuthenticating, @unchecked 
 
 @MainActor
 private final class OAuthWebAuthenticationCoordinator {
+  nonisolated deinit {}
+
   private var session: ASWebAuthenticationSession?
   private var contextProvider: OAuthPresentationContextProvider?
   private var continuation: CheckedContinuation<URL, Error>?
@@ -135,6 +137,8 @@ private final class OAuthWebAuthenticationCoordinator {
 }
 
 private final class OAuthPresentationContextProvider: NSObject, ASWebAuthenticationPresentationContextProviding {
+  nonisolated deinit {}
+
   @MainActor
   func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
     UIApplication.shared.connectedScenes

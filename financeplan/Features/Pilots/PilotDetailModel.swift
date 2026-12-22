@@ -6,6 +6,8 @@ import StockPlanShared
 @MainActor
 @Observable
 final class PilotDetailModel {
+  nonisolated deinit {}
+
   let slug: String
   private(set) var detail: PilotDetail?
   private(set) var isLoading = false

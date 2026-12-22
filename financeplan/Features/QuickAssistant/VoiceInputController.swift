@@ -20,6 +20,8 @@ nonisolated extension AppLanguage {
 /// that inherits this type's isolation crashes when the system calls it.
 @Observable @MainActor
 final class VoiceInputController {
+    nonisolated deinit {}
+
     enum Failure: Equatable {
         case permissionDenied
         case notHeard

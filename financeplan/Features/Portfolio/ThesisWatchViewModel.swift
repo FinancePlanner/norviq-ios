@@ -6,6 +6,8 @@ import StockPlanShared
 @MainActor
 @Observable
 final class ThesisWatchViewModel {
+  nonisolated deinit {}
+
   private let service: any NewsServicing
 
   private(set) var stories: [ThesisWatchStory] = []

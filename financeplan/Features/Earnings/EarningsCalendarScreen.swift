@@ -260,6 +260,8 @@ struct EarningsMarkedCalendar: UIViewRepresentable {
     }
 
     class Coordinator: NSObject, UICalendarViewDelegate, UICalendarSelectionSingleDateDelegate {
+        nonisolated deinit {}
+
         var parent: EarningsMarkedCalendar
 
         init(_ parent: EarningsMarkedCalendar) {

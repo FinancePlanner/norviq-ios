@@ -10,6 +10,8 @@ import StockPlanShared
 @MainActor
 @Observable
 final class RetireViewModel {
+  nonisolated deinit {}
+
   var currentAge: Int = 40
   var retirementAge: Int = 60
   var longevityAge: Int = 90

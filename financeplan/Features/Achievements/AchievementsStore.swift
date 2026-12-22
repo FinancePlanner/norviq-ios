@@ -7,6 +7,8 @@ import Observation
 @MainActor
 @Observable
 final class AchievementsStore {
+  nonisolated deinit {}
+
   static let showcaseLimit = 3
 
   private(set) var response: AchievementsResponse?

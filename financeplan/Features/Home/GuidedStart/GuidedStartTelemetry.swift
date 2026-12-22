@@ -24,6 +24,8 @@ protocol GuidedStartAnalytics: AnyObject {
 
 @MainActor
 final class PostHogGuidedStartAnalytics: GuidedStartAnalytics {
+  nonisolated deinit {}
+
   func capture(_ event: String, properties: [String: Any]?) {
     PostHogSDK.shared.capture(event, properties: properties)
   }

@@ -200,6 +200,8 @@ struct TaxFilingPackSheet: View {
 @Observable
 @MainActor
 final class TaxFilingPackViewModel {
+  nonisolated deinit {}
+
   enum State: Equatable {
     case idle
     case loading

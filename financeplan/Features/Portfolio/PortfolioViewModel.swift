@@ -55,6 +55,8 @@ enum PortfolioTargetAlertDirection: String, CaseIterable, Identifiable {
 @Observable
 @MainActor
 final class PortfolioViewModel {
+  nonisolated deinit {}
+
   var isLoading = false
   var errorMessage: String?
   var editingStock: StockResponse?

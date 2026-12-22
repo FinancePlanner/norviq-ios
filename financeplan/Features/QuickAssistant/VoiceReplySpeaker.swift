@@ -7,6 +7,8 @@ import UIKit
 /// must not read someone's finances out loud.
 @MainActor
 final class VoiceReplySpeaker: NSObject {
+    nonisolated deinit {}
+
     private let synthesizer = AVSpeechSynthesizer()
 
     override init() {

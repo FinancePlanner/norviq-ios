@@ -4,6 +4,8 @@ import StockPlanShared
 
 @MainActor @Observable
 final class RetirementPlanningViewModel {
+  nonisolated deinit {}
+
   var jurisdiction = TaxJurisdiction.unitedStates
   var currentAge = 35
   var retirementAge = 67

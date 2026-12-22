@@ -41,6 +41,8 @@ struct SavedPositionMemosRoute: Hashable {}
 
 @Observable @MainActor
 final class PositionMemoReaderModel {
+    nonisolated deinit {}
+
     private(set) var memo: PositionMemoDetail?
     private(set) var isLoading = false
     private(set) var isSaving = false

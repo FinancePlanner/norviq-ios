@@ -34,6 +34,8 @@ struct CameraCaptureView: UIViewControllerRepresentable {
 
   @MainActor
   final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+    nonisolated deinit {}
+
     private let onCapture: (Data?) -> Void
 
     init(onCapture: @escaping (Data?) -> Void) {

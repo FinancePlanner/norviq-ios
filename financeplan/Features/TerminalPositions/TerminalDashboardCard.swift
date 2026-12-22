@@ -5,6 +5,8 @@ import SwiftUI
 
 @MainActor @Observable
 final class TerminalSummaryCardModel {
+  nonisolated deinit {}
+
   enum State: Equatable {
     case loading
     /// The request failed: no card at all (also covers a backend without the route yet).

@@ -5,6 +5,8 @@ import StockPlanShared
 
 @MainActor
 final class ChartBuilderViewModel: ObservableObject {
+  nonisolated deinit {}
+
   static let maxMetrics = 20
   static let maxCompareSymbols = 3
 

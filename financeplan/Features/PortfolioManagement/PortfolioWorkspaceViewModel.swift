@@ -5,6 +5,8 @@ import StockPlanShared
 
 @MainActor @Observable
 final class PortfolioWorkspaceViewModel {
+  nonisolated deinit {}
+
   private(set) var portfolios: [Portfolio] = []
   private(set) var members: [PortfolioMembership] = []
   private(set) var invitations: [PortfolioInvitation] = []

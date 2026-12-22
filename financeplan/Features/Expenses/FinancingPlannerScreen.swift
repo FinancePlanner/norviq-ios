@@ -6,6 +6,8 @@ import SwiftUI
 @MainActor
 @Observable
 private final class FinancingPlannerViewModel {
+  nonisolated deinit {}
+
   var title = ""
   var purchaseAmount = ""
   var downPayment = ""

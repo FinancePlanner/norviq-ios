@@ -9,6 +9,8 @@ import StockPlanShared
 @MainActor
 @Observable
 final class NewsTickerViewModel {
+    nonisolated deinit {}
+
     private(set) var items: [NewsTickerItem] = []
     private(set) var isEnabled = true
     private(set) var isStale = false

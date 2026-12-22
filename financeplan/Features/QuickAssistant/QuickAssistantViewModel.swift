@@ -9,6 +9,8 @@ import StockPlanShared
 /// needs five requests to succeed before anything can be asked.
 @Observable @MainActor
 final class QuickAssistantViewModel {
+    nonisolated deinit {}
+
     enum Phase: Equatable {
         case idle
         case thinking(activity: String?)

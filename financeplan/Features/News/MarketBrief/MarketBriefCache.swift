@@ -16,6 +16,8 @@ protocol MarketBriefCaching: AnyObject {
 /// The brief is the same for every user, so the cache is not per user either.
 @MainActor
 final class MarketBriefCache: MarketBriefCaching {
+  nonisolated deinit {}
+
   private var memory: [String: MarketBriefResponse] = [:]
   /// Nil keeps the cache in memory only (tests, previews).
   private let directory: URL?

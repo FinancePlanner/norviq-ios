@@ -780,6 +780,18 @@ final class MarketBriefExportStudioTests: XCTestCase {
     )
   }
 
+  @TaskLocal private static var bound = false
+
+  /// The sheet frees the model on the main thread, outside a task. With a
+  /// task-local bound, a synthesised isolated deinit aborts on the iOS 18/26
+  /// runtime ("pointer being freed was not allocated"). Synchronous on purpose.
+  func testFreedOnTheMainThreadOutsideATaskWithATaskLocalBound() throws {
+    let payload = try payload()
+    Self.$bound.withValue(true) {
+      _ = MarketBriefExportStudioModel(payload: payload, service: ExportServiceFake())
+    }
+  }
+
   /// The sheet reads the brief from the model, so it cannot show another brief's title or links.
   func testModelKeepsTheBriefItWasOpenedFor() throws {
     let payload = try payload()

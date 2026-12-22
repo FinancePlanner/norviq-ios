@@ -6,6 +6,8 @@ import StockPlanShared
 @MainActor
 @Observable
 final class PilotFollowDetailModel {
+  nonisolated deinit {}
+
   private(set) var follow: PilotFollowResponse
   private(set) var events: [PilotFollowEventResponse] = []
   private(set) var valuePoints: [PilotValuePoint] = []

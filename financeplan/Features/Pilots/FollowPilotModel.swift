@@ -6,6 +6,8 @@ import StockPlanShared
 @MainActor
 @Observable
 final class FollowPilotModel {
+  nonisolated deinit {}
+
   let pilot: PilotSummary
   /// One key per sheet. The backend replays a cached success for the same key,
   /// so a double tap or a retry after a dropped response creates one follow.

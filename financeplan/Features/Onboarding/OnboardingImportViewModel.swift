@@ -4,6 +4,8 @@ import SwiftUI
 
 @MainActor
 final class OnboardingImportViewModel: ObservableObject {
+  nonisolated deinit {}
+
   enum CompletedFlow {
     case stocks
     case expenses

@@ -2,6 +2,8 @@ import SwiftUI
 
 @MainActor
 class ChartExporter {
+  nonisolated deinit {}
+
   /// `scale` should come from the presenting view's `\.displayScale`
   /// environment; `UIScreen.main` is deprecated and wrong on external displays.
   static func exportToImage<Content: View>(

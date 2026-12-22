@@ -4,6 +4,8 @@ import StockPlanShared
 
 @MainActor @Observable
 final class TaxDashboardViewModel {
+  nonisolated deinit {}
+
   var dashboard: TaxDashboardResponse?
   var profileContext: TaxProfileContextResponse?
   var scenario: TaxScenarioResponse?

@@ -8,6 +8,8 @@ import Observation
 @MainActor
 @Observable
 final class SocialStore {
+  nonisolated deinit {}
+
   private(set) var config: SocialConfig = .disabled
   private(set) var friends: [SocialUserSummary] = []
   private(set) var incoming: [FriendRequest] = []

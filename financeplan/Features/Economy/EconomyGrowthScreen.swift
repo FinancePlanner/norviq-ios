@@ -6,6 +6,8 @@ import SwiftUI
 @MainActor
 @Observable
 final class EconomyGrowthViewModel {
+  nonisolated deinit {}
+
   var response: EconomyHubResponse?
   var isLoading = false
   var errorMessage: String?

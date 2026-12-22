@@ -398,6 +398,8 @@ struct SystemPushRemoteNotificationsRegistrar: PushRemoteNotificationsRegisterin
 
 @MainActor
 final class PushNotificationsCoordinator: ObservableObject {
+  nonisolated deinit {}
+
   private static let logger = Logger(
     subsystem: Bundle.main.bundleIdentifier ?? "financeplan",
     category: "PushNotificationsUX"

@@ -5,6 +5,8 @@ import PostHog
 
 @MainActor
 final class CSVImportViewModel: ObservableObject {
+  nonisolated deinit {}
+
   @Published var previewRows: [ImportedPosition] = []
   @Published var errorMessage: String?
 

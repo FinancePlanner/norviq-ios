@@ -6,6 +6,8 @@ import StockPlanShared
 @Observable
 @MainActor
 final class PortfolioSimulatorViewModel {
+  nonisolated deinit {}
+
   /// One editable row. Weight is held as a percentage because that is what the
   /// user types; basis points are the wire format and the conversion happens at
   /// the boundary.

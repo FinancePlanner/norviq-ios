@@ -5,6 +5,8 @@ import SwiftUI
 @Observable
 @MainActor
 final class TelegramLinkViewModel {
+  nonisolated deinit {}
+
   private(set) var status: TelegramStatus?
   private(set) var alerts: [TelegramAlertPreference] = []
   /// Set only by an explicit Connect tap. Cleared once the link is confirmed,
