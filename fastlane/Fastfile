@@ -173,6 +173,33 @@ platform :ios do
     upload_dsyms
   end
 
+  desc "Put the listing (text, and any screenshots in fastlane/screenshots) on the"
+  desc "editable App Store version, creating it if needed. No binary, never submits."
+  lane :metadata do |options|
+    api_key = asc_api_key
+    # Read from the project file, not agvtool, so the lane also runs on Linux.
+    project = File.read(File.expand_path("../#{PROJECT}/project.pbxproj", __dir__))
+    # Test targets keep an old version: the app's is the highest.
+    version = options[:version] ||
+      project.scan(/MARKETING_VERSION = ([\d.]+);/).flatten.max_by { |v| Gem::Version.new(v) }
+    UI.user_error!("No marketing version found") unless version
+    has_screenshots = Dir.glob(File.expand_path("screenshots/*/*.{jpg,png}", __dir__)).any?
+
+    upload_to_app_store(
+      api_key: api_key,
+      app_identifier: BUNDLE_ID,
+      app_version: version,
+      skip_binary_upload: true,
+      skip_metadata: false,
+      skip_screenshots: !has_screenshots,
+      overwrite_screenshots: has_screenshots,
+      submit_for_review: false,
+      phased_release: true,
+      run_precheck_before_submit: false,
+      force: true # skip interactive HTML preview
+    )
+  end
+
   desc "Release to the App Store (phased). Usage: fastlane release [version:1.1]"
   lane :release do |options|
     api_key = asc_api_key

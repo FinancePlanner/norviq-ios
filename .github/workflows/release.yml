@@ -2,7 +2,8 @@
 #   "iOS CI" green on main -> TestFlight build (beta lane)
 #   manual dispatch        -> App Store release (release/hotfix lane), or an
 #                             App Store build uploaded without submitting (upload
-#                             lane), gated by the GitHub environment "app-store"
+#                             lane), or only the listing text and
+#                             screenshots (metadata lane), gated by the GitHub environment "app-store"
 #                             (required reviewer).
 #
 # The beta lane used to trigger on `push: main` directly, which made it a
@@ -37,7 +38,7 @@ on:
         description: Release lane
         required: true
         type: choice
-        options: [release, hotfix, upload]
+        options: [release, hotfix, upload, metadata]
         default: release
       version:
         description: Marketing version (e.g. 1.1) — empty keeps current
@@ -99,7 +100,7 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
 
   release:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.lane != 'metadata'
     name: App Store (${{ inputs.lane }})
     runs-on: xcode-27
     timeout-minutes: 90
@@ -137,3 +138,26 @@ jobs:
           SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
           SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+
+  # Listing only: no build, no signing, so no Mac runner to wait for.
+  metadata:
+    if: github.event_name == 'workflow_dispatch' && inputs.lane == 'metadata'
+    name: App Store (metadata)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: app-store
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+
+      - name: Fastlane metadata
+        run: bundle exec fastlane metadata ${VERSION:+version:$VERSION}
+        env:
+          VERSION: ${{ inputs.version }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
