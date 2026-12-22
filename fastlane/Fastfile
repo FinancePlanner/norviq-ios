@@ -177,12 +177,7 @@ platform :ios do
   desc "editable App Store version, creating it if needed. No binary, never submits."
   lane :metadata do |options|
     api_key = asc_api_key
-    # Read from the project file, not agvtool, so the lane also runs on Linux.
-    project = File.read(File.expand_path("../#{PROJECT}/project.pbxproj", __dir__))
-    # Test targets keep an old version: the app's is the highest.
-    version = options[:version] ||
-      project.scan(/MARKETING_VERSION = ([\d.]+);/).flatten.max_by { |v| Gem::Version.new(v) }
-    UI.user_error!("No marketing version found") unless version
+    version = options[:version] || marketing_version
 
     # Log what is about to be replaced (all of it public listing text), so an
     # edit made by hand in App Store Connect can be put back.
@@ -213,6 +208,58 @@ platform :ios do
       submit_for_review: false,
       phased_release: true,
       run_precheck_before_submit: false,
+      force: true # skip interactive HTML preview
+    )
+  end
+
+  desc "Submit a build that is already on App Store Connect for review. Builds nothing."
+  desc "Goes live by itself once approved, as a phased release. Usage: fastlane submit build:86 [version:2.0.0]"
+  lane :submit do |options|
+    build_number = options[:build].to_s
+    UI.user_error!("Pass the build to submit, e.g. build:86") unless build_number.match?(/\A\d+\z/)
+    version = options[:version] || marketing_version
+
+    api_key = asc_api_key
+    Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(hash: api_key)
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    UI.user_error!("Could not find #{BUNDLE_ID} on App Store Connect") unless app
+
+    # Stop here, with the reason, rather than halfway through a submission.
+    build = Spaceship::ConnectAPI::Build.all(app_id: app.id, version: version, build_number: build_number).first
+    UI.user_error!("Build #{version} (#{build_number}) is not on App Store Connect") unless build
+    UI.user_error!("Build #{build_number} is #{build.processing_state}") unless build.processing_state == "VALID"
+
+    edit = app.get_edit_app_store_version
+    unless edit && edit.version_string == version
+      UI.user_error!("No editable version #{version}: run the metadata lane first")
+    end
+    review = edit.fetch_app_store_review_detail
+    UI.user_error!("Version #{version} has no App Review contact details") unless review&.contact_email
+    # Only whether it is set: these logs are public.
+    UI.message("App Review sign-in required: #{review.demo_account_required}, account set: #{!review.demo_account_name.to_s.empty?}")
+    edit.get_app_store_version_localizations.each do |loc|
+      sets = loc.get_app_screenshot_sets
+      sets.each do |set|
+        states = set.app_screenshots.map { |shot| (shot.asset_delivery_state || {})["state"] }
+        UI.message("#{loc.locale} #{set.screenshot_display_type}: #{states.count} screenshots")
+        UI.user_error!("#{loc.locale} screenshots are not ready: #{states.uniq}") unless states.all?("COMPLETE")
+      end
+      # Other languages fall back to the English set.
+      UI.user_error!("en-US has no screenshots") if sets.empty? && loc.locale == "en-US"
+    end
+
+    upload_to_app_store(
+      api_key: api_key,
+      app_identifier: BUNDLE_ID,
+      app_version: version,
+      build_number: build_number,
+      skip_binary_upload: true,
+      skip_metadata: false, # carries the release type and the phased release
+      skip_screenshots: true,
+      submit_for_review: true,
+      automatic_release: true,
+      phased_release: true,
+      precheck_include_in_app_purchases: false,
       force: true # skip interactive HTML preview
     )
   end
@@ -285,6 +332,15 @@ platform :ios do
   end
 
   # ---- helpers ----
+
+  # Read from the project file, not agvtool, so it also works on Linux. Test
+  # targets keep an old version: the app's is the highest.
+  def marketing_version
+    project = File.read(File.expand_path("../#{PROJECT}/project.pbxproj", __dir__))
+    version = project.scan(/MARKETING_VERSION = ([\d.]+);/).flatten.max_by { |v| Gem::Version.new(v) }
+    UI.user_error!("No marketing version found") unless version
+    version
+  end
 
   private_lane :asc_api_key do
     app_store_connect_api_key(
