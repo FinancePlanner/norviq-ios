@@ -12,6 +12,8 @@ import StockPlanShared
 @MainActor
 @Observable
 final class MarketBriefViewModel {
+  nonisolated deinit {}
+
   enum State: Equatable {
     /// Nothing to show yet. The card renders nothing rather than a placeholder,
     /// so a disabled feature never flashes a skeleton on every launch.

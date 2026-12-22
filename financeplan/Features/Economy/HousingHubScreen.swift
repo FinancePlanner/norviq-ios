@@ -6,6 +6,8 @@ import SwiftUI
 @MainActor
 @Observable
 final class HousingHubViewModel {
+  nonisolated deinit {}
+
   var response: HousingHubResponse?
   var isLoading = false
   var errorMessage: String?

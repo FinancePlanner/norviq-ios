@@ -8,6 +8,8 @@ import StockPlanShared
 /// Packages/StockPlanShared/docs/guided-start.md.
 @Observable @MainActor
 final class OnboardingStateStore {
+  nonisolated deinit {}
+
   private(set) var state: OnboardingStateDTO?
 
   @ObservationIgnored private let client: any OnboardingClientProtocol

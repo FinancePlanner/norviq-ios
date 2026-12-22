@@ -6,6 +6,8 @@ import SwiftUI
 /// Finds the portfolio a drift alert belongs to: the alert carries only its id.
 @MainActor @Observable
 final class AllocationDriftViewModel {
+  nonisolated deinit {}
+
   enum State {
     case loading
     case loaded(Portfolio)

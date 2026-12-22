@@ -10,6 +10,8 @@ import StockPlanShared
 @MainActor
 @Observable
 final class GrowViewModel {
+  nonisolated deinit {}
+
   var initialAmount: Double = 10_000
   var monthlyContribution: Double = 400
   var years: Int = 20

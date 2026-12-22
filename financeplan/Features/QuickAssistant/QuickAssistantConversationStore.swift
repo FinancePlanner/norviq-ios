@@ -28,6 +28,8 @@ struct QuickAssistantConversationStore: @unchecked Sendable {
 /// Whether images and documents are on for a user, from the one preferences
 /// request Quick Q makes. In memory only: a new launch asks again.
 final class AttachmentFlagCache: @unchecked Sendable {
+    nonisolated deinit {}
+
     struct Flags: Equatable {
         let images: Bool
         let documents: Bool

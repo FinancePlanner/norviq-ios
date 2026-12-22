@@ -6,6 +6,8 @@ import OSLog
 
 @MainActor
 final class ExpensesSyncManager {
+    nonisolated deinit {}
+
     static let shared = ExpensesSyncManager()
     
     private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "financeplan", category: "ExpensesSyncManager")

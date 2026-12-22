@@ -16,6 +16,8 @@ import OSLog
 @MainActor
 @Observable
 final class EarningsAudioPlayer: NSObject {
+    nonisolated deinit {}
+
     enum Playback: Equatable {
         case idle
         case playing(String)

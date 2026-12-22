@@ -31,6 +31,8 @@ nonisolated enum OnboardingFunnelRouting {
 /// often the app re-reads onboarding state (sign-in, foreground, token refresh).
 @MainActor
 final class FunnelResumedOnce {
+  nonisolated deinit {}
+
   static let shared = FunnelResumedOnce()
 
   private var sent = false

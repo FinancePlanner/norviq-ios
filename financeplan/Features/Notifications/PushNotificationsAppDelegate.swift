@@ -4,6 +4,8 @@ import UIKit
 import UserNotifications
 
 final class PushNotificationsAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+  nonisolated deinit {}
+
   private let logger = Logger(
     subsystem: Bundle.main.bundleIdentifier ?? "financeplan",
     category: "PushNotificationsUX"

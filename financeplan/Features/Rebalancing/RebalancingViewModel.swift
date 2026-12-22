@@ -5,6 +5,8 @@ import StockPlanShared
 
 @MainActor @Observable
 final class RebalancingViewModel {
+  nonisolated deinit {}
+
   private(set) var overview: RebalancingOverview?
   private(set) var models: [AllocationModel] = []
   private(set) var simulation: RebalancingSimulation?
@@ -166,6 +168,8 @@ final class RebalancingViewModel {
 
 @MainActor @Observable
 final class AllocationModelDraft {
+  nonisolated deinit {}
+
   var existingId: String?
   var revision: Int?
   var name: String
@@ -263,6 +267,8 @@ final class AllocationModelDraft {
 
 @MainActor @Observable
 final class AllocationBucketDraft: Identifiable {
+  nonisolated deinit {}
+
   let id: UUID
   var name: String
   var targetPercent: Double
@@ -287,6 +293,8 @@ final class AllocationBucketDraft: Identifiable {
 
 @MainActor @Observable
 final class AllocationLeafDraft: Identifiable {
+  nonisolated deinit {}
+
   let id: UUID
   var name: String
   var symbol: String

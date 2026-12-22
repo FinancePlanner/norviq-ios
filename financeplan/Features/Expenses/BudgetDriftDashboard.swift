@@ -5,6 +5,8 @@ import SwiftUI
 
 @Observable @MainActor
 final class BudgetDriftViewModel {
+  nonisolated deinit {}
+
   private(set) var dashboard: BudgetDriftDashboardWire?
   private(set) var capacity: SpendToUnitsCapacityWire?
   var dcaSymbolDraft = ""

@@ -23,6 +23,8 @@ struct PlaidLinkView: UIViewControllerRepresentable {
   func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
 
   final class Coordinator {
+    nonisolated deinit {}
+
     private let linkToken: String
     private let onSuccess: (_ publicToken: String, _ institutionId: String?, _ institutionName: String?) -> Void
     private let onExit: () -> Void

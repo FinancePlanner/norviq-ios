@@ -93,6 +93,8 @@ struct DcaCapacityCard: View {
 @MainActor
 @Observable
 final class DcaCapacityViewModel {
+  nonisolated deinit {}
+
   private(set) var capacity: SpendToUnitsCapacityWire?
   var symbolDraft = ""
   private var hasLoaded = false

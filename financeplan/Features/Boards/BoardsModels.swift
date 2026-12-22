@@ -8,6 +8,8 @@ import StockPlanShared
 @MainActor
 @Observable
 final class BoardsViewerStore {
+  nonisolated deinit {}
+
   private(set) var status: CommunityViewerStatus?
   /// Unread Boards activity, for the bell badge.
   private(set) var unreadCount = 0
@@ -64,6 +66,8 @@ final class BoardsViewerStore {
 @MainActor
 @Observable
 final class BoardsDirectoryModel {
+  nonisolated deinit {}
+
   private(set) var boards: [BoardSummary] = []
   private(set) var dailyPost: BoardPostSummary?
   private(set) var nextCursor: String?
@@ -127,6 +131,8 @@ final class BoardsDirectoryModel {
 @MainActor
 @Observable
 final class BoardFeedModel {
+  nonisolated deinit {}
+
   let board: BoardSummary
   var sort: BoardPostSort = .new
   var kind: BoardPostKind?
@@ -208,6 +214,8 @@ final class BoardFeedModel {
 @MainActor
 @Observable
 final class BoardPostDetailModel {
+  nonisolated deinit {}
+
   let postId: UUID
   private(set) var detail: BoardPostDetail?
   private(set) var thread: [BoardThreadRow] = []
@@ -342,6 +350,8 @@ struct BoardsPendingPost: Identifiable, Equatable {
 @MainActor
 @Observable
 final class BoardsActivityModel {
+  nonisolated deinit {}
+
   private(set) var items: [BoardNotification] = []
   private(set) var nextCursor: String?
   private(set) var isLoading = false

@@ -7,6 +7,8 @@ import Observation
 @MainActor
 @Observable
 final class LeaderboardViewModel {
+  nonisolated deinit {}
+
   var metric: LeaderboardMetric = .xp
   var period: LeaderboardPeriod = .week
   private(set) var response: LeaderboardResponse?

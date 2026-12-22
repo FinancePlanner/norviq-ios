@@ -5,6 +5,8 @@ import StockPlanShared
 
 @MainActor
 final class ManualImportViewModel: ObservableObject {
+  nonisolated deinit {}
+
   @Published var entries: [ManualEntry] = [ManualEntry()]
   private let bulkCreateStocks: ([StockRequest]) async throws -> BulkStockResponse
 

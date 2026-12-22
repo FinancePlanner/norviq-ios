@@ -189,6 +189,11 @@ jobs:
             COMPILER_INDEX_STORE_ENABLE=NO \
             -quiet
 
+      # A class with a synthesised isolated deinit aborts the app on iOS 18 and
+      # 26 when SwiftUI frees it. The script explains why and lists offenders.
+      - name: No synthesised isolated deinits
+        run: ./scripts/check-isolated-deinit.sh "$DERIVED_DATA/Build/Products/Debug-iphonesimulator/financeplan.app"
+
       # Gating subset. Deliberately narrow, because the full bundle cannot
       # currently complete on this runner — see the informational step below.
       - name: Run Unit Tests (gating subset)
@@ -301,20 +306,20 @@ jobs:
       # Keychain-backed SecurityCodeManager tests — so skipping classes is
       # whack-a-mole, not a fix.
       #
-      # It does not reproduce locally: the full bundle passes on iPhone 16 and
-      # on iPhone 17 / iOS 26.4.1. Ruled out: parallel simulator-clone capacity
+      # It did not reproduce on the iOS 26.4.1 simulator, but it does on 26.2
+      # and on 18.5, the runtime this runner uses. Ruled out: parallel simulator-clone capacity
       # (serial testing did not fix it) and a failable UserDefaults(suiteName:)
       # force-unwrap (hardened in #75; still crashes).
       #
-      # Strong suspicion is the runner's simulators rather than the app. The
-      # same image went from "iPhone 16, iOS 26.2" to no simulators at all
-      # within a few hours, which is what forced the resolve step above — an
-      # image that unstable is a plausible source of a bootstrap abrt too.
-      #
-      # Before assuming an app bug, re-run this on a healthy runner. If it is
-      # still crashing, read the crash report inside Logs/Test/*.xcresult — the
-      # failure list is a symptom, the abrt is the thing. Once it runs clean,
-      # make this step gating and delete the subset above.
+      # Cause found 2026-12-22: it was the app. Classes with a synthesised
+      # isolated deinit abort on the iOS 18/26 runtime when freed outside a
+      # task, which is why the crash point moved. iOS 27 simulators carry the
+      # runtime fix and never show it. Every class now declares
+      # `nonisolated deinit {}`, and "No synthesised isolated deinits" above
+      # keeps it that way; see scripts/check-isolated-deinit.sh. Once this
+      # step runs clean on main, make it gating and delete the subset above.
+      # If it still aborts, read the crash report inside Logs/Test/*.xcresult —
+      # the failure list is a symptom, the abrt is the thing.
       #
       # It runs on pushes to main only: it cannot fail a PR, so on PRs it only
       # added ~9 minutes of wall time.

@@ -18,6 +18,8 @@ nonisolated enum PortfolioShareLinks {
 @MainActor
 @Observable
 final class PortfolioShareViewModel {
+  nonisolated deinit {}
+
   private(set) var link: PortfolioShareLinkResponse?
   /// Live links from other scopes; shown so "stop sharing" is never partial.
   private(set) var others: [PortfolioShareLinkResponse] = []

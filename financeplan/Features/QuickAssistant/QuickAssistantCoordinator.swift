@@ -5,6 +5,8 @@ import Observation
 /// once, on `HomeScreen`.
 @Observable @MainActor
 final class QuickAssistantCoordinator {
+    nonisolated deinit {}
+
     private(set) var isPresented = false
     private(set) var scope: AIViewScope?
 

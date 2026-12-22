@@ -10,6 +10,8 @@ import Observation
 @MainActor
 @Observable
 final class MarketSentimentViewModel {
+  nonisolated deinit {}
+
   var board: MarketTrendingResponse?
   var isLoading = false
   var errorMessage: String?

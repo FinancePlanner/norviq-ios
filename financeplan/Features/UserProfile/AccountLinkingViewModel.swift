@@ -5,6 +5,8 @@ import StockPlanShared
 
 @Observable @MainActor
 final class AccountLinkingViewModel {
+  nonisolated deinit {}
+
   private(set) var accounts: [OAuthLinkedAccount] = []
   private(set) var isLoading = false
   private(set) var activeProvider: OAuthProviderKind?

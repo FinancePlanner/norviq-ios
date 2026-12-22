@@ -4,6 +4,8 @@ import StockPlanShared
 
 @MainActor @Observable
 final class TerminalPositionEditorModel {
+  nonisolated deinit {}
+
   enum Field: Hashable {
     case ticker, terminalShareCount, terminalMarketCap, valueWanted, sharesOwned, sharesOutstanding, currentSharePrice
   }

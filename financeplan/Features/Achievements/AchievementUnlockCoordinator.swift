@@ -7,6 +7,8 @@ import Observation
 @MainActor
 @Observable
 final class AchievementUnlockCoordinator {
+  nonisolated deinit {}
+
   private(set) var pending: [AchievementUnlock] = []
   /// False while another sheet covers the screen (settings, paywall,
   /// capture, assistant); the celebration waits for it to close.

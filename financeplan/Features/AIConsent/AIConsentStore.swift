@@ -14,6 +14,8 @@ import OSLog
 ///   it to `.notConsented`, and the next AI-surface entry reads it again.
 @Observable @MainActor
 final class AIConsentStore {
+  nonisolated deinit {}
+
   enum Status: Equatable {
     case unknown
     case consented

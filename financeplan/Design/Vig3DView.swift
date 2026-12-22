@@ -57,6 +57,8 @@
   /// The loaded bust, its camera and lights, and its motion.
   @MainActor @Observable
   final class VigStage {
+    nonisolated deinit {}
+
     /// three.js light intensity 1 as RealityKit lux. RealityKit has no hemisphere light: a
     /// hemisphere is a sky light from above and a ground light from below, half each.
     private static let luxPerUnit: Float = 1_000

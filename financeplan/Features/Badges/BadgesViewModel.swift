@@ -5,6 +5,8 @@ import Factory
 
 @MainActor
 final class BadgesViewModel: ObservableObject {
+    nonisolated deinit {}
+
     @Published var badges: [BadgeProgressResponse] = []
     @Published var totalEarnedTiers: Int = 0
     @Published var totalAvailableTiers: Int = 0

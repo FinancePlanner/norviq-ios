@@ -70,6 +70,8 @@ struct CryptoBubble: Identifiable {
 /// bounded to the view. Reference type so the SwiftUI Canvas can step it per frame
 /// without invalidating view state.
 final class BubbleEngine {
+    nonisolated deinit {}
+
     private(set) var bubbles: [CryptoBubble] = []
     private var bounds: CGSize = .zero
     private var metric: BubbleSizeMetric = .marketCap

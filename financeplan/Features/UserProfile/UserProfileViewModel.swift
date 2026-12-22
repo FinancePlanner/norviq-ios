@@ -11,6 +11,8 @@ import Observation
 
 @Observable @MainActor
 public final class UserProfileViewModel {
+    nonisolated deinit {}
+
     public private(set) var profile: UserProfile?
     public private(set) var isLoading: Bool = false
     public private(set) var errorMessage: String?

@@ -3,6 +3,8 @@ import Observation
 
 @Observable @MainActor
 final class SessionManager {
+  nonisolated deinit {}
+
   static let guestUsername = "Guest"
 
   var username: String

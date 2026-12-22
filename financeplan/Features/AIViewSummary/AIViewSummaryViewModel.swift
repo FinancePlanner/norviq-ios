@@ -9,6 +9,8 @@ import Foundation
 @Observable
 @MainActor
 final class AIViewSummaryViewModel {
+    nonisolated deinit {}
+
     enum State: Equatable {
         case idle
         case loading

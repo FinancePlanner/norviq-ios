@@ -14,6 +14,8 @@ import UIKit
 /// and the next request presents again.
 @MainActor
 final class AIConsentPresenter {
+  nonisolated deinit {}
+
   static let shared = AIConsentPresenter()
 
   private weak var presented: UIViewController?

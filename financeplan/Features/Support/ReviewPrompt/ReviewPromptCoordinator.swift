@@ -95,6 +95,8 @@ protocol ReviewPromptCoordinating {
 @MainActor
 @Observable
 final class ReviewPromptCoordinator: ReviewPromptCoordinating {
+  nonisolated deinit {}
+
   /// Tuning. Deliberately conservative: iOS allows roughly three prompts per user per
   /// year, so the cooldown is sized to spend them across the year rather than in a week.
   enum Policy {

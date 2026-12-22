@@ -49,6 +49,8 @@ nonisolated enum MarketBriefExportState: Equatable, Sendable {
 @MainActor
 @Observable
 final class MarketBriefExportStudioModel {
+  nonisolated deinit {}
+
   nonisolated static let busyRetryDelay: Duration = .seconds(2)
   nonisolated static let pdfThumbnailSize = CGSize(width: 600, height: 848)
 

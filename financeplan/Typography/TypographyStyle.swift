@@ -161,6 +161,8 @@ public struct TypographyStyle {
 /// than returning fonts scaled for the previous setting.
 @MainActor
 private final class TypographyFontCache {
+  nonisolated deinit {}
+
   static let shared = TypographyFontCache()
 
   private struct Key: Hashable {

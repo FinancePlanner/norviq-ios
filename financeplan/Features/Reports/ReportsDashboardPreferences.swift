@@ -34,6 +34,8 @@ enum ReportCard: String, Codable, CaseIterable, Identifiable {
 
 @Observable @MainActor
 class ReportsDashboardPreferences {
+  nonisolated deinit {}
+
   var cardOrder: [ReportCard]
   var hiddenCards: Set<ReportCard>
   

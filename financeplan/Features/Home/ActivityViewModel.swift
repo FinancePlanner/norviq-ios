@@ -12,6 +12,8 @@ private let homePerformanceLogger = Logger(
 @MainActor
 @Observable
 final class ActivityViewModel {
+    nonisolated deinit {}
+
     var activities: [UserActivityResponse] = []
     var isLoading = false
     var errorMessage: String?

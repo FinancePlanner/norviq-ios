@@ -5,6 +5,8 @@ import StockPlanShared
 
 @MainActor @Observable
 final class AdvancedReportingViewModel {
+  nonisolated deinit {}
+
   private(set) var portfolios: [Portfolio] = []
   private(set) var templates: [ReportTemplate] = []
   private(set) var schedules: [ReportSchedule] = []

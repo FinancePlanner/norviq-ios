@@ -5,6 +5,8 @@ import StockPlanShared
 @MainActor
 @Observable
 final class BankViewModel {
+  nonisolated deinit {}
+
   private(set) var connections: [BankConnectionResponse] = []
   private(set) var suggestions: [BankTransactionResponse] = []
   private(set) var isLoading = false

@@ -15,6 +15,8 @@ import StockPlanShared
 @Observable
 @MainActor
 final class StockDetailsViewModel {
+    nonisolated deinit {}
+
     struct SellPositionOutcome {
         let shouldDismiss: Bool
         let errorMessage: String?

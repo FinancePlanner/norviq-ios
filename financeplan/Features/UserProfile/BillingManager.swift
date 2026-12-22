@@ -10,6 +10,8 @@ import UIKit
 @MainActor
 @Observable
 final class BillingManager {
+  nonisolated deinit {}
+
   typealias BillingClientFactory = @MainActor @Sendable (URL, String?) -> BillingHTTPClient
   typealias RevenueCatAPIKeyProvider = @MainActor @Sendable () -> String?
   typealias SubscriptionURLOpener = @MainActor @Sendable (URL) -> Void

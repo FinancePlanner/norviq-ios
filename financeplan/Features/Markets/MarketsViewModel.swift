@@ -5,6 +5,8 @@ import Observation
 @MainActor
 @Observable
 final class MarketsViewModel {
+  nonisolated deinit {}
+
   var overview: MarketOverviewResponse?
   var isLoading = false
   var errorMessage: String?

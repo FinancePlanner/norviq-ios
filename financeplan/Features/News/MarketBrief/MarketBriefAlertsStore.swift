@@ -11,6 +11,8 @@ import StockPlanShared
 @MainActor
 @Observable
 final class MarketBriefAlertsStore {
+  nonisolated deinit {}
+
   private(set) var isEnabled = false
   private(set) var isLoading = false
   private(set) var errorMessage: String?

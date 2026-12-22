@@ -12,6 +12,8 @@ private let focusPointsLogger = Logger(
 /// "Focus this week" on Today: the user's own short list, ticked off by hand.
 @MainActor @Observable
 final class FocusPointsViewModel {
+  nonisolated deinit {}
+
   private(set) var points: [GoalResponse] = []
   var draftTitle = ""
   private(set) var isLoading = false

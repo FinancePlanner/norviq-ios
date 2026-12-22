@@ -114,6 +114,17 @@ final class QuickAssistantViewModelTests: XCTestCase {
 
     private var flagCache = AttachmentFlagCache()
 
+    @TaskLocal private static var bound = false
+
+    /// SwiftUI frees the model on the main thread, outside a task. With a
+    /// task-local bound, a synthesised isolated deinit aborts on the iOS 18/26
+    /// runtime ("pointer being freed was not allocated"). Synchronous on purpose.
+    func testFreedOnTheMainThreadOutsideATaskWithATaskLocalBound() {
+        Self.$bound.withValue(true) {
+            _ = makeViewModel(ScriptedAssistantService())
+        }
+    }
+
     private static func prefs(images: Bool?, documents: Bool?) -> AIAssistantPreferencesResponse {
         AIAssistantPreferencesResponse(proactiveTipsEnabled: false, pushEnabled: false, timezone: "UTC", imagesEnabled: images, documentsEnabled: documents)
     }

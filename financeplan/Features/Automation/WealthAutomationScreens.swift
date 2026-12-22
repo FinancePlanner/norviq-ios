@@ -5,6 +5,8 @@ import SwiftUI
 
 @MainActor
 private final class ForecastViewModel: ObservableObject {
+  nonisolated deinit {}
+
   @Published var portfolios: [AutomationListOption] = []
   @Published var forecasts: [ForecastDefinitionWire] = []
   @Published var defaults: ForecastDefaultsWire?
@@ -294,6 +296,8 @@ private struct ScreenGroupDraft: Identifiable {
 
 @MainActor
 private final class ScreensViewModel: ObservableObject {
+  nonisolated deinit {}
+
   @Published var lists: [AutomationListOption] = []
   @Published var screens: [WatchlistScreenWire] = []
   @Published var catalog: [ScreenMetricWire] = []
@@ -556,6 +560,8 @@ struct SmartScreeningScreen: View {
 
 @MainActor
 private final class RebalancingRulesViewModel: ObservableObject {
+  nonisolated deinit {}
+
   @Published var portfolios: [AutomationListOption] = []
   @Published var policy: RebalancingPolicyWire?
   @Published var preview: RebalancePreviewWire?
@@ -720,6 +726,8 @@ struct RebalancingRulesScreen: View {
 
 @MainActor
 private final class InboxViewModel: ObservableObject {
+  nonisolated deinit {}
+
   @Published var page = NotificationPageWire(items: [], nextCursor: nil, unreadCount: 0)
   @Published var errorMessage: String?
   private let service: WealthAutomationServicing

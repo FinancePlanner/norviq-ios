@@ -174,6 +174,8 @@ private struct ReceiptQRScannerRepresentable: UIViewControllerRepresentable {
   }
 
   final class Coordinator: NSObject, DataScannerViewControllerDelegate {
+    nonisolated deinit {}
+
     private let onScan: (String) -> Void
     private var hasEmitted = false
 

@@ -5,6 +5,8 @@ import StockPlanShared
 
 @MainActor @Observable
 final class GoalPlanningViewModel {
+  nonisolated deinit {}
+
   private(set) var overview: GoalOverview?
   private(set) var templates: [GoalTemplate] = []
   private(set) var portfolios: [PortfolioListDTOResponse] = []

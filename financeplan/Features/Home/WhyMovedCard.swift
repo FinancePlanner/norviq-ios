@@ -159,6 +159,8 @@ enum WhyMovedPalette {
 @MainActor
 @Observable
 final class WhyMovedViewModel {
+  nonisolated deinit {}
+
   var response: WhyMovedResponse?
   var capacity: SpendToUnitsCapacityWire?
   private var hasLoaded = false

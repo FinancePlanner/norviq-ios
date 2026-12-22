@@ -5,6 +5,8 @@ import SwiftUI
 
 @MainActor @Observable
 final class StockTerminalCardModel {
+  nonisolated deinit {}
+
   enum State: Equatable {
     case loading
     /// Failure collapses the card instead of erroring the stock tab.

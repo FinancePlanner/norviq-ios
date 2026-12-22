@@ -17,6 +17,8 @@ extension AutobuyCadence {
 
 @MainActor @Observable
 final class AutobuyEditorModel {
+  nonisolated deinit {}
+
   struct Inputs: Equatable {
     var label: String
     var ticker: String

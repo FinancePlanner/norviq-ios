@@ -12,6 +12,8 @@ import StockPlanShared
 @MainActor
 @Observable
 final class GroupChatModel {
+  nonisolated deinit {}
+
   let groupID: UUID
   private(set) var channel: GroupChannel
   private(set) var messages: [GroupChatMessage] = []

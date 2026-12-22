@@ -6,6 +6,8 @@ import SwiftUI
 
 @MainActor
 final class CryptoDetailViewModel: ObservableObject {
+    nonisolated deinit {}
+
     @Published var quote: CryptoQuoteResponse?
     @Published var points: [CryptoChartPoint] = []
     @Published var selectedRange: CryptoChartRange = .day

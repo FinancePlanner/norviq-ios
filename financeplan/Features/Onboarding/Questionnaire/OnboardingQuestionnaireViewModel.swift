@@ -5,6 +5,8 @@ import PostHog
 
 @Observable @MainActor
 final class OnboardingQuestionnaireViewModel {
+  nonisolated deinit {}
+
   enum Step: Int, CaseIterable {
     case welcome = 0
     case goal

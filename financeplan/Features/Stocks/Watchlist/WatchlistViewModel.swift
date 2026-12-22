@@ -13,6 +13,8 @@ private let watchlistViewModelLogger = Logger(
 
 @MainActor
 final class WatchlistViewModel: ObservableObject {
+  nonisolated deinit {}
+
   @Published var isLoading = false
   @Published var isSaving = false
   @Published var errorMessage: String?

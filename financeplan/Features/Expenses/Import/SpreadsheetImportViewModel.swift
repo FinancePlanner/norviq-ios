@@ -11,6 +11,8 @@ import SwiftUI
 /// locally, debounces re-previews, and never re-sends the file.
 @MainActor
 final class SpreadsheetImportViewModel: ObservableObject {
+  nonisolated deinit {}
+
   enum Step: Equatable {
     case pick
     case analyzing

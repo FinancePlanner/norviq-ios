@@ -22,6 +22,8 @@ struct MessageComposeView: UIViewControllerRepresentable {
   func makeCoordinator() -> Coordinator { Coordinator(onFinish: onFinish) }
 
   final class Coordinator: NSObject, MFMessageComposeViewControllerDelegate {
+    nonisolated deinit {}
+
     private let onFinish: () -> Void
 
     init(onFinish: @escaping () -> Void) { self.onFinish = onFinish }
