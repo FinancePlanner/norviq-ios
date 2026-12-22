@@ -135,6 +135,15 @@ final class CadenceUITests: XCTestCase {
       headline.label.contains("Lower than 82% of the last 10 years on valuation"),
       "Headline comparison missing: \(headline.label)"
     )
+    XCTAssertTrue(
+      headline.label.contains("A little low against its own past valuation"),
+      "Zone explanation missing: \(headline.label)"
+    )
+
+    // The share button is its own control beside the timeframes.
+    let share = app.buttons["cadence.share"].firstMatch
+    XCTAssertTrue(share.isHittable, "No share button on the Cadence tab")
+    XCTAssertEqual(share.label, "Share Cadence card")
   }
 
   /// Wealth's Planning menu lists Cadence while it is on, and opens the list.

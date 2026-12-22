@@ -140,7 +140,12 @@ struct CadenceStockTabContent: View {
     let model = CadenceStockTabModel(detail: detail, timeframe: timeframe, isPro: isPro)
     VStack(alignment: .leading, spacing: AppTheme.Spacing.lg) {
       if model.state != .notCovered {
-        CadenceStockTimeframePicker(selection: $timeframe, isPro: isPro, onLocked: onShowPaywall)
+        HStack(spacing: AppTheme.Spacing.sm) {
+          CadenceStockTimeframePicker(selection: $timeframe, isPro: isPro, onLocked: onShowPaywall)
+          if let shareItem {
+            shareButton(shareItem)
+          }
+        }
       }
       content(model)
 
@@ -214,6 +219,26 @@ struct CadenceStockTabContent: View {
         }
       }
     }
+  }
+
+  /// The card is monthly, so only Month offers it: sharing from Week must
+  /// not hand over a different reading from the one on screen.
+  private var shareItem: CadenceShareItem? {
+    guard timeframe == "M" else { return nil }
+    return CadenceShareCardModel(detail: detail, currencyCode: currencyCode)
+      .map { CadenceShareItem(model: $0, currencyCode: currencyCode) }
+  }
+
+  private func shareButton(_ item: CadenceShareItem) -> some View {
+    CadenceShareLink(item: item) {
+      Image(systemName: "square.and.arrow.up")
+        .foregroundStyle(AppTheme.Colors.tint)
+        .frame(width: 44, height: 44)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel("Share Cadence card")
+    .accessibilityIdentifier("cadence.share")
   }
 
   private func levelsCard(_ levels: [CadenceStockTabModel.Level]) -> some View {
@@ -367,6 +392,12 @@ struct CadenceStockHeadlineCard: View {
     GlassCard {
       VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) {
         CadenceZoneBadge(kind: headline.kind)
+        if let explanation = headline.explanation {
+          Text(verbatim: explanation)
+            .typography(.small)
+            .foregroundStyle(AppTheme.Colors.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
+        }
         if let comparison = headline.comparison {
           Text(verbatim: comparison)
             .typography(.body, weight: .semibold)

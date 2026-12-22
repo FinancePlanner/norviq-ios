@@ -26,6 +26,10 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
   struct Headline: Equatable, Sendable {
     /// From `cappedZone`: the guard decides the badge and the gold.
     let kind: CadenceZoneKind
+    /// What the zone word means, in one line: "High against its own price
+    /// trend". Nil when unranked, and when a guard moved the zone (the guard
+    /// note explains that one).
+    let explanation: String?
     /// "Lower than 82% of the last 10 years on valuation"; nil when unranked.
     /// On short history: "Lower than 78% of its 4.5 years of history …".
     let comparison: String?
@@ -190,6 +194,7 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
     let shortYears = isShort ? reading.historyMonths.map { historyYears(months: $0, locale: locale) } : nil
     return Headline(
       kind: kind,
+      explanation: explanation(reading, isValuation: isValuation),
       comparison: shortYears.map { shortComparison(reading, years: $0, isValuation: isValuation) }
         ?? comparison(reading, timeframe: timeframe, isValuation: isValuation),
       basisLabel: isShort ? "\(basis) · \(String(localized: "Short history"))" : basis,
@@ -205,6 +210,38 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
         ? String(localized: "The revenue and free cash flow check couldn't run for this stock.")
         : nil
     )
+  }
+
+  /// Names the lens every time: a stock at a record price can still be low
+  /// against its trend, so a bare "low" would mislead.
+  private static func explanation(_ reading: CadenceZoneDTO, isValuation: Bool) -> String? {
+    guard reading.percentile != nil, reading.cappedZone == reading.zone else { return nil }
+    switch reading.cappedZone {
+    case .x4:
+      return isValuation
+        ? String(localized: "Very low against its own past valuation")
+        : String(localized: "Very low against its own price trend")
+    case .x3:
+      return isValuation
+        ? String(localized: "Low against its own past valuation")
+        : String(localized: "Low against its own price trend")
+    case .x2:
+      return isValuation
+        ? String(localized: "A little low against its own past valuation")
+        : String(localized: "A little low against its own price trend")
+    case .steady:
+      return String(localized: "In its usual range")
+    case .extended:
+      return isValuation
+        ? String(localized: "High against its own past valuation")
+        : String(localized: "High against its own price trend")
+    case .veryExtended:
+      return isValuation
+        ? String(localized: "Very high against its own past valuation")
+        : String(localized: "Very high against its own price trend")
+    case .insufficient, .unknown:
+      return nil
+    }
   }
 
   /// Weekly readings rank week-ends; the rest rank month-ends.
