@@ -134,6 +134,36 @@ final class CadenceStockTabModelTests: XCTestCase {
     XCTAssertNil(model(detail(forming: reading(percentile: nil))).headline?.comparison)
   }
 
+  func testExplanationSaysWhatEachZoneMeansAndNamesTheLens() {
+    let zones: [CadenceZoneKind] = [.x4, .x3, .x2, .steady, .extended, .veryExtended]
+    XCTAssertEqual(
+      zones.map { model(detail(forming: reading(zone: $0, basis: "trend"))).headline?.explanation },
+      [
+        "Very low against its own price trend", "Low against its own price trend",
+        "A little low against its own price trend", "In its usual range",
+        "High against its own price trend", "Very high against its own price trend"
+      ]
+    )
+    XCTAssertEqual(
+      zones.map { model(detail(forming: reading(zone: $0))).headline?.explanation },
+      [
+        "Very low against its own past valuation", "Low against its own past valuation",
+        "A little low against its own past valuation", "In its usual range",
+        "High against its own past valuation", "Very high against its own past valuation"
+      ]
+    )
+  }
+
+  /// Held at Steady from 3x is not "in its usual range"; the guard note says why.
+  func testNoExplanationForAGuardedOrUnrankedReading() {
+    let guarded = reading(zone: .x3, capped: .steady, guardReason: "fundamentals_weakening")
+    XCTAssertNil(model(detail(forming: guarded)).headline?.explanation)
+    XCTAssertNotNil(model(detail(forming: guarded)).headline?.guardNote)
+    XCTAssertNil(model(detail(forming: reading(percentile: nil))).headline?.explanation)
+    XCTAssertNil(model(detail(forming: reading(zone: .insufficient))).headline?.explanation)
+    XCTAssertNil(model(detail(forming: reading(zone: .unknown))).headline?.explanation)
+  }
+
   func testUnknownZoneGetsTheNoHistoryStyleAndNoGold() {
     let m = model(detail(forming: reading(zone: .unknown)))
     XCTAssertEqual(m.headline?.kind, .unknown)

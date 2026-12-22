@@ -219,3 +219,22 @@ nonisolated struct CadenceShareItem: Transferable, Equatable, Sendable {
     .suggestedFileName { $0.fileName }
   }
 }
+
+/// Shares the Cadence card. The stock page's share menu and the Cadence tab
+/// use the same link, so both hand over the same image.
+struct CadenceShareLink<Content: View>: View {
+  let item: CadenceShareItem
+  @ViewBuilder let label: () -> Content
+
+  var body: some View {
+    ShareLink(
+      item: item,
+      message: Text(verbatim: "norviq.org"),
+      preview: SharePreview(
+        Text(verbatim: "\(item.model.symbol) · Cadence"),
+        image: Image("NorviqIcon")
+      ),
+      label: label
+    )
+  }
+}

@@ -695,6 +695,126 @@
         }
       }
     },
+    "A little low against its own past valuation" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um pouco baixo face à sua própria avaliação passada"
+          }
+        }
+      }
+    },
+    "A little low against its own price trend" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um pouco baixo face à sua própria tendência do preço"
+          }
+        }
+      }
+    },
+    "High against its own past valuation" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alto face à sua própria avaliação passada"
+          }
+        }
+      }
+    },
+    "High against its own price trend" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alto face à sua própria tendência do preço"
+          }
+        }
+      }
+    },
+    "In its usual range" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No seu intervalo habitual"
+          }
+        }
+      }
+    },
+    "Low against its own past valuation" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baixo face à sua própria avaliação passada"
+          }
+        }
+      }
+    },
+    "Low against its own price trend" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baixo face à sua própria tendência do preço"
+          }
+        }
+      }
+    },
+    "Share Cadence card" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partilhar cartão Cadence"
+          }
+        }
+      }
+    },
+    "Very high against its own past valuation" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muito alto face à sua própria avaliação passada"
+          }
+        }
+      }
+    },
+    "Very high against its own price trend" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muito alto face à sua própria tendência do preço"
+          }
+        }
+      }
+    },
+    "Very low against its own past valuation" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muito baixo face à sua própria avaliação passada"
+          }
+        }
+      }
+    },
+    "Very low against its own price trend" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Muito baixo face à sua própria tendência do preço"
+          }
+        }
+      }
+    },
     "Lines show where each zone starts at today's figures." : {
       "localizations" : {
         "pt-PT" : {

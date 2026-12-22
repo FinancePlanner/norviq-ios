@@ -192,14 +192,7 @@ struct StockDetailScreen: View {
                     }
 
                     if let cadenceShareItem {
-                        ShareLink(
-                            item: cadenceShareItem,
-                            message: Text(verbatim: "norviq.org"),
-                            preview: SharePreview(
-                                Text(verbatim: "\(symbol) · Cadence"),
-                                image: Image("NorviqIcon")
-                            )
-                        ) {
+                        CadenceShareLink(item: cadenceShareItem) {
                             // The product name, never translated.
                             Label {
                                 Text(verbatim: "Cadence")

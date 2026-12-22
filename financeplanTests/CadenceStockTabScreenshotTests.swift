@@ -77,6 +77,9 @@ final class CadenceStockTabScreenshotTests: XCTestCase {
     let short = reading(.x3, close: 40.2, percentile: 0.22, shortHistory: true, months: 54)
     try write(tab(detail(symbol: "SAMPLE", forming: short, months: 54)), name: "short-history", dir: dir)
 
+    let extended = reading(.extended, close: 70, percentile: 0.93, shortHistory: nil, months: 54)
+    try write(tab(detail(symbol: "SAMPLE", forming: extended, months: 54)), name: "extended", dir: dir)
+
     let underFloor = reading(.insufficient, close: 40.2, percentile: nil, shortHistory: nil, months: 18)
     try write(tab(detail(symbol: "RKLB", forming: underFloor, months: 18)), name: "under-floor", dir: dir)
 
