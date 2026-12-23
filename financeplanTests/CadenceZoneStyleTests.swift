@@ -26,8 +26,8 @@ final class CadenceZoneStyleTests: XCTestCase {
     XCTAssertEqual(CadenceZoneStyle.of(.x3).multiplierText, "3x")
     XCTAssertEqual(CadenceZoneStyle.of(.x2).multiplierText, "2x")
     XCTAssertEqual(CadenceZoneStyle.of(.steady).multiplierText, "1x")
-    XCTAssertEqual(CadenceZoneStyle.of(.extended).multiplierText, "")
-    XCTAssertEqual(CadenceZoneStyle.of(.veryExtended).multiplierText, "")
+    XCTAssertEqual(CadenceZoneStyle.of(.extended).multiplierText, "1x")
+    XCTAssertEqual(CadenceZoneStyle.of(.veryExtended).multiplierText, "1x")
     XCTAssertEqual(CadenceZoneStyle.of(.insufficient).multiplierText, "")
   }
 

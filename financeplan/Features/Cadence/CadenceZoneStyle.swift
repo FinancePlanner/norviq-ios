@@ -8,7 +8,8 @@ import SwiftUI
 nonisolated struct CadenceZoneStyle: Equatable, Sendable {
   /// The zone word as a catalogue key ("4x", "Steady", "Extended", …).
   let titleKey: String
-  /// "4x" … "1x"; empty for Extended (contribution paused) and no zone.
+  /// "4x" … "1x"; Extended and Very extended keep the baseline ("1x", Gate G1,
+  /// 2026-12-23); empty when there is no zone.
   let multiplierText: String
   /// The colour set in Assets.xcassets/Theme, generated from tokens.json.
   let colorName: String
@@ -26,9 +27,9 @@ nonisolated struct CadenceZoneStyle: Equatable, Sendable {
     case .x3: return .init(titleKey: "3x", multiplierText: "3x", colorName: "VigilCadenceX3", isGolden: true)
     case .x2: return .init(titleKey: "2x", multiplierText: "2x", colorName: "VigilCadenceX2", isGolden: false)
     case .steady: return .init(titleKey: "Steady", multiplierText: "1x", colorName: "VigilCadenceSteady", isGolden: false)
-    case .extended: return .init(titleKey: "Extended", multiplierText: "", colorName: "VigilCadenceExtended", isGolden: false)
+    case .extended: return .init(titleKey: "Extended", multiplierText: "1x", colorName: "VigilCadenceExtended", isGolden: false)
     case .veryExtended:
-      return .init(titleKey: "Very extended", multiplierText: "", colorName: "VigilCadenceVeryExtended", isGolden: false)
+      return .init(titleKey: "Very extended", multiplierText: "1x", colorName: "VigilCadenceVeryExtended", isGolden: false)
     case .insufficient, .unknown:
       return .init(titleKey: "Not enough history", multiplierText: "", colorName: "VigilCadenceSteady", isGolden: false)
     }
