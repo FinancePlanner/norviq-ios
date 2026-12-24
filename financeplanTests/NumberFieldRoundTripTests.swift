@@ -180,6 +180,17 @@ final class NumberFieldRoundTripTests: XCTestCase {
     XCTAssertNil(MoneyInputParser.decimal("", locale: portugal))
   }
 
+  /// Including a lot in the tax form fills in its remaining quantity.
+  func testTaxLotQuantityKeepsItsNumber() throws {
+    for text in ["12.345", "0.125", "1234.5", "10"] {
+      let quantity = try XCTUnwrap(Decimal(string: text))
+      for locale in locales {
+        let prefill = TaxFundAnnualInputSheet.quantityText(quantity, locale: locale)
+        XCTAssertEqual(MoneyInputParser.decimal(prefill, locale: locale), quantity, "\"\(prefill)\" in \(locale.identifier)")
+      }
+    }
+  }
+
   func testTerminalPrefillKeepsSmallNumbersWithoutShowingRoundingNoise() {
     for locale in locales {
       for value in values where value > 0 {
