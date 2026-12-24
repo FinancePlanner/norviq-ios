@@ -576,9 +576,12 @@ private struct AppLockOverlay: View {
   let onSecurityCodeUnlock: () -> Void
   let onSignOut: () async -> Void
 
+  @Environment(\.colorScheme) private var colorScheme
+
   var body: some View {
     ZStack {
-      Color.black.opacity(0.35).ignoresSafeArea()
+      // Opaque: balances must not be readable behind the lock.
+      AppTheme.Colors.pageBackground(for: colorScheme).ignoresSafeArea()
 
       VStack(spacing: 16) {
         Image(systemName: "lock.shield.fill")
