@@ -351,6 +351,21 @@ final class AppLockManagerTests: XCTestCase {
     XCTAssertFalse(manager.isLocked)
   }
 
+  // MARK: - Launch arguments
+
+  /// `-useFaceID NO` reaches the settings of every build. Release drops them.
+  func testLaunchArgumentsCannotTurnTheLockOff() {
+    let defaults = UserDefaults.standard
+    let arguments = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+    defer { defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain) }
+    defaults.setVolatileDomain(["app-lock-test": "NO"], forName: UserDefaults.argumentDomain)
+    XCTAssertEqual(defaults.string(forKey: "app-lock-test"), "NO")
+
+    defaults.removeLaunchArguments()
+
+    XCTAssertNil(defaults.object(forKey: "app-lock-test"))
+  }
+
   // MARK: - Cold launch
 
   private func launchedManager(
