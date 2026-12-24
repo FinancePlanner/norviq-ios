@@ -35,6 +35,7 @@ final class AuthSessionManager: AuthSessionManaging, @unchecked Sendable {
 
   private var refreshTask: Task<String?, Error>?
   private var refreshTaskID: UUID?
+  private var refreshTaskToken: String?
 
   init(
     authService: AuthServicing,
@@ -120,33 +121,32 @@ final class AuthSessionManager: AuthSessionManaging, @unchecked Sendable {
       throw AuthSessionError.notAuthenticated
     }
 
-    if let task = refreshTask {
+    let refreshToken = await sessionStore.refreshToken
+    // Shared by every call of this session, but not with the next account.
+    if let task = refreshTask, refreshTaskToken == refreshToken {
       return try await task.value
     }
 
     let refreshID = UUID()
     let task = Task<String?, Error> {
-      let refreshToken = self.trimmed(await self.sessionStore.refreshToken)
-      guard !refreshToken.isEmpty else {
-        if clearSessionOnFailure {
-          await self.clearSession(notify: true)
-        }
+      let response = try await self.authService.refresh(refreshToken: self.trimmed(refreshToken))
+      guard let token = await self.sessionStore.store(authResponse: response, replacing: refreshToken) else {
+        // The caller asked for a session that is gone. It must not carry on
+        // with the token of whoever signed in since.
         throw AuthSessionError.notAuthenticated
       }
-
-      let response = try await self.authService.refresh(refreshToken: refreshToken)
-      await self.sessionStore.store(authResponse: response)
-      await self.syncClaimsIfPossible(from: response.token)
-      return self.trimmed(await self.sessionStore.authToken)
+      return self.trimmed(token)
     }
 
     refreshTask = task
     refreshTaskID = refreshID
+    refreshTaskToken = refreshToken
     
     defer {
       if refreshTaskID == refreshID {
         refreshTask = nil
         refreshTaskID = nil
+        refreshTaskToken = nil
       }
     }
 
@@ -155,8 +155,9 @@ final class AuthSessionManager: AuthSessionManaging, @unchecked Sendable {
     } catch {
       // Only the server refusing the token ends the session. Offline, timeouts
       // and server faults say nothing about it, and the next call tries again.
-      if clearSessionOnFailure, (error as? AuthHTTPClient.RefreshError)?.isRejection == true {
-        await clearSession(notify: true)
+      if clearSessionOnFailure, (error as? AuthHTTPClient.RefreshError)?.isRejection == true,
+         await sessionStore.clearSession(ifRefreshTokenIs: refreshToken) {
+        NotificationCenter.default.post(name: .authSessionDidInvalidate, object: nil)
       }
       throw error
     }

@@ -42,7 +42,13 @@ protocol AuthSessionStoring: Sendable {
   func setCurrentUsername(_ value: String) async
 
   func store(authResponse: AuthResponse) async
+  /// Stores a refresh reply if `refreshToken` is still the one that was sent.
+  /// The user can sign out or change accounts while the reply is on its way.
+  /// Returns the access token, or nil when the reply was dropped.
+  func store(authResponse: AuthResponse, replacing refreshToken: String) async -> String?
   func clearSession() async
+  /// Clears the session if it still has this refresh token. Returns whether it did.
+  func clearSession(ifRefreshTokenIs refreshToken: String) async -> Bool
   func hasCompletedInitialStockImport(for userID: String) async -> Bool
   func markInitialStockImportCompleted(for userID: String) async
   func hasCompletedOnboardingQuestionnaire(for userID: String) async -> Bool
@@ -308,6 +314,20 @@ final class UserDefaultsAuthSessionStore: AuthSessionStoring, @unchecked Sendabl
     setAuthTokenExpiresAt(JWTTokenInspector.expirationDate(in: authResponse.token)
       ?? nowProvider().addingTimeInterval(TimeInterval(authResponse.expiresIn)))
     setRefreshTokenExpiresAt(nowProvider().addingTimeInterval(TimeInterval(authResponse.refreshExpiresIn)))
+  }
+
+  // Not async, like everything in this class: nothing can sign out or in
+  // between the check and the write.
+  func store(authResponse: AuthResponse, replacing refreshToken: String) -> String? {
+    guard self.refreshToken == refreshToken else { return nil }
+    store(authResponse: authResponse)
+    return authToken
+  }
+
+  func clearSession(ifRefreshTokenIs refreshToken: String) -> Bool {
+    guard self.refreshToken == refreshToken else { return false }
+    clearSession()
+    return true
   }
 
   func clearSession() {

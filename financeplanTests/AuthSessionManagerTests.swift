@@ -390,6 +390,216 @@ final class AuthSessionManagerTests: XCTestCase {
     XCTAssertEqual(scene.store.refreshToken, "refresh-456")
   }
 
+  // MARK: - A session that changes while a refresh is in flight
+
+  func testSignOutDuringARefresh_TheLateReplyDoesNotSignBackIn() async throws {
+    let race = try RefreshRace(lateReply: .success)
+    let refresh = await race.startRefresh()
+
+    await race.manager.logout()
+    race.network.release()
+    let result = await refresh.result
+
+    XCTAssertThrowsError(try result.get())
+    XCTAssertEqual(race.store.authToken, "")
+    XCTAssertEqual(race.store.refreshToken, "")
+    XCTAssertEqual(race.store.currentUserID, "")
+    XCTAssertNil(race.store.authTokenExpiresAt)
+    XCTAssertEqual(race.signOuts.count, 1, "the sign-out itself")
+  }
+
+  func testAccountSwitchDuringARefresh_TheLateReplyIsDropped() async throws {
+    let race = try RefreshRace(lateReply: .success)
+    let refresh = await race.startRefresh()
+
+    await race.switchAccount()
+    race.network.release()
+    let result = await refresh.result
+
+    XCTAssertThrowsError(try result.get(), "the first account's request must not go on as the second")
+    race.assertSecondAccountIsSignedIn()
+  }
+
+  func testAccountSwitchDuringARefresh_ALateRejectionDoesNotSignOutTheNewAccount() async throws {
+    for code in [400, 401] {
+      let race = try RefreshRace(lateReply: .rejected(code))
+      let refresh = await race.startRefresh()
+
+      await race.switchAccount()
+      race.network.release()
+      let result = await refresh.result
+
+      XCTAssertThrowsError(try result.get(), "\(code)")
+      race.assertSecondAccountIsSignedIn("\(code)")
+    }
+  }
+
+  func testSignOutDuringARefresh_ALateRejectionDoesNotSignOutTwice() async throws {
+    let race = try RefreshRace(lateReply: .rejected(401))
+    let refresh = await race.startRefresh()
+
+    await race.manager.logout()
+    race.network.release()
+    _ = await refresh.result
+
+    XCTAssertEqual(race.signOuts.count, 1)
+  }
+
+  /// Calls share one refresh, but not across accounts.
+  func testAccountSwitchDuringARefresh_TheNewAccountRefreshesOnItsOwn() async throws {
+    let race = try RefreshRace(lateReply: .rejected(401))
+    let refresh = await race.startRefresh()
+    await race.switchAccount()
+
+    let second = Task { try await race.manager.refreshAccessToken() }
+    try await Task.sleep(for: .milliseconds(100))
+    race.network.release()
+    _ = await refresh.result
+    let token = try await second.value
+
+    XCTAssertEqual(token, RefreshRace.renewedSecondAccount.token)
+    XCTAssertEqual(race.store.refreshToken, "refresh-b2")
+    XCTAssertEqual(race.signOuts.count, 1, "the switch itself")
+  }
+
+  func testRefreshWithNoChangeMeanwhile_StoresTheReply() async throws {
+    let race = try RefreshRace(lateReply: .success)
+    let refresh = await race.startRefresh()
+
+    race.network.release()
+    let token = try await refresh.value
+
+    XCTAssertEqual(token, RefreshRace.renewedFirstAccount.token)
+    XCTAssertEqual(race.store.authToken, RefreshRace.renewedFirstAccount.token)
+    XCTAssertEqual(race.store.refreshToken, "refresh-a2")
+    XCTAssertEqual(race.signOuts.count, 0)
+  }
+
+  private enum LateReply {
+    case success
+    case rejected(Int)
+  }
+
+  /// The real session store, with the reply to the first account's refresh
+  /// held back until `network.release()`.
+  @MainActor
+  private final class RefreshRace {
+    static let secondAccount = response(token: "access-b", refreshToken: "refresh-b", username: "second")
+    static let renewedFirstAccount = response(token: "access-a2", refreshToken: "refresh-a2", username: "first")
+    static let renewedSecondAccount = response(token: "access-b2", refreshToken: "refresh-b2", username: "second")
+
+    let store: UserDefaultsAuthSessionStore
+    let network: HeldNetwork
+    let manager: AuthSessionManager
+    let signOuts = SignOutCounter()
+
+    init(lateReply: LateReply) throws {
+      let suite = "AuthSessionManagerTests.race"
+      let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+      defaults.removePersistentDomain(forName: suite)
+      store = UserDefaultsAuthSessionStore(defaults: defaults, secureStore: InMemorySecureStore())
+      store.store(authResponse: Self.response(token: "access-a", refreshToken: "refresh-a", username: "first"))
+      network = HeldNetwork(
+        held: "refresh-a",
+        replies: [
+          "refresh-a": try {
+            switch lateReply {
+            case .success: (200, try JSONEncoder().encode(Self.renewedFirstAccount))
+            case let .rejected(code): (code, Data(#"{"error":"invalid refresh token"}"#.utf8))
+            }
+          }(),
+          "refresh-b": (200, try JSONEncoder().encode(Self.renewedSecondAccount))
+        ]
+      )
+      manager = AuthSessionManager(
+        authService: AuthService(environmentManager: AppEnvironmentManager(), session: network),
+        sessionStore: store
+      )
+    }
+
+    /// Returns once the refresh is waiting for its reply.
+    func startRefresh() async -> Task<String?, Error> {
+      let task = Task { try await manager.refreshAccessToken() }
+      await network.waitUntilHeld()
+      return task
+    }
+
+    func switchAccount() async {
+      await manager.logout()
+      store.store(authResponse: Self.secondAccount)
+    }
+
+    func assertSecondAccountIsSignedIn(_ message: String = "", line: UInt = #line) {
+      XCTAssertEqual(store.authToken, "access-b", message, line: line)
+      XCTAssertEqual(store.refreshToken, "refresh-b", message, line: line)
+      XCTAssertEqual(store.currentUserID, Self.secondAccount.userId.uuidString, message, line: line)
+      XCTAssertEqual(store.currentUsername, "second", message, line: line)
+      XCTAssertEqual(signOuts.count, 1, "\(message) the switch itself", line: line)
+    }
+
+    private static func response(token: String, refreshToken: String, username: String) -> AuthResponse {
+      AuthResponse(
+        token: token,
+        userId: UUID(),
+        expiresIn: 3600,
+        refreshToken: refreshToken,
+        refreshExpiresIn: 86_400,
+        username: username,
+        email: "\(username)@example.com",
+        dateOfBirth: Date(timeIntervalSince1970: 946_684_800)
+      )
+    }
+  }
+
+  @MainActor
+  private final class HeldNetwork: HTTPClientSession {
+    private let held: String
+    private let replies: [String: (Int, Data)]
+    private var reply: CheckedContinuation<Void, Never>?
+    private var arrival: CheckedContinuation<Void, Never>?
+
+    init(held: String, replies: [String: (Int, Data)]) {
+      self.held = held
+      self.replies = replies
+    }
+
+    func waitUntilHeld() async {
+      guard reply == nil else { return }
+      await withCheckedContinuation { arrival = $0 }
+    }
+
+    func release() {
+      reply?.resume()
+      reply = nil
+    }
+
+    @MainActor
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+      let url = try XCTUnwrap(request.url)
+      guard url.path.hasSuffix("/refresh") else {
+        return (Data(), try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
+      }
+      let sent = try JSONDecoder().decode(AuthRefreshRequest.self, from: XCTUnwrap(request.httpBody)).refreshToken
+      if sent == held {
+        await withCheckedContinuation {
+          reply = $0
+          arrival?.resume()
+          arrival = nil
+        }
+      }
+      let (code, body) = try XCTUnwrap(replies[sent])
+      return (body, try XCTUnwrap(HTTPURLResponse(url: url, statusCode: code, httpVersion: nil, headerFields: nil)))
+    }
+  }
+
+  nonisolated private final class InMemorySecureStore: SecureStringStoring, @unchecked Sendable {
+    private var values: [String: String] = [:]
+
+    func string(for key: String) throws -> String? { values[key] }
+    func setString(_ value: String, for key: String) throws { values[key] = value }
+    func removeValue(for key: String) throws { values.removeValue(forKey: key) }
+  }
+
   private enum RefreshReply: Sendable {
     case status(Int, String)
     case failure(Error)
@@ -501,5 +711,21 @@ final class AuthSessionManagerTests: XCTestCase {
       .replacingOccurrences(of: "+", with: "-")
       .replacingOccurrences(of: "/", with: "_")
       .replacingOccurrences(of: "=", with: "")
+  }
+}
+
+/// For the store stubs in this target. The app's own store does the check and
+/// the write in one step.
+extension AuthSessionStoring {
+  func store(authResponse: AuthResponse, replacing refreshToken: String) async -> String? {
+    guard await self.refreshToken == refreshToken else { return nil }
+    await store(authResponse: authResponse)
+    return await authToken
+  }
+
+  func clearSession(ifRefreshTokenIs refreshToken: String) async -> Bool {
+    guard await self.refreshToken == refreshToken else { return false }
+    await clearSession()
+    return true
   }
 }
