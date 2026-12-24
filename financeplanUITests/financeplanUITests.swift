@@ -303,6 +303,8 @@ final class FinanceplanUITests: XCTestCase {
     app.useLocalAPI()
     var launchArguments = [
       "-ui_test_skip_splash",
+      // A simulator says it has a passcode, so a restored session starts locked.
+      "-useFaceID", "NO",
       "-ui_test_auth_token",
       "ui-test-token",
       "-ui_test_user_id",
@@ -324,6 +326,8 @@ final class FinanceplanUITests: XCTestCase {
     app.useLocalAPI()
     var launchArguments = [
       "-ui_test_skip_splash",
+      // A simulator says it has a passcode, so a restored session starts locked.
+      "-useFaceID", "NO",
       "-ui_test_auth_token",
       "ui-test-token",
       "-ui_test_user_id",
