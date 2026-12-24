@@ -60,14 +60,18 @@ final class AIConsentPresenter {
     }
   }
 
+  /// The app's window, also while the lock over it has the keyboard.
+  static func hostWindow(in scenes: [UIWindowScene]) -> UIWindow? {
+    func host(in scenes: [UIWindowScene]) -> UIWindow? {
+      let windows = scenes.flatMap(\.windows).filter { !($0 is AppCoverWindow) }
+      return windows.first(where: \.isKeyWindow) ?? windows.first { !$0.isHidden && $0.windowLevel == .normal }
+    }
+    return host(in: scenes.filter { $0.activationState == .foregroundActive }) ?? host(in: scenes)
+  }
+
   private static func topViewController() -> UIViewController? {
     let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-    let window = scenes
-      .filter { $0.activationState == .foregroundActive }
-      .flatMap(\.windows)
-      .first(where: \.isKeyWindow)
-      ?? scenes.flatMap(\.windows).first(where: \.isKeyWindow)
-    var top = window?.rootViewController
+    var top = hostWindow(in: scenes)?.rootViewController
     while let next = top?.presentedViewController, !next.isBeingDismissed {
       top = next
     }

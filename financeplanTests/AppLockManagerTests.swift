@@ -310,6 +310,47 @@ final class AppLockManagerTests: XCTestCase {
     }
   }
 
+  // MARK: - While the session is being restored
+
+  /// Changing the language puts up the splash and restores the session again.
+  func testLeavingDuringTheSplash_KeepsTheLock() async {
+    let app = await LockedApp()
+
+    app.manager.lockIfNeeded(isAuthenticated: nil, isEnabled: true)
+
+    XCTAssertTrue(app.manager.isLocked)
+    let result = await app.manager.enforceIfNeeded(isAuthenticated: nil, isEnabled: true)
+    XCTAssertEqual(result, .locked)
+    XCTAssertEqual(app.context.evaluations, 1, "no prompt over the splash")
+  }
+
+  func testLeavingDuringTheSplash_StillCountsAsAnAbsence() {
+    var now = Date(timeIntervalSince1970: 1_800_000_000)
+    let manager = AppLockManager(graceWindow: 30, nowProvider: { now }, contextFactory: { ContextStub() })
+    manager.appDidEnterBackground()
+    now = now.addingTimeInterval(45)
+
+    manager.appDidBecomeActive(isAuthenticated: nil, isEnabled: true)
+    XCTAssertFalse(manager.isLocked)
+    manager.appDidBecomeActive(isAuthenticated: true, isEnabled: true)
+
+    XCTAssertTrue(manager.isLocked)
+  }
+
+  /// Control Center makes the app active again without it having been left.
+  func testAShortAbsence_DoesNotCountLater() {
+    var now = Date(timeIntervalSince1970: 1_800_000_000)
+    let manager = AppLockManager(graceWindow: 30, nowProvider: { now }, contextFactory: { ContextStub() })
+    manager.appDidEnterBackground()
+    now = now.addingTimeInterval(10)
+    manager.appDidBecomeActive(isAuthenticated: true, isEnabled: true)
+
+    now = now.addingTimeInterval(60)
+    manager.appDidBecomeActive(isAuthenticated: true, isEnabled: true)
+
+    XCTAssertFalse(manager.isLocked)
+  }
+
   // MARK: - Cold launch
 
   private func launchedManager(

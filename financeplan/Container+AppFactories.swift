@@ -45,6 +45,18 @@ extension Container {
     }.singleton
   }
 
+  var appCover: Factory<AppCoverController> {
+    self { @MainActor in
+      AppCoverController(
+        lock: self.appLockManager(),
+        // On unless the user turned it off, like the setting's own switch.
+        isLockEnabled: {
+          UserDefaults.standard.object(forKey: "useFaceID") == nil || UserDefaults.standard.bool(forKey: "useFaceID")
+        }
+      )
+    }.singleton
+  }
+
   var earningsAudioPlayer: Factory<EarningsAudioPlayer> {
     self { @MainActor in EarningsAudioPlayer() }.singleton
   }

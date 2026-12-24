@@ -22,9 +22,6 @@ public struct ContentView: View {
   @State private var isAuthenticated: Bool
   @State private var requiresInitialStockImport: Bool
   @State private var requiresOnboardingQuestionnaire = false
-  @State private var isUnlocking = false
-  @State private var securityCodeInput = ""
-  @State private var securityCodeError: String?
   @State private var showSessionRecoveryAlert = false
   @State private var sessionRecoveryMessage = ""
   @State private var startWithSignup = false
@@ -35,10 +32,7 @@ public struct ContentView: View {
   private let authSessionManager: AuthSessionManaging
   private let sessionStore: AuthSessionStoring
   private let appLockManager: AppLockManaging
-  private let securityCodeManager: SecurityCodeManaging
-
-  /// Read from the manager, so the overlay is up from the moment it locks.
-  private var isAppLocked: Bool { appLockManager.isLocked }
+  private let appCover: AppCoverController
 
   public init() {
     let processInfo = ProcessInfo.processInfo
@@ -47,7 +41,7 @@ public struct ContentView: View {
 
     authSessionManager = Container.shared.authSessionManager()
     appLockManager = Container.shared.appLockManager()
-    securityCodeManager = Container.shared.securityCodeManager()
+    appCover = Container.shared.appCover()
     sessionStore = Container.shared.authSessionStore()
 
     _pushNotificationsCoordinator = StateObject(
@@ -94,32 +88,6 @@ public struct ContentView: View {
             } else {
               HomeScreen(
                 onLogout: {
-                  await authSessionManager.logout()
-                }
-              )
-            }
-
-            if isAppLocked {
-              AppLockOverlay(
-                isUnlocking: isUnlocking,
-                securityCodeInput: $securityCodeInput,
-                securityCodeError: securityCodeError,
-                isSecurityCodeEnabled: securityCodeManager.isEnabled,
-                onUnlock: {
-                  guard !isUnlocking else { return }
-                  isUnlocking = true
-                  Task { @MainActor in
-                    let unlocked = await appLockManager.unlock()
-                    if !unlocked {
-                      sessionRecoveryMessage = "Authentication failed. Please try again or sign in again."
-                    }
-                    isUnlocking = false
-                  }
-                },
-                onSecurityCodeUnlock: {
-                  verifySecurityCodeUnlock()
-                },
-                onSignOut: {
                   await authSessionManager.logout()
                 }
               )
@@ -178,29 +146,21 @@ public struct ContentView: View {
       handleSessionInvalidation()
     }
     .onChange(of: scenePhase) { _, newPhase in
-      switch newPhase {
-      case .background:
-        appLockManager.appDidEnterBackground()
-      case .active:
-        // Before anything is awaited: billing waits for the network, and the
-        // screen must not be readable until it answers.
-        appLockManager.lockIfNeeded(isAuthenticated: isAuthenticated, isEnabled: useFaceID)
-        recordReviewPromptAppOpen()
-        Task {
-          await enforceAppLockIfNeeded()
-          await pushNotificationsCoordinator.refreshAuthorizationStatus()
-          if isAuthenticated {
-            // Consent may have changed on another device (web settings).
-            Task { await Container.shared.aiConsentStore().refreshIfStale() }
-            Task { await Container.shared.achievementUnlockCoordinator().checkForUnlocks() }
-            billingManager.configureForCurrentUser()
-            await billingManager.reconcilePendingBackendSyncIfNeeded()
+      // `appCover` follows the scene by itself and has locked by now.
+      guard newPhase == .active else { return }
+      recordReviewPromptAppOpen()
+      Task {
+        await enforceAppLockIfNeeded()
+        await pushNotificationsCoordinator.refreshAuthorizationStatus()
+        if isAuthenticated {
+          // Consent may have changed on another device (web settings).
+          Task { await Container.shared.aiConsentStore().refreshIfStale() }
+          Task { await Container.shared.achievementUnlockCoordinator().checkForUnlocks() }
+          billingManager.configureForCurrentUser()
+          await billingManager.reconcilePendingBackendSyncIfNeeded()
 
-            await billingManager.refreshBillingContext()
-          }
+          await billingManager.refreshBillingContext()
         }
-      default:
-        break
       }
     }
     // Cold and warm start alike. Queued like a push route, so it waits for
@@ -222,7 +182,7 @@ public struct ContentView: View {
     .onChange(of: requiresOnboardingQuestionnaire) { _, _ in
       deliverPendingPushNotificationRouteIfPossible()
     }
-    .onChange(of: isAppLocked) { _, _ in
+    .onChange(of: appLockManager.isLocked) { _, _ in
       deliverPendingPushNotificationRouteIfPossible()
     }
     .onChange(of: launchCompleted) { _, _ in
@@ -234,6 +194,8 @@ public struct ContentView: View {
       }
 
       launchStarted = true
+      // Also after a language change, which rebuilds this view.
+      appCover.isSignedIn = nil
 
       // UI-test session injection must never ship in release builds.
       #if DEBUG
@@ -311,6 +273,7 @@ public struct ContentView: View {
 
   private func applyAuthenticatedState() {
     isAuthenticated = true
+    appCover.isSignedIn = true
     Task {
       // The prompt needs the app in front. Otherwise becoming active asks.
       if UIApplication.shared.applicationState == .active {
@@ -369,11 +332,10 @@ public struct ContentView: View {
 
   private func handleSessionInvalidation() {
     isAuthenticated = false
+    appCover.isSignedIn = false
     requiresInitialStockImport = false
     requiresOnboardingQuestionnaire = false
     hasRequestedLoginThisSession = false
-    securityCodeInput = ""
-    securityCodeError = nil
     appLockManager.clear()
     billingManager.clearCache()
     sessionManager.reset()
@@ -394,8 +356,7 @@ public struct ContentView: View {
     guard
       launchCompleted,
       isAuthenticated,
-      // Some routes open a sheet, which would sit above the lock.
-      !isAppLocked,
+      !appLockManager.isLocked,
       !requiresInitialStockImport,
       !requiresOnboardingQuestionnaire
     else {
@@ -541,7 +502,7 @@ public struct ContentView: View {
 
   private func enforceAppLockIfNeeded() async {
     let result = await appLockManager.enforceIfNeeded(
-      isAuthenticated: isAuthenticated,
+      isAuthenticated: appCover.isSignedIn,
       isEnabled: useFaceID
     )
     if result == .requiresReauthentication {
@@ -550,103 +511,6 @@ public struct ContentView: View {
       await authSessionManager.invalidateSession()
       handleSessionInvalidation()
     }
-  }
-
-  private func verifySecurityCodeUnlock() {
-    do {
-      if try securityCodeManager.verifyCode(securityCodeInput) {
-        securityCodeInput = ""
-        securityCodeError = nil
-        appLockManager.clear()
-      } else {
-        securityCodeError = "That security code is incorrect."
-      }
-    } catch {
-      securityCodeError = (error as? LocalizedError)?.errorDescription ?? "Unable to verify Security Code."
-    }
-  }
-}
-
-private struct AppLockOverlay: View {
-  let isUnlocking: Bool
-  @Binding var securityCodeInput: String
-  let securityCodeError: String?
-  let isSecurityCodeEnabled: Bool
-  let onUnlock: () -> Void
-  let onSecurityCodeUnlock: () -> Void
-  let onSignOut: () async -> Void
-
-  @Environment(\.colorScheme) private var colorScheme
-
-  var body: some View {
-    ZStack {
-      // Opaque: balances must not be readable behind the lock.
-      AppTheme.Colors.pageBackground(for: colorScheme).ignoresSafeArea()
-
-      VStack(spacing: 16) {
-        Image(systemName: "lock.shield.fill")
-          .accessibilityHidden(true)
-          .font(.system(size: 40))
-          .foregroundStyle(.primary)
-
-        Text("Unlock to continue")
-          .font(.headline)
-
-        Button(action: onUnlock) {
-          HStack(spacing: 8) {
-            if isUnlocking {
-              ProgressView()
-            }
-            Text("Unlock")
-              .fontWeight(.semibold)
-          }
-          .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.borderedProminent)
-        .disabled(isUnlocking)
-
-        if isSecurityCodeEnabled {
-          VStack(alignment: .leading, spacing: 8) {
-            SecureField("Security Code", text: $securityCodeInput)
-              .keyboardType(.numberPad)
-              .textContentType(.oneTimeCode)
-              .multilineTextAlignment(.center)
-              .font(.title3.monospacedDigit())
-              .padding(.horizontal, 12)
-              .padding(.vertical, 10)
-              .appCardSurface(cornerRadius: AppTheme.Radius.control)
-              .onChange(of: securityCodeInput) { _, newValue in
-                securityCodeInput = String(newValue.filter(\.isNumber).prefix(6))
-              }
-
-            if let securityCodeError {
-              Text(securityCodeError)
-                .typography(.caption)
-                .foregroundStyle(AppTheme.Colors.danger)
-            }
-
-            Button("Unlock with Security Code", action: onSecurityCodeUnlock)
-              .buttonStyle(.bordered)
-              .frame(maxWidth: .infinity)
-              .disabled(securityCodeInput.count != 6)
-          }
-        }
-
-        Button("Sign Out", role: .destructive) {
-          Task { @MainActor in
-            await onSignOut()
-          }
-        }
-        .buttonStyle(.bordered)
-        .frame(maxWidth: .infinity)
-      }
-      .padding(24)
-      .frame(maxWidth: 320)
-      .appCardSurface(cornerRadius: AppTheme.Radius.hero)
-      .clipShape(.rect(cornerRadius: 20))
-      .padding(.horizontal, 24)
-    }
-    .transition(.opacity)
   }
 }
 

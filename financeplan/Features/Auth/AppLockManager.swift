@@ -20,13 +20,19 @@ enum AppLockEnforcementResult: Equatable {
 @MainActor
 protocol AppLockManaging: AnyObject {
   var isLocked: Bool { get }
+  /// Called when `isLocked` changes, at once: the cover cannot be a frame late.
+  var onLockChange: (() -> Void)? { get set }
   /// Starts a cold launch locked. Only the first call of the process counts.
   func lockAtLaunch(hasRestoredSession: Bool, isEnabled: Bool)
   func appDidEnterBackground()
   /// Locks when the grace window has passed, without asking: the screen is
   /// covered at once, and `enforceIfNeeded` puts up the prompt.
-  func lockIfNeeded(isAuthenticated: Bool, isEnabled: Bool)
-  func enforceIfNeeded(isAuthenticated: Bool, isEnabled: Bool) async -> AppLockEnforcementResult
+  /// `isAuthenticated` is nil while the session is being restored, which
+  /// decides nothing yet.
+  func lockIfNeeded(isAuthenticated: Bool?, isEnabled: Bool)
+  /// `lockIfNeeded`, and the end of an absence that was too short to lock.
+  func appDidBecomeActive(isAuthenticated: Bool?, isEnabled: Bool)
+  func enforceIfNeeded(isAuthenticated: Bool?, isEnabled: Bool) async -> AppLockEnforcementResult
   func authenticateDevice(localizedReason: String) async -> AppDeviceAuthenticationResult
   func unlock() async -> Bool
   func clear()
@@ -57,7 +63,15 @@ final class AppLockManager: AppLockManaging {
   /// again. That is not a launch.
   private var hasLaunched = false
 
-  private(set) var isLocked = false
+  private(set) var isLocked = false {
+    didSet {
+      if isLocked != oldValue {
+        onLockChange?()
+      }
+    }
+  }
+
+  @ObservationIgnored var onLockChange: (() -> Void)?
 
   init(
     graceWindow: TimeInterval = 30,
@@ -92,7 +106,15 @@ final class AppLockManager: AppLockManaging {
     }
   }
 
-  func lockIfNeeded(isAuthenticated: Bool, isEnabled: Bool) {
+  func appDidBecomeActive(isAuthenticated: Bool?, isEnabled: Bool) {
+    lockIfNeeded(isAuthenticated: isAuthenticated, isEnabled: isEnabled)
+    if isAuthenticated != nil, !isLocked {
+      backgroundedAt = nil
+    }
+  }
+
+  func lockIfNeeded(isAuthenticated: Bool?, isEnabled: Bool) {
+    guard let isAuthenticated else { return }
     guard isAuthenticated, isEnabled else {
       clear()
       return
@@ -102,10 +124,10 @@ final class AppLockManager: AppLockManaging {
     }
   }
 
-  func enforceIfNeeded(isAuthenticated: Bool, isEnabled: Bool) async -> AppLockEnforcementResult {
+  func enforceIfNeeded(isAuthenticated: Bool?, isEnabled: Bool) async -> AppLockEnforcementResult {
     lockIfNeeded(isAuthenticated: isAuthenticated, isEnabled: isEnabled)
     guard isLocked else { return .notRequired }
-    guard !hasPromptedSinceReturn else { return .locked }
+    guard isAuthenticated != nil, !hasPromptedSinceReturn else { return .locked }
 
     hasPromptedSinceReturn = true
     switch await performUnlock(localizedReason: "Unlock Norviq") {
