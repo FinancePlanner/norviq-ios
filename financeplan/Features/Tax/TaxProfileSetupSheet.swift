@@ -244,7 +244,7 @@ struct TaxProfileSetupSheet: View {
   }
 
   private func decimal(_ text: String) -> Decimal? {
-    Decimal(string: text.replacingOccurrences(of: ",", with: "."))
+    MoneyInputParser.decimal(text)
   }
 
   private func percent(_ text: String) -> Decimal? {
@@ -252,11 +252,11 @@ struct TaxProfileSetupSheet: View {
   }
 
   private static func decimalText(_ value: Decimal?) -> String {
-    value.map { NSDecimalNumber(decimal: $0).stringValue } ?? ""
+    value.map { MoneyInputParser.text(forDecimal: $0) } ?? ""
   }
 
   private static func percentText(_ value: Decimal?) -> String {
-    value.map { NSDecimalNumber(decimal: $0 * 100).stringValue } ?? ""
+    value.map { MoneyInputParser.text(forDecimal: $0 * 100) } ?? ""
   }
 }
 

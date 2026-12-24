@@ -231,16 +231,11 @@ final class ScreenshotImportViewModel {
     }
   }
 
-  /// Accepts a European decimal comma: a row corrected to "1,5" is a change the
-  /// user meant to make, and silently dropping it would be worse than reading it.
-  private static func parse(_ raw: String) -> Double? {
-    let normalized = raw
-      .trimmingCharacters(in: .whitespaces)
-      .replacingOccurrences(of: ",", with: ".")
-    return normalized.isEmpty ? nil : Double(normalized)
+  static func parse(_ raw: String, locale: Locale = .current) -> Double? {
+    MoneyInputParser.parseSigned(raw, locale: locale)
   }
 
-  private static func format(_ value: Double) -> String {
-    value == value.rounded() ? String(Int(value)) : String(value)
+  static func format(_ value: Double, locale: Locale = .current) -> String {
+    MoneyInputParser.text(for: value, locale: locale)
   }
 }

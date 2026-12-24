@@ -305,12 +305,12 @@ struct SpreadsheetExchangeRateRow: View {
         .onSubmit { commit() }
       Button("Set") { commit() }
         .font(.caption)
-        .disabled(Double(text.replacingOccurrences(of: ",", with: ".")) == nil)
+        .disabled(MoneyInputParser.parseSigned(text) == nil)
     }
   }
 
   private func commit() {
-    guard let rate = Double(text.replacingOccurrences(of: ",", with: ".")), rate > 0 else { return }
+    guard let rate = MoneyInputParser.parseSigned(text), rate > 0 else { return }
     onSet(rate)
   }
 }

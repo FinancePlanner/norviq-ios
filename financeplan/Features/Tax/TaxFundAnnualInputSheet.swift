@@ -236,7 +236,7 @@ struct TaxFundAnnualInputSheet: View {
   }
 
   private func decimal(_ value: String) -> Decimal? {
-    Decimal(string: value.replacingOccurrences(of: ",", with: "."))
+    MoneyInputParser.decimal(value)
   }
 
   private func validValues(

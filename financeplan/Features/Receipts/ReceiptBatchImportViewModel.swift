@@ -39,7 +39,7 @@ struct ReceiptBatchEntry: Identifiable, Equatable {
   var isSingleLine: Bool { lines.count == 1 }
 
   var includedTotal: Double {
-    lines.filter(\.isIncluded).compactMap { Double($0.amount.replacingOccurrences(of: ",", with: ".")) }.reduce(0, +)
+    lines.filter(\.isIncluded).compactMap { ReceiptBatchImportViewModel.parse($0.amount) }.reduce(0, +)
   }
 }
 
@@ -206,7 +206,7 @@ final class ReceiptBatchImportViewModel {
       lines: [
         ReceiptExpenseLine(
           title: merchant,
-          amount: draft.total.map(Self.format) ?? "",
+          amount: draft.total.map { Self.format($0) } ?? "",
           pillar: .fundamentals,
           externalId: identity.isEmpty ? nil : identity
         ),
@@ -262,15 +262,12 @@ final class ReceiptBatchImportViewModel {
     }
   }
 
-  /// Accepts a European decimal comma — an edit typed as "1,5" is a correction
-  /// the user meant to make, and dropping it silently would be worse.
-  private static func parse(_ raw: String) -> Double? {
-    let normalized = raw.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
-    return normalized.isEmpty ? nil : Double(normalized)
+  static func parse(_ raw: String, locale: Locale = .current) -> Double? {
+    MoneyInputParser.parseSigned(raw, locale: locale)
   }
 
-  private static func format(_ value: Double) -> String {
-    String(format: "%.2f", value)
+  static func format(_ value: Double, locale: Locale = .current) -> String {
+    MoneyInputParser.text(for: value, locale: locale)
   }
 
   private static func today() -> String {

@@ -66,7 +66,14 @@ struct TerminalNumberInput: Equatable {
         return
       }
     }
-    self.init(text: Self.format(value, locale: locale), unit: .none)
+    // Six decimals hide the noise of arithmetic (7.000000000000001) but would
+    // round a small price away, so anything they really change is written out.
+    let rounded = TerminalNumberInput(text: Self.format(value, locale: locale))
+    if let read = rounded.value(locale: locale), abs(read - value) <= abs(value) * 1e-12 {
+      self = rounded
+    } else {
+      self.init(text: MoneyInputParser.text(for: value, locale: locale))
+    }
   }
 
   func reading(locale: Locale = .current) -> Reading {

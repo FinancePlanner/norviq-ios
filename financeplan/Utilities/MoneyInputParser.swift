@@ -112,6 +112,18 @@ extension MoneyInputParser {
     return sign + digits.prefix(pointIndex) + (fraction.isEmpty ? "" : mark + fraction)
   }
 
+  /// `parseSigned` for the amounts kept as `Decimal`. Through text, because
+  /// `Decimal(250.1)` carries the Double's binary error.
+  static func decimal(_ raw: String, locale: Locale = .current) -> Decimal? {
+    parseSigned(raw, locale: locale).flatMap { Decimal(string: $0.description) }
+  }
+
+  /// `text(for:)` for a `Decimal`, whose own text never has an exponent.
+  static func text(forDecimal value: Decimal, locale: Locale = .current) -> String {
+    NSDecimalNumber(decimal: value).stringValue
+      .replacingOccurrences(of: ".", with: String(decimalMark(for: locale)))
+  }
+
   /// Cleans an amount as it is typed: digits and separators only, and at most
   /// `maximumFractionDigits` after the decimal mark. Separators are left as
   /// typed, because which one is the decimal mark is `parse`'s call.

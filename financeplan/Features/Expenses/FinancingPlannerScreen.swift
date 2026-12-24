@@ -86,7 +86,7 @@ private final class FinancingPlannerViewModel {
   }
 
   private static func number(_ value: String) -> Double? {
-    Double(value.replacingOccurrences(of: ",", with: "."))
+    MoneyInputParser.parseSigned(value)
   }
 
   private static let dayFormatter: DateFormatter = {

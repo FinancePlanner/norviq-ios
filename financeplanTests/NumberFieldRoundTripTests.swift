@@ -17,7 +17,8 @@ final class NumberFieldRoundTripTests: XCTestCase {
   }
 
   private let values: [Double] = [
-    0, 1, 10, 1_000, 1_234_567, 0.125, 1.234, 1_234.5, 0.000_000_01, 1_234_567.891, 12.5, 0.1, 99.999
+    0, 1, 10, 1_000, 1_234_567, 0.125, 1.234, 1_234.5, 0.000_000_01, 1_234_567.891, 12.5, 0.1, 99.999,
+    0.000_05, 0.000_012_34, 0.123_456_78
   ]
 
   // MARK: - Parser and formatter
@@ -122,6 +123,71 @@ final class NumberFieldRoundTripTests: XCTestCase {
         XCTAssertEqual(read.price, value, "\"\(fields.price)\" in \(locale.identifier)")
       }
     }
+  }
+
+  /// Coins are held in fractions that `String(Double)` writes as "5e-05",
+  /// which the parser reads as 505 in every region. Quantity and price differ
+  /// here so that one cannot stand in for the other.
+  func testAnUntouchedCryptoHoldingKeepsItsQuantityAndPrice() throws {
+    let amounts = [0.125, 0.000_05, 0.000_012_34, 0.123_456_78, 1_234.5]
+    for locale in [portugal, unitedStates] {
+      for quantity in amounts {
+        for price in amounts {
+          let fields = HoldingNumberFields(quantity: quantity, price: price, locale: locale)
+          let saved = try XCTUnwrap(fields.parsed(locale: locale))
+
+          XCTAssertEqual(saved.quantity, quantity, "quantity \"\(fields.quantity)\" in \(locale.identifier)")
+          XCTAssertEqual(saved.price, price, "price \"\(fields.price)\" in \(locale.identifier)")
+          XCTAssertFalse((fields.quantity + fields.price).lowercased().contains("e"), "\(fields)")
+        }
+      }
+    }
+  }
+
+  func testCryptoPrefillShowsEveryDecimal() {
+    let fields = HoldingNumberFields(quantity: 0.000_05, price: 0.123_456_78, locale: portugal)
+    XCTAssertEqual(fields.quantity, "0,00005")
+    XCTAssertEqual(fields.price, "0,12345678")
+    XCTAssertEqual(HoldingNumberFields(quantity: 0.000_012_34, price: 1, locale: unitedStates).quantity, "0.00001234")
+  }
+
+  func testScreenshotAndReceiptRowsKeepTheirNumbers() {
+    for locale in locales {
+      for value in values {
+        let row = ScreenshotImportViewModel.format(value, locale: locale)
+        XCTAssertEqual(ScreenshotImportViewModel.parse(row, locale: locale), value, "\"\(row)\" in \(locale.identifier)")
+        XCTAssertFalse(row.contains("e"), row)
+
+        let line = ReceiptBatchImportViewModel.format(value, locale: locale)
+        XCTAssertEqual(ReceiptBatchImportViewModel.parse(line, locale: locale), value, "\"\(line)\" in \(locale.identifier)")
+      }
+    }
+    XCTAssertEqual(ScreenshotImportViewModel.parse("1.234,56", locale: portugal), 1_234.56)
+    XCTAssertEqual(ReceiptBatchImportViewModel.parse("1.234,56", locale: portugal), 1_234.56)
+    XCTAssertNil(ScreenshotImportViewModel.parse("", locale: portugal))
+  }
+
+  func testDecimalFieldsKeepTheirNumbers() throws {
+    let amounts = try ["0", "0.125", "0.00005", "1234567.89", "5.5", "-3000.25"].map { try XCTUnwrap(Decimal(string: $0)) }
+    for locale in locales {
+      for amount in amounts {
+        let text = MoneyInputParser.text(forDecimal: amount, locale: locale)
+        XCTAssertEqual(MoneyInputParser.decimal(text, locale: locale), amount, "\"\(text)\" in \(locale.identifier)")
+      }
+    }
+    XCTAssertEqual(MoneyInputParser.text(forDecimal: amounts[1], locale: portugal), "0,125")
+    XCTAssertEqual(MoneyInputParser.decimal("1.234,56", locale: portugal), Decimal(string: "1234.56"))
+    XCTAssertNil(MoneyInputParser.decimal("", locale: portugal))
+  }
+
+  func testTerminalPrefillKeepsSmallNumbersWithoutShowingRoundingNoise() {
+    for locale in locales {
+      for value in values where value > 0 {
+        let input = TerminalNumberInput(value: value, usesUnits: false, locale: locale)
+        XCTAssertEqual(input.value(locale: locale), value, "\"\(input.text)\" in \(locale.identifier)")
+      }
+    }
+    XCTAssertEqual(TerminalNumberInput(value: 0.07 * 100, usesUnits: false, locale: unitedStates).text, "7")
   }
 
   func testSellFormReadsADecimalComma() throws {
@@ -246,17 +312,17 @@ final class NumberFieldRoundTripTests: XCTestCase {
   // MARK: - Tax and scenarios
 
   func testTaxAlertMinimumReadsADecimalComma() {
-    XCTAssertEqual(TaxSettingsSheet.minimumBenefit(from: "250,50", locale: portugal), Decimal(string: "250.5"))
-    XCTAssertEqual(TaxSettingsSheet.minimumBenefit(from: "250.50", locale: unitedStates), Decimal(string: "250.5"))
-    XCTAssertNil(TaxSettingsSheet.minimumBenefit(from: "", locale: portugal))
+    XCTAssertEqual(MoneyInputParser.decimal("250,50", locale: portugal), Decimal(string: "250.5"))
+    XCTAssertEqual(MoneyInputParser.decimal("250.50", locale: unitedStates), Decimal(string: "250.5"))
+    XCTAssertNil(MoneyInputParser.decimal("", locale: portugal))
   }
 
   func testTaxAlertMinimumSurvivesAnUntouchedSave() throws {
     for locale in locales {
       for raw in ["0.125", "250.1", "1234567.89", "0"] {
         let amount = try XCTUnwrap(Decimal(string: raw))
-        let text = TaxSettingsSheet.minimumBenefitText(amount, locale: locale)
-        XCTAssertEqual(TaxSettingsSheet.minimumBenefit(from: text, locale: locale), amount, "\"\(text)\" in \(locale.identifier)")
+        let text = MoneyInputParser.text(forDecimal: amount, locale: locale)
+        XCTAssertEqual(MoneyInputParser.decimal(text, locale: locale), amount, "\"\(text)\" in \(locale.identifier)")
       }
     }
   }
