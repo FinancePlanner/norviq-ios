@@ -551,7 +551,8 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
             let req = BudgetSnapshotRequest(monthStart: self.dayString(from: nextMonthStart), netSalary: template.netSalary, targetShares: stringShares)
             let createdSnap = try await expensesService.createBudgetSnapshot(request: req)
 
-            for item in template.items {
+            for var item in template.items {
+                item.dropPercentageUnlessItGivesTheAmount(on: createdSnap.netSalary, within: 0.01)
                 _ = try await expensesService.createPlanItem(payload: item.request(snapshotId: createdSnap.id))
             }
             await load(force: true)
@@ -677,9 +678,14 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
     }
 
     let plannedAmount = max(draft.plannedAmount, 0)
-    // The item as loaded, with the fields the form does not show.
+    // The item as loaded, with the fields the form does not show. Saving
+    // without it would clear them.
     let loadedItem = draft.itemID.flatMap { itemID in
       monthlySnapshots.lazy.flatMap(\.items).first { $0.id == itemID }
+    }
+    guard draft.itemID == nil || loadedItem != nil else {
+      errorMessage = String(localized: "This plan item could not be found. Refresh and try again.")
+      return
     }
     Task {
       do {
@@ -699,18 +705,15 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
           logger.debug("Removed placeholder planned item id=\(placeholderItemID.uuidString, privacy: .public)")
         }
 
-        if let itemID = draft.itemID {
+        if var item = loadedItem {
+          let itemID = item.id
           logger.debug("Attempting plan item update id=\(itemID.uuidString, privacy: .public) title=\(title, privacy: .public)")
-          var item = loadedItem ?? BudgetPlanItem(id: itemID, title: title, plannedAmount: plannedAmount, pillar: draft.pillar)
-          // The server works out a percentage item's amount itself and ignores
-          // the one sent, so a typed amount only sticks on a fixed item. The
-          // form shows two decimals: less than a cent off means untouched.
-          if item.targetType == .percentageIncome, abs(plannedAmount - item.plannedAmount) > 0.0055 {
-            item.targetType = .fixed
-            item.incomePercentage = nil
-          }
-          item.title = title
+          // A typed amount is meant exactly; one left as it was may be the
+          // percentage's amount rounded to the cent.
+          let isTyped = plannedAmount != item.plannedAmount
           item.plannedAmount = plannedAmount
+          item.dropPercentageUnlessItGivesTheAmount(on: snapshot.netSalary, within: isTyped ? 0.000_001 : 0.01)
+          item.title = title
           item.pillar = draft.pillar
           item.categoryId = draft.categoryId
           item.splitMode = draft.splitMode

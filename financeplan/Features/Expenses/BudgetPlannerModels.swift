@@ -139,6 +139,16 @@ struct BudgetPlanItem: Identifiable, Equatable {
     categoryName?.lowercased() == "subscriptions"
   }
 
+  /// The server stores salary times percentage for a percentage item and
+  /// ignores the amount sent. When that would give another amount than this
+  /// one, as after a reallocation or a new salary, the item becomes a fixed one.
+  mutating func dropPercentageUnlessItGivesTheAmount(on netSalary: Double, within tolerance: Double) {
+    guard targetType == .percentageIncome else { return }
+    if let incomePercentage, abs(netSalary * incomePercentage / 100 - plannedAmount) <= tolerance { return }
+    targetType = .fixed
+    incomePercentage = nil
+  }
+
   /// The whole item, as the backend needs it to create or replace one.
   func request(snapshotId: String) -> BudgetPlanItemRequest {
     BudgetPlanItemRequest(
