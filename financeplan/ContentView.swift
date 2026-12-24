@@ -240,7 +240,7 @@ public struct ContentView: View {
       if hasRestoredSession {
         applyAuthenticatedState()
       } else {
-        handleSessionInvalidation()
+        handleSessionInvalidation(sessionEnded: false)
       }
 
       withAnimation(.easeInOut(duration: 0.4)) {
@@ -330,7 +330,11 @@ public struct ContentView: View {
     }
   }
 
-  private func handleSessionInvalidation() {
+  /// `sessionEnded` is false for a launch that finds nobody signed in.
+  private func handleSessionInvalidation(sessionEnded: Bool = true) {
+    if sessionEnded {
+      pushNotificationsCoordinator.sessionDidEnd(whileSignedIn: isAuthenticated)
+    }
     isAuthenticated = false
     appCover.isSignedIn = false
     requiresInitialStockImport = false
@@ -356,14 +360,15 @@ public struct ContentView: View {
     guard
       launchCompleted,
       isAuthenticated,
-      !appLockManager.isLocked,
       !requiresInitialStockImport,
       !requiresOnboardingQuestionnaire
     else {
       return
     }
 
-    guard let route = pushNotificationsCoordinator.consumePendingNotificationRoute() else {
+    guard let route = pushNotificationsCoordinator.nextRoute(
+      lock: appLockManager, isAuthenticated: appCover.isSignedIn, isLockEnabled: useFaceID
+    ) else {
       return
     }
 
