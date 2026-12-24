@@ -516,7 +516,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dá um título e um valor acima de 0 a cada despesa selecionada, ou desmarca-a."
+            "value" : "Dê um título e um valor acima de 0 a cada despesa selecionada, ou desmarque-a."
           }
         }
       }
@@ -4535,7 +4535,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“%@” não é um número. Corrige-o e tenta novamente."
+            "value" : "“%@” não é um número. Corrija-o e tente novamente."
           }
         }
       }
@@ -10520,7 +10520,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Introduz um valor válido, como 2500 ou 2500,50."
+            "value" : "Introduza um valor válido, como 2500 ou 2500,50."
           }
         }
       }
