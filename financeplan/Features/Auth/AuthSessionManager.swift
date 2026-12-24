@@ -53,7 +53,9 @@ final class AuthSessionManager: AuthSessionManaging, @unchecked Sendable {
       let token = try await validAccessToken()
       return !(token?.isEmpty ?? true)
     } catch {
-      return false
+      // A refresh that failed for lack of a connection leaves the session in
+      // place, so the user is still signed in. A rejected one has cleared it.
+      return await hasUsableRefreshToken(now: nowProvider())
     }
   }
 
@@ -151,7 +153,9 @@ final class AuthSessionManager: AuthSessionManaging, @unchecked Sendable {
     do {
       return try await task.value
     } catch {
-      if clearSessionOnFailure {
+      // Only the server refusing the token ends the session. Offline, timeouts
+      // and server faults say nothing about it, and the next call tries again.
+      if clearSessionOnFailure, (error as? AuthHTTPClient.RefreshError)?.isRejection == true {
         await clearSession(notify: true)
       }
       throw error

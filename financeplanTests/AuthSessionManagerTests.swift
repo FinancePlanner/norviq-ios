@@ -258,6 +258,229 @@ final class AuthSessionManagerTests: XCTestCase {
     XCTAssertEqual(store.currentUserID, "")
   }
 
+  // MARK: - A refresh that fails
+
+  /// Every way a refresh can fail without the server refusing the token.
+  private static let temporaryFailures: [(name: String, reply: RefreshReply)] = [
+    ("offline", .failure(URLError(.notConnectedToInternet))),
+    ("timeout", .failure(URLError(.timedOut))),
+    ("connection lost", .failure(URLError(.networkConnectionLost))),
+    ("cancelled request", .failure(URLError(.cancelled))),
+    ("cancelled task", .failure(CancellationError())),
+    ("500 with a message", .status(500, #"{"error":"internal error"}"#)),
+    ("503 without a body", .status(503, "")),
+    ("429", .status(429, #"{"error":"slow down"}"#)),
+    ("a login page instead of JSON", .status(200, "<html></html>"))
+  ]
+
+  private static let rejections: [(name: String, reply: RefreshReply)] = [
+    ("401 with a message", .status(401, #"{"error":"invalid refresh token"}"#)),
+    ("401 without a body", .status(401, "")),
+    ("400 with a message", .status(400, #"{"error":"bad request"}"#)),
+    ("400 without a body", .status(400, ""))
+  ]
+
+  func testExpiredToken_WhenRefreshFailsTemporarily_KeepsTheSession() async {
+    for (name, reply) in Self.temporaryFailures {
+      let scene = makeScene(reply: reply)
+
+      await assertThrows(name) { _ = try await scene.manager.validAccessToken() }
+
+      scene.assertSessionKept(name)
+    }
+  }
+
+  func testForcedRefresh_WhenItFailsTemporarily_KeepsTheSession() async {
+    for (name, reply) in Self.temporaryFailures {
+      let scene = makeScene(reply: reply)
+
+      await assertThrows(name) { _ = try await scene.manager.refreshAccessToken() }
+
+      scene.assertSessionKept(name)
+    }
+  }
+
+  func testExpiredToken_WhenServerRejectsTheRefreshToken_ClearsTheSession() async {
+    for (name, reply) in Self.rejections {
+      let scene = makeScene(reply: reply)
+
+      await assertThrows(name) { _ = try await scene.manager.validAccessToken() }
+
+      scene.assertSessionCleared(name)
+    }
+  }
+
+  func testForcedRefresh_WhenServerRejectsTheRefreshToken_ClearsTheSession() async {
+    for (name, reply) in Self.rejections {
+      let scene = makeScene(reply: reply)
+
+      await assertThrows(name) { _ = try await scene.manager.refreshAccessToken() }
+
+      scene.assertSessionCleared(name)
+    }
+  }
+
+  func testForcedRefresh_WithoutAUsableRefreshToken_ClearsTheSession() async {
+    let scene = makeScene(reply: .failure(URLError(.notConnectedToInternet)))
+    scene.store.refreshTokenExpiresAt = scene.now.addingTimeInterval(-5)
+
+    await assertThrows("expired refresh token") { _ = try await scene.manager.refreshAccessToken() }
+
+    scene.assertSessionCleared("expired refresh token")
+  }
+
+  /// The error reaches the screen, so it must not say the session expired.
+  func testExpiredToken_WhenOffline_ThrowsTheNetworkError() async {
+    let scene = makeScene(reply: .failure(URLError(.notConnectedToInternet)))
+
+    do {
+      _ = try await scene.manager.validAccessToken()
+      XCTFail("Expected the refresh to fail")
+    } catch {
+      XCTAssertEqual((error as? URLError)?.code, .notConnectedToInternet, "\(error)")
+    }
+  }
+
+  func testLaunchOffline_WithAnExpiredToken_StaysSignedIn() async {
+    let scene = makeScene(reply: .failure(URLError(.notConnectedToInternet)))
+
+    let restored = await scene.manager.restoreSessionIfNeeded()
+
+    XCTAssertTrue(restored)
+    scene.assertSessionKept("launch offline")
+  }
+
+  func testLaunch_WhenServerRejectsTheRefreshToken_SignsOut() async {
+    let scene = makeScene(reply: .status(401, #"{"error":"invalid refresh token"}"#))
+
+    let restored = await scene.manager.restoreSessionIfNeeded()
+
+    XCTAssertFalse(restored)
+    scene.assertSessionCleared("launch, rejected")
+  }
+
+  func testLaunch_WithoutASession_IsSignedOut() async {
+    let scene = makeScene(reply: .failure(URLError(.notConnectedToInternet)))
+    await scene.store.clearSession()
+
+    let restored = await scene.manager.restoreSessionIfNeeded()
+
+    XCTAssertFalse(restored)
+  }
+
+  func testAfterAnOfflineFailure_TheNextCallRefreshes() async throws {
+    let scene = makeScene(reply: .failure(URLError(.notConnectedToInternet)))
+    await assertThrows("offline") { _ = try await scene.manager.validAccessToken() }
+
+    let refreshed = AuthResponse(
+      token: makeJWT(userID: UUID(), expiresAt: scene.now.addingTimeInterval(3600)),
+      userId: UUID(),
+      expiresIn: 3600,
+      refreshToken: "refresh-456",
+      refreshExpiresIn: 86_400,
+      username: "valid_user",
+      email: "user@example.com",
+      dateOfBirth: Date(timeIntervalSince1970: 946684800)
+    )
+    scene.network.reply = .status(200, try XCTUnwrap(String(data: JSONEncoder().encode(refreshed), encoding: .utf8)))
+
+    let token = try await scene.manager.validAccessToken()
+
+    XCTAssertEqual(token, refreshed.token)
+    XCTAssertEqual(scene.store.refreshToken, "refresh-456")
+  }
+
+  private enum RefreshReply: Sendable {
+    case status(Int, String)
+    case failure(Error)
+  }
+
+  nonisolated private final class NetworkStub: HTTPClientSession, @unchecked Sendable {
+    var reply: RefreshReply
+    init(reply: RefreshReply) { self.reply = reply }
+
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+      switch reply {
+      case let .status(code, body):
+        let url = try XCTUnwrap(request.url)
+        let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: code, httpVersion: nil, headerFields: nil))
+        return (Data(body.utf8), response)
+      case let .failure(error):
+        throw error
+      }
+    }
+  }
+
+  /// Counts the notification that sends the app to the sign-in screen.
+  private final class SignOutCounter: NSObject {
+    private(set) var count = 0
+
+    override init() {
+      super.init()
+      NotificationCenter.default.addObserver(
+        self,
+        selector: #selector(signedOut),
+        name: .authSessionDidInvalidate,
+        object: nil
+      )
+    }
+
+    @objc private func signedOut() { count += 1 }
+  }
+
+  /// A signed-in user whose access token has expired, with the real auth
+  /// client on a stubbed network.
+  private struct Scene {
+    let now: Date
+    let store: SessionStoreMock
+    let network: NetworkStub
+    let manager: AuthSessionManager
+    let signOuts: SignOutCounter
+
+    @MainActor
+    func assertSessionKept(_ name: String, line: UInt = #line) {
+      XCTAssertFalse(store.authToken.isEmpty, "\(name): access token", line: line)
+      XCTAssertEqual(store.refreshToken, "refresh-123", "\(name): refresh token", line: line)
+      XCTAssertEqual(store.currentUserID, "user-123", "\(name): user", line: line)
+      XCTAssertEqual(signOuts.count, 0, "\(name): sign-outs", line: line)
+    }
+
+    @MainActor
+    func assertSessionCleared(_ name: String, line: UInt = #line) {
+      XCTAssertEqual(store.authToken, "", "\(name): access token", line: line)
+      XCTAssertEqual(store.refreshToken, "", "\(name): refresh token", line: line)
+      XCTAssertEqual(signOuts.count, 1, "\(name): sign-outs", line: line)
+    }
+  }
+
+  private func makeScene(reply: RefreshReply) -> Scene {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let store = SessionStoreMock()
+    store.authToken = makeJWT(userID: UUID(), expiresAt: now.addingTimeInterval(-10))
+    store.refreshToken = "refresh-123"
+    store.refreshTokenExpiresAt = now.addingTimeInterval(7200)
+    store.currentUserID = "user-123"
+    let network = NetworkStub(reply: reply)
+    return Scene(
+      now: now,
+      store: store,
+      network: network,
+      manager: AuthSessionManager(
+        authService: AuthService(environmentManager: AppEnvironmentManager(), session: network),
+        sessionStore: store,
+        nowProvider: { now }
+      ),
+      signOuts: SignOutCounter()
+    )
+  }
+
+  private func assertThrows(_ name: String, line: UInt = #line, _ body: () async throws -> Void) async {
+    do {
+      try await body()
+      XCTFail("\(name): expected an error", line: line)
+    } catch {}
+  }
+
   private func makeJWT(userID: UUID, expiresAt: Date) -> String {
     let header = ["alg": "none", "typ": "JWT"]
     let payload: [String: Any] = [
