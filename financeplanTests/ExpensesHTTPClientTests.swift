@@ -241,6 +241,98 @@ final class ExpensesHTTPClientTests: XCTestCase {
     XCTAssertEqual(result.userSharePercent, 60)
   }
 
+  // MARK: - Plan item fields the form does not show
+
+  /// The backend replaces every field with what it receives and reads a
+  /// missing one as its default, so each request has to carry the whole item.
+  private static let wholeItem = BudgetPlanItemRequest(
+    snapshotId: "snap-123",
+    title: "ETF Monthly",
+    plannedAmount: 400,
+    pillar: .futureYou,
+    categoryId: "cat-1",
+    splitMode: .shared,
+    userSharePercent: 60,
+    targetType: .percentageIncome,
+    incomePercentage: 12.5,
+    thresholdOverride: 90,
+    allocationKind: .investmentContribution,
+    reallocationEligible: true,
+    destinationFinancialGoalId: "goal-1",
+    destinationPortfolioListId: "list-1"
+  )
+
+  private func assertCarriesWholeItem(_ json: [String: Any], line: UInt = #line) {
+    XCTAssertEqual(json as NSDictionary, [
+      "snapshot_id": "snap-123",
+      "title": "ETF Monthly",
+      "planned_amount": 400,
+      "pillar": "futureYou",
+      "category_id": "cat-1",
+      "split_mode": "shared",
+      "user_share_percent": 60,
+      "target_type": "percentageIncome",
+      "income_percentage": 12.5,
+      "threshold_override": 90,
+      "allocation_kind": "investmentContribution",
+      "reallocation_eligible": true,
+      "destination_financial_goal_id": "goal-1",
+      "destination_portfolio_list_id": "list-1"
+    ] as NSDictionary, line: line)
+  }
+
+  private func respondWithPlanItem(to request: URLRequest) throws -> (Data, HTTPURLResponse) {
+    let response = BudgetPlanItemResponse(
+      id: "item-1", snapshotId: "snap-123", title: "ETF Monthly", plannedAmount: 400, pillar: .futureYou
+    )
+    return (
+      try JSONEncoder.stockPlanShared.encode(response),
+      try XCTUnwrap(HTTPURLResponse(url: XCTUnwrap(request.url), statusCode: 200, httpVersion: nil, headerFields: nil))
+    )
+  }
+
+  func testUpdatePlanItem_SendsTheWholeItem() async throws {
+    MockURLProtocol.handler = { request in
+      XCTAssertEqual(request.httpMethod, "PATCH")
+      XCTAssertEqual(request.url?.path, "/v1/budget/items/item-1")
+      self.assertCarriesWholeItem(try self.jsonBody(from: request))
+      return try self.respondWithPlanItem(to: request)
+    }
+
+    _ = try await client.updatePlanItem(itemId: "item-1", payload: Self.wholeItem)
+  }
+
+  func testCreatePlanItem_SendsTheWholeItem() async throws {
+    MockURLProtocol.handler = { request in
+      XCTAssertEqual(request.httpMethod, "POST")
+      self.assertCarriesWholeItem(try self.jsonBody(from: request))
+      return try self.respondWithPlanItem(to: request)
+    }
+
+    _ = try await client.createPlanItem(payload: Self.wholeItem)
+  }
+
+  func testPlanItem_LeavesOutFieldsWithoutAValue() async throws {
+    MockURLProtocol.handler = { request in
+      let json = try self.jsonBody(from: request)
+      XCTAssertEqual(json["target_type"] as? String, "fixed")
+      XCTAssertEqual(json["allocation_kind"] as? String, "expense")
+      XCTAssertEqual(json["reallocation_eligible"] as? Bool, false)
+      for key in [
+        "category_id", "income_percentage", "threshold_override",
+        "destination_financial_goal_id", "destination_portfolio_list_id"
+      ] {
+        XCTAssertNil(json[key], key)
+      }
+      return try self.respondWithPlanItem(to: request)
+    }
+
+    _ = try await client.updatePlanItem(
+      itemId: "item-1",
+      payload: BudgetPlanItemRequest(snapshotId: "snap-123", title: "Rent", plannedAmount: 700, pillar: .fundamentals)
+    )
+  }
+
   // MARK: - Update Expense
 
   func testUpdateExpense_SendsSnakeCasePayload() async throws {

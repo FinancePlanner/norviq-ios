@@ -527,7 +527,14 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
           categoryId: $0.categoryId,
           categoryName: $0.categoryName,
           splitMode: $0.splitMode,
-          userSharePercent: $0.userSharePercent
+          userSharePercent: $0.userSharePercent,
+          targetType: $0.targetType,
+          incomePercentage: $0.incomePercentage,
+          thresholdOverride: $0.thresholdOverride,
+          allocationKind: $0.allocationKind,
+          reallocationEligible: $0.reallocationEligible,
+          destinationFinancialGoalId: $0.destinationFinancialGoalId,
+          destinationPortfolioListId: $0.destinationPortfolioListId
         )
       }
     )
@@ -545,16 +552,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
             let createdSnap = try await expensesService.createBudgetSnapshot(request: req)
 
             for item in template.items {
-                let itemReq = BudgetPlanItemRequest(
-                  snapshotId: createdSnap.id,
-                  title: item.title,
-                  plannedAmount: item.plannedAmount,
-                  pillar: item.pillar,
-                  categoryId: item.categoryId,
-                  splitMode: item.splitMode,
-                  userSharePercent: item.userSharePercent
-                )
-                _ = try await expensesService.createPlanItem(payload: itemReq)
+                _ = try await expensesService.createPlanItem(payload: item.request(snapshotId: createdSnap.id))
             }
             await load(force: true)
             notifyDataDidChange()
@@ -679,6 +677,10 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
     }
 
     let plannedAmount = max(draft.plannedAmount, 0)
+    // The item as loaded, with the fields the form does not show.
+    let loadedItem = draft.itemID.flatMap { itemID in
+      monthlySnapshots.lazy.flatMap(\.items).first { $0.id == itemID }
+    }
     Task {
       do {
         let snapshot = try await ensureSnapshotExistsForSelectedMonth()
@@ -699,15 +701,14 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
 
         if let itemID = draft.itemID {
           logger.debug("Attempting plan item update id=\(itemID.uuidString, privacy: .public) title=\(title, privacy: .public)")
-          let req = BudgetPlanItemRequest(
-            snapshotId: snapshotId.uuidString,
-            title: title,
-            plannedAmount: plannedAmount,
-            pillar: draft.pillar,
-            categoryId: draft.categoryId,
-            splitMode: draft.splitMode,
-            userSharePercent: draft.userSharePercent
-          )
+          var item = loadedItem ?? BudgetPlanItem(id: itemID, title: title, plannedAmount: plannedAmount, pillar: draft.pillar)
+          item.title = title
+          item.plannedAmount = plannedAmount
+          item.pillar = draft.pillar
+          item.categoryId = draft.categoryId
+          item.splitMode = draft.splitMode
+          item.userSharePercent = draft.userSharePercent
+          let req = item.request(snapshotId: snapshotId.uuidString)
           let updated = try await expensesService.updatePlanItem(itemId: itemID.uuidString, payload: req)
           if let mapped = mapPlanItemResponse(updated),
              let snapshotIndex = monthlySnapshots.firstIndex(where: { $0.id == targetSnapshotID }),
@@ -1208,7 +1209,14 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
       categoryId: item.categoryId,
       categoryName: categoryName,
       splitMode: item.splitMode,
-      userSharePercent: item.userSharePercent
+      userSharePercent: item.userSharePercent,
+      targetType: item.targetType,
+      incomePercentage: item.incomePercentage,
+      thresholdOverride: item.thresholdOverride,
+      allocationKind: item.allocationKind,
+      reallocationEligible: item.reallocationEligible,
+      destinationFinancialGoalId: item.destinationFinancialGoalId,
+      destinationPortfolioListId: item.destinationPortfolioListId
     )
   }
 

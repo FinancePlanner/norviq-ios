@@ -70,6 +70,30 @@ nonisolated struct GetSnapshotItemsEndpoint: Endpoint {
 
 // MARK: - Plan Items
 
+nonisolated private extension BudgetPlanItemRequest {
+    /// Every field, for create and update alike: the backend replaces the whole
+    /// item with what it receives, and reads a missing field as its default.
+    var parameters: Parameters {
+        var params: Parameters = [
+            "snapshot_id": snapshotId,
+            "title": title,
+            "planned_amount": plannedAmount,
+            "pillar": pillar.rawValue,
+            "split_mode": splitMode.rawValue,
+            "user_share_percent": userSharePercent,
+            "target_type": targetType.rawValue,
+            "allocation_kind": allocationKind.rawValue,
+            "reallocation_eligible": reallocationEligible
+        ]
+        if let categoryId { params["category_id"] = categoryId }
+        if let incomePercentage { params["income_percentage"] = incomePercentage }
+        if let thresholdOverride { params["threshold_override"] = thresholdOverride }
+        if let destinationFinancialGoalId { params["destination_financial_goal_id"] = destinationFinancialGoalId }
+        if let destinationPortfolioListId { params["destination_portfolio_list_id"] = destinationPortfolioListId }
+        return params
+    }
+}
+
 nonisolated struct GetAllPlanItemsEndpoint: Endpoint {
     typealias Response = [BudgetPlanItemResponse]
     var method: HTTPMethod { .get }
@@ -85,14 +109,7 @@ nonisolated struct CreatePlanItemEndpoint: Endpoint {
     var path: String { "/v1/budget/items" }
     var decoder: JSONDecoder { .stockPlanShared }
     func asParameters() throws -> Parameters {
-        [
-            "snapshot_id": payload.snapshotId,
-            "title": payload.title,
-            "planned_amount": payload.plannedAmount,
-            "pillar": payload.pillar.rawValue,
-            "split_mode": payload.splitMode.rawValue,
-            "user_share_percent": payload.userSharePercent
-        ]
+        payload.parameters
     }
 }
 
@@ -104,14 +121,7 @@ nonisolated struct UpdatePlanItemEndpoint: Endpoint {
     var path: String { "/v1/budget/items/\(itemId)" }
     var decoder: JSONDecoder { .stockPlanShared }
     func asParameters() throws -> Parameters {
-        [
-            "snapshot_id": payload.snapshotId,
-            "title": payload.title,
-            "planned_amount": payload.plannedAmount,
-            "pillar": payload.pillar.rawValue,
-            "split_mode": payload.splitMode.rawValue,
-            "user_share_percent": payload.userSharePercent
-        ]
+        payload.parameters
     }
 }
 

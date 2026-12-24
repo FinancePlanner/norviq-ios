@@ -860,6 +860,104 @@ final class BudgetPlannerViewModelTests: XCTestCase {
     XCTAssertEqual(mock.createPlanItemRequests.first?.title, "Rent")
   }
 
+  // MARK: - Fields the edit form does not show
+
+  private static let snapshotID = "11111111-1111-4111-8111-111111111111"
+  private static let itemID = "22222222-2222-4222-8222-222222222222"
+
+  /// A month with one item that uses every field the web app can set.
+  private func makeLoadedPlanner() async -> (BudgetPlannerViewModel, BudgetPlannerServiceMock) {
+    let mock = BudgetPlannerServiceMock()
+    mock.snapshotsResult = .success([
+      BudgetSnapshotResponse(id: Self.snapshotID, monthStart: "2026-04-01", netSalary: 3200, targetShares: [:])
+    ])
+    mock.itemsResult = .success([
+      BudgetPlanItemResponse(
+        id: Self.itemID,
+        snapshotId: Self.snapshotID,
+        title: "ETF",
+        plannedAmount: 400,
+        pillar: .futureYou,
+        categoryId: "cat-1",
+        splitMode: .shared,
+        userSharePercent: 60,
+        targetType: .percentageIncome,
+        incomePercentage: 12.5,
+        thresholdOverride: 90,
+        allocationKind: .investmentContribution,
+        reallocationEligible: true,
+        destinationFinancialGoalId: "goal-1",
+        destinationPortfolioListId: "list-1"
+      )
+    ])
+    let viewModel = BudgetPlannerViewModel(monthlySnapshots: [], activities: [], expensesService: mock)
+    await viewModel.load(force: true)
+    viewModel.selectMonth(makeMonth(2026, 4))
+    return (viewModel, mock)
+  }
+
+  private func assertKeepsHiddenFields(_ request: BudgetPlanItemRequest, line: UInt = #line) {
+    XCTAssertEqual(request.targetType, .percentageIncome, line: line)
+    XCTAssertEqual(request.incomePercentage, 12.5, line: line)
+    XCTAssertEqual(request.thresholdOverride, 90, line: line)
+    XCTAssertEqual(request.allocationKind, .investmentContribution, line: line)
+    XCTAssertTrue(request.reallocationEligible, line: line)
+    XCTAssertEqual(request.destinationFinancialGoalId, "goal-1", line: line)
+    XCTAssertEqual(request.destinationPortfolioListId, "list-1", line: line)
+  }
+
+  func testEditingAPlanItemKeepsTheFieldsTheFormDoesNotShow() async throws {
+    let (viewModel, mock) = await makeLoadedPlanner()
+    let item = try XCTUnwrap(viewModel.selectedMonthSnapshot?.items.first)
+
+    viewModel.addOrUpdatePlanItem(
+      BudgetPlanItemDraft(
+        itemID: item.id,
+        title: "World ETF",
+        plannedAmount: 450,
+        pillar: .fun,
+        categoryId: nil,
+        splitMode: .personal,
+        userSharePercent: 100
+      )
+    )
+    for _ in 0..<100 where mock.updatePlanItemRequests.isEmpty {
+      try? await Task.sleep(for: .milliseconds(20))
+    }
+
+    let request = try XCTUnwrap(mock.updatePlanItemRequests.first)
+    XCTAssertEqual(request.title, "World ETF")
+    XCTAssertEqual(request.plannedAmount, 450)
+    XCTAssertEqual(request.pillar, .fun)
+    XCTAssertNil(request.categoryId, "cleared in the form")
+    XCTAssertEqual(request.splitMode, .personal)
+    XCTAssertEqual(request.userSharePercent, 100)
+    assertKeepsHiddenFields(request)
+  }
+
+  func testCopyingThePlanToNextMonthKeepsTheWholeItem() async throws {
+    let (viewModel, mock) = await makeLoadedPlanner()
+    mock.createSnapshotResult = .success(
+      BudgetSnapshotResponse(
+        id: "33333333-3333-4333-8333-333333333333",
+        monthStart: "2026-05-01",
+        netSalary: 3200,
+        targetShares: [:]
+      )
+    )
+
+    viewModel.createNextMonthPlan()
+    for _ in 0..<100 where mock.createPlanItemRequests.isEmpty {
+      try? await Task.sleep(for: .milliseconds(20))
+    }
+
+    let request = try XCTUnwrap(mock.createPlanItemRequests.first)
+    XCTAssertEqual(request.snapshotId, "33333333-3333-4333-8333-333333333333")
+    XCTAssertEqual(request.title, "ETF")
+    XCTAssertEqual(request.categoryId, "cat-1")
+    assertKeepsHiddenFields(request)
+  }
+
   func testRecordExpenseInAnotherMonthSwitchesSelectedMonth() async {
     let mock = BudgetPlannerServiceMock()
     mock.createExpenseResult = .success(
@@ -1243,6 +1341,7 @@ private final class BudgetPlannerServiceMock: ExpensesServicing, @unchecked Send
   var createBudgetSnapshotRequests: [BudgetSnapshotRequest] = []
   var updateSnapshotRequests: [BudgetSnapshotRequest] = []
   var createPlanItemRequests: [BudgetPlanItemRequest] = []
+  var updatePlanItemRequests: [BudgetPlanItemRequest] = []
   var createExpenseRequests: [ExpenseRequest] = []
   var dismissedSuggestionIds: [String] = []
 
@@ -1294,7 +1393,8 @@ private final class BudgetPlannerServiceMock: ExpensesServicing, @unchecked Send
     return try createPlanItemResult.get()
   }
 
-  func updatePlanItem(itemId _: String, payload _: BudgetPlanItemRequest) async throws -> BudgetPlanItemResponse {
+  func updatePlanItem(itemId _: String, payload: BudgetPlanItemRequest) async throws -> BudgetPlanItemResponse {
+    updatePlanItemRequests.append(payload)
     throw MockPlannerError.notConfigured
   }
 
