@@ -228,7 +228,10 @@ final class ReceiptBatchImportViewModel {
         guard
           let amount = Self.parse(line.amount), amount > 0,
           !line.title.trimmingCharacters(in: .whitespaces).isEmpty
-        else { continue }
+        else {
+          errorMessage = String(localized: "Give every selected expense a title and an amount above 0, or deselect it.")
+          return
+        }
 
         items.append(
           ReceiptImportItem(

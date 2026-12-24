@@ -124,7 +124,7 @@ struct EditStockPositionSheet: View {
       FormActionBar(
         primaryLabel: isSaving ? "Saving…" : "Save changes",
         isLoading: isSaving,
-        isDisabled: isSaving || isDeleting
+        isDisabled: isSaving || isDeleting || currentDraft == nil
       ) {
         guard let currentDraft else { return }
         Task {

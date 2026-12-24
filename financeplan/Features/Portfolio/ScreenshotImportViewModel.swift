@@ -193,19 +193,13 @@ final class ScreenshotImportViewModel {
     errorMessage = nil
     defer { isCommitting = false }
 
-    let items = rows
-      .filter { $0.isIncluded && !$0.symbol.trimmingCharacters(in: .whitespaces).isEmpty }
-      .enumerated()
-      .map { index, row in
-        CsvImportPreviewItem(
-          line: index,
-          symbol: row.symbol.trimmingCharacters(in: .whitespaces).uppercased(),
-          shares: Self.parse(row.shares),
-          buyPrice: Self.parse(row.buyPrice),
-          buyDate: row.buyDate,
-          confidence: row.confidence
-        )
-      }
+    let items: [CsvImportPreviewItem]
+    do {
+      items = try selectedItems()
+    } catch {
+      errorMessage = error.localizedDescription
+      return
+    }
 
     guard !items.isEmpty else {
       errorMessage = "No positions selected to import."
@@ -229,6 +223,23 @@ final class ScreenshotImportViewModel {
       errorMessage = (error as? any LocalizedError)?.errorDescription
         ?? "Import failed. Check the rows and try again."
     }
+  }
+
+  /// A number left blank is sent as missing, for the server to report by row.
+  private func selectedItems() throws -> [CsvImportPreviewItem] {
+    try rows
+      .filter { $0.isIncluded && !$0.symbol.trimmingCharacters(in: .whitespaces).isEmpty }
+      .enumerated()
+      .map { index, row in
+        try CsvImportPreviewItem(
+          line: index,
+          symbol: row.symbol.trimmingCharacters(in: .whitespaces).uppercased(),
+          shares: MoneyInputParser.optional(row.shares) { Self.parse($0) },
+          buyPrice: MoneyInputParser.optional(row.buyPrice) { Self.parse($0) },
+          buyDate: row.buyDate,
+          confidence: row.confidence
+        )
+      }
   }
 
   static func parse(_ raw: String, locale: Locale = .current) -> Double? {

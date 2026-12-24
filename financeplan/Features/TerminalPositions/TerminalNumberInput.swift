@@ -44,10 +44,18 @@ struct TerminalNumberInput: Equatable {
 
   var text: String
   var unit: TerminalUnit
+  /// A percentage: a lone separator is always the decimal mark.
+  private var isRate = false
 
   init(text: String = "", unit: TerminalUnit = .none) {
     self.text = text
     self.unit = unit
+  }
+
+  static func percent(_ value: Double?, locale: Locale = .current) -> TerminalNumberInput {
+    var input = TerminalNumberInput(value: value, usesUnits: false, locale: locale)
+    input.isRate = true
+    return input
   }
 
   /// Prefills a field from a stored number. With `usesUnits`, it picks the
@@ -82,7 +90,10 @@ struct TerminalNumberInput: Equatable {
     if trimmed.contains("-") || trimmed.contains("\u{2212}") {
       return .negative
     }
-    guard let parsed = MoneyInputParser.parse(trimmed, locale: locale), parsed.isFinite else { return .invalid }
+    let parsed = isRate
+      ? MoneyInputParser.parseRate(trimmed, locale: locale)
+      : MoneyInputParser.parse(trimmed, locale: locale)
+    guard let parsed, parsed.isFinite else { return .invalid }
     return .value(parsed * unit.multiplier)
   }
 

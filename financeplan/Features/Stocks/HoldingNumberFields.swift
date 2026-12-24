@@ -6,14 +6,20 @@ struct HoldingNumberFields: Equatable {
   var quantity: String
   var price: String
 
+  init(quantity: String, price: String) {
+    self.quantity = quantity
+    self.price = price
+  }
+
   init(quantity: Double, price: Double, locale: Locale = .current) {
     self.quantity = MoneyInputParser.text(for: quantity, locale: locale)
     self.price = MoneyInputParser.text(for: price, locale: locale)
   }
 
+  /// Signed, so that a stored negative number keeps its minus.
   func parsed(locale: Locale = .current) -> (quantity: Double, price: Double)? {
-    guard let quantity = MoneyInputParser.parse(quantity, locale: locale),
-      let price = MoneyInputParser.parse(price, locale: locale) else { return nil }
+    guard let quantity = MoneyInputParser.parseSigned(quantity, locale: locale),
+      let price = MoneyInputParser.parseSigned(price, locale: locale) else { return nil }
     return (quantity, price)
   }
 }

@@ -4,7 +4,7 @@ import Factory
 import SwiftUI
 
 @MainActor
-private final class ForecastViewModel: ObservableObject {
+final class ForecastViewModel: ObservableObject {
   nonisolated deinit {}
 
   @Published var portfolios: [AutomationListOption] = []
@@ -37,9 +37,7 @@ private final class ForecastViewModel: ObservableObject {
     baseCurrency: String,
     horizon: Int,
     pathCount: Int,
-    income: Double?,
-    spending: Double?,
-    target: Double?,
+    amounts: ForecastAmountFields,
     incomeGrowth: Double,
     spendingGrowth: Double,
     inflation: Double,
@@ -49,6 +47,7 @@ private final class ForecastViewModel: ObservableObject {
     async
   {
     do {
+      let overrides = try amounts.values()
       let request = ForecastUpsertWire(
         name: name,
         baseCurrency: baseCurrency.uppercased(),
@@ -58,9 +57,9 @@ private final class ForecastViewModel: ObservableObject {
         annualIncomeGrowth: incomeGrowth / 100,
         annualSpendingGrowth: spendingGrowth / 100,
         inflationAssumption: inflation / 100,
-        monthlyIncomeOverride: income,
-        monthlySpendingOverride: spending,
-        targetAmount: target,
+        monthlyIncomeOverride: overrides.income,
+        monthlySpendingOverride: overrides.spending,
+        targetAmount: overrides.target,
         pathCount: pathCount
       )
       let definition = if let existingID {
@@ -158,9 +157,7 @@ struct NetWorthForecastScreen: View {
             baseCurrency: baseCurrency,
             horizon: horizon,
             pathCount: pathCount,
-            income: amounts.incomeValue(),
-            spending: amounts.spendingValue(),
-            target: amounts.targetValue(),
+            amounts: amounts,
             incomeGrowth: incomeGrowth,
             spendingGrowth: spendingGrowth,
             inflation: inflation,
@@ -292,9 +289,12 @@ struct ScreenConditionDraft: Identifiable {
     )
   }
 
-  /// Signed: "revenue growth above -5" is a valid condition.
-  func threshold(locale: Locale = .current) -> Double? {
-    MoneyInputParser.parseSigned(value, locale: locale)
+  /// Signed: "revenue growth above -5" is a valid condition. `unit` is the
+  /// catalog's for the metric: only a currency threshold can be grouped.
+  func threshold(unit: String?, locale: Locale = .current) -> Double? {
+    unit == "currency"
+      ? MoneyInputParser.parseSigned(value, locale: locale)
+      : MoneyInputParser.parseRate(value, locale: locale)
   }
 }
 
@@ -343,7 +343,7 @@ private final class ScreensViewModel: ObservableObject {
         let conditions = try group.conditions.map { condition in
           guard !condition.metric.isEmpty else { throw ValidationError.missingMetric }
           let isTrend = condition.comparison == "improving" || condition.comparison == "deteriorating"
-          let numericValue = isTrend ? nil : condition.threshold()
+          let numericValue = isTrend ? nil : condition.threshold(unit: catalog.first { $0.id == condition.metric }?.unit)
           if !isTrend, numericValue == nil {
             throw ValidationError.missingThreshold
           }

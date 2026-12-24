@@ -285,19 +285,21 @@ final class NumberFieldRoundTripTests: XCTestCase {
 
   // MARK: - Automation
 
-  func testForecastAmountsReadADecimalComma() {
+  func testForecastAmountsReadADecimalComma() throws {
     let fields = ForecastAmountFields(income: "2500,50", spending: "12,50", target: "")
-    XCTAssertEqual(fields.incomeValue(locale: portugal), 2_500.5)
-    XCTAssertEqual(fields.spendingValue(locale: portugal), 12.5)
-    XCTAssertNil(fields.targetValue(locale: portugal))
+    let values = try fields.values(locale: portugal)
+    XCTAssertEqual(values.income, 2_500.5)
+    XCTAssertEqual(values.spending, 12.5)
+    XCTAssertNil(values.target)
   }
 
-  func testForecastAmountsSurviveAnUntouchedSave() {
+  func testForecastAmountsSurviveAnUntouchedSave() throws {
     for locale in locales {
       let fields = ForecastAmountFields(income: 1.234, spending: nil, target: 1_234_567.891, locale: locale)
-      XCTAssertEqual(fields.incomeValue(locale: locale), 1.234, locale.identifier)
-      XCTAssertNil(fields.spendingValue(locale: locale), locale.identifier)
-      XCTAssertEqual(fields.targetValue(locale: locale), 1_234_567.891, locale.identifier)
+      let values = try fields.values(locale: locale)
+      XCTAssertEqual(values.income, 1.234, locale.identifier)
+      XCTAssertNil(values.spending, locale.identifier)
+      XCTAssertEqual(values.target, 1_234_567.891, locale.identifier)
     }
   }
 
@@ -305,13 +307,25 @@ final class NumberFieldRoundTripTests: XCTestCase {
     for locale in locales {
       for value in [0.125, -0.125, -5, 1_234.5] {
         let wire = ScreenConditionWire(id: "c1", metric: "roe", comparison: "less_than", period: "annual", value: value)
-        XCTAssertEqual(
-          ScreenConditionDraft(wire, locale: locale).threshold(locale: locale), value, "\(value) in \(locale.identifier)"
-        )
+        for unit in ["percent", "ratio", "currency"] {
+          XCTAssertEqual(
+            ScreenConditionDraft(wire, locale: locale).threshold(unit: unit, locale: locale), value,
+            "\(value) \(unit) in \(locale.identifier)"
+          )
+        }
       }
     }
-    XCTAssertEqual(ScreenConditionDraft(value: "12,50").threshold(locale: portugal), 12.5)
-    XCTAssertNil(ScreenConditionDraft(value: "").threshold(locale: portugal))
+    XCTAssertEqual(ScreenConditionDraft(value: "12,50").threshold(unit: "currency", locale: portugal), 12.5)
+    XCTAssertNil(ScreenConditionDraft(value: "").threshold(unit: "currency", locale: portugal))
+    XCTAssertNil(ScreenConditionDraft(value: "12,,50").threshold(unit: "currency", locale: portugal))
+  }
+
+  /// "Growth above 1.125" is a rate; only a price or market cap is grouped.
+  func testOnlyACurrencyThresholdReadsALoneDotAsGrouping() {
+    let draft = ScreenConditionDraft(value: "1.125")
+    XCTAssertEqual(draft.threshold(unit: "currency", locale: portugal), 1_125)
+    XCTAssertEqual(draft.threshold(unit: "percent", locale: portugal), 1.125)
+    XCTAssertEqual(draft.threshold(unit: "ratio", locale: portugal), 1.125)
   }
 
   /// The targets are one text field in a fixed format where the comma separates

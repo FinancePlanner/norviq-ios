@@ -147,11 +147,9 @@ struct ManualImportScreen: View {
 
   private func submitManualImport() {
     errorToast = nil
-    let positions = viewModel.buildPositions()
     Task {
       do {
-        try await viewModel.importPositions(positions)
-        onDone(positions)
+        onDone(try await viewModel.importEntries())
       } catch {
         errorToast = .error(
           (error as? LocalizedError)?.errorDescription

@@ -48,7 +48,7 @@ struct EditCryptoHoldingSheet: View {
                     Button("Save") {
                         save()
                     }
-                    .disabled(fields.quantity.isEmpty || fields.price.isEmpty || isSaving)
+                    .disabled(fields.parsed() == nil || isSaving)
                 }
             }
             .overlay {

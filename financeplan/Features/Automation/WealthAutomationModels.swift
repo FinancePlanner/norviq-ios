@@ -219,8 +219,8 @@ nonisolated struct NotificationReadWire: Codable, Sendable {
 
 nonisolated struct EmptyAutomationBody: Codable, Sendable {}
 
-/// The three optional amounts of the forecast editor, as typed. Blank or
-/// unreadable text means "no override".
+/// The three optional amounts of the forecast editor, as typed. Blank means
+/// "no override"; text that cannot be read is an error.
 struct ForecastAmountFields: Equatable {
   var income = ""
   var spending = ""
@@ -239,16 +239,11 @@ struct ForecastAmountFields: Equatable {
     self.init(income: text(income), spending: text(spending), target: text(target))
   }
 
-  func incomeValue(locale: Locale = .current) -> Double? {
-    MoneyInputParser.parseSigned(income, locale: locale)
-  }
-
-  func spendingValue(locale: Locale = .current) -> Double? {
-    MoneyInputParser.parseSigned(spending, locale: locale)
-  }
-
-  func targetValue(locale: Locale = .current) -> Double? {
-    MoneyInputParser.parseSigned(target, locale: locale)
+  func values(locale: Locale = .current) throws -> (income: Double?, spending: Double?, target: Double?) {
+    func value(_ text: String) throws -> Double? {
+      try MoneyInputParser.optional(text) { MoneyInputParser.parseSigned($0, locale: locale) }
+    }
+    return try (value(income), value(spending), value(target))
   }
 }
 

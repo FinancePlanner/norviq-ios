@@ -155,13 +155,18 @@ import SwiftUI
   }
 
   func saveRiskProfile(holdingID: UUID?, category: String, sector: String, region: String, benchmark: String,
-                       manualValue: Double?, duration: Double?, convexity: Double?) async {
+                       manualValue: String, duration: String, convexity: String, locale: Locale = .current) async {
     guard let holdingID else { errorMessage = "Choose a holding for the risk profile."; return }
     do {
+      let manualValue = try MoneyInputParser.optional(manualValue) { MoneyInputParser.parseSigned($0, locale: locale) }
+      let duration = try MoneyInputParser.optional(duration) { MoneyInputParser.parseRate($0, locale: locale) }
+      let convexity = try MoneyInputParser.optional(convexity) { MoneyInputParser.parseRate($0, locale: locale) }
       let value = try await service.saveRiskProfile(holdingID: holdingID, assetCategory: category,
         sector: sector.nilIfScenarioBlank, region: region.nilIfScenarioBlank, benchmarkProxy: benchmark.nilIfScenarioBlank,
         manualValue: manualValue, duration: duration, convexity: convexity)
       riskProfiles.removeAll { $0.holdingId == holdingID }; riskProfiles.insert(value, at: 0)
+    } catch let error as UnreadableNumber {
+      errorMessage = error.localizedDescription
     } catch { errorMessage = "The holding risk profile could not be saved." }
   }
 
@@ -481,7 +486,7 @@ struct ScenarioPlanningScreen: View {
           TextField("Manual value (optional)", text: $riskManualValue).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
           TextField("Duration (optional)", text: $riskDuration).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
           TextField("Convexity (optional)", text: $riskConvexity).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
-          Button("Save risk profile") { Task { await model.saveRiskProfile(holdingID: riskHoldingID, category: riskCategory, sector: riskSector, region: riskRegion, benchmark: riskBenchmark, manualValue: MoneyInputParser.parseSigned(riskManualValue), duration: MoneyInputParser.parseSigned(riskDuration), convexity: MoneyInputParser.parseSigned(riskConvexity)) } }.buttonStyle(.borderedProminent)
+          Button("Save risk profile") { Task { await model.saveRiskProfile(holdingID: riskHoldingID, category: riskCategory, sector: riskSector, region: riskRegion, benchmark: riskBenchmark, manualValue: riskManualValue, duration: riskDuration, convexity: riskConvexity) } }.buttonStyle(.borderedProminent)
           ForEach(model.riskProfiles) { profile in HStack { Text(profile.assetCategory.replacingOccurrences(of: "_", with: " ").capitalized); Spacer(); Button("Delete", role: .destructive) { Task { await model.deleteRiskProfile(profile) } } } }
         }.padding(.top, 12)
       }
@@ -714,8 +719,8 @@ struct ScenarioPlanningScreen: View {
       model.errorMessage = error.localizedDescription
       return
     }
-    guard let rateShift = MoneyInputParser.parseSigned(rateShiftBps), (-5000...5000).contains(rateShift),
-          let volatility = MoneyInputParser.parseSigned(volatilityMultiplier), (0...10).contains(volatility) else {
+    guard let rateShift = MoneyInputParser.parseRate(rateShiftBps), (-5000...5000).contains(rateShift),
+          let volatility = MoneyInputParser.parseRate(volatilityMultiplier), (0...10).contains(volatility) else {
       model.errorMessage = "Rate shift or volatility multiplier is outside the supported range."
       return
     }
@@ -865,6 +870,6 @@ func parseScenarioScopedShock(
   let percentage = percentage.trimmingCharacters(in: .whitespacesAndNewlines)
   if target.isEmpty, percentage.isEmpty { return (nil, nil) }
   guard !target.isEmpty, !percentage.isEmpty else { throw ScenarioScopedShockError.incomplete }
-  guard let value = MoneyInputParser.parseSigned(percentage, locale: locale), (-100...100).contains(value) else { throw ScenarioScopedShockError.invalidPercentage }
+  guard let value = MoneyInputParser.parseRate(percentage, locale: locale), (-100...100).contains(value) else { throw ScenarioScopedShockError.invalidPercentage }
   return (target, value / 100)
 }

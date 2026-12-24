@@ -29,15 +29,33 @@ final class ManualImportViewModel: ObservableObject {
     }
   }
 
+  /// The rows that can be imported as they stand.
   func buildPositions(locale: Locale = .current) -> [ImportedPosition] {
     entries.compactMap { entry in
       let symbol = entry.symbol.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines).uppercased()
       guard !symbol.isEmpty else { return nil }
-      let qty = MoneyInputParser.parseSigned(entry.quantity, locale: locale) ?? 0
-      let price = MoneyInputParser.parseSigned(entry.price, locale: locale) ?? 0
-      guard qty > 0 else { return nil }
-      return ImportedPosition(symbol: symbol, quantity: qty, price: price)
+      guard let numbers = try? Self.numbers(of: entry, locale: locale), numbers.quantity > 0 else { return nil }
+      return ImportedPosition(symbol: symbol, quantity: numbers.quantity, price: numbers.price)
     }
+  }
+
+  /// A number not filled in counts as 0, as its placeholder shows.
+  private static func numbers(of entry: ManualEntry, locale: Locale) throws -> (quantity: Double, price: Double) {
+    func value(_ text: String) throws -> Double {
+      try MoneyInputParser.optional(text) { MoneyInputParser.parseSigned($0, locale: locale) } ?? 0
+    }
+    return try (value(entry.quantity), value(entry.price))
+  }
+
+  /// Imports every filled-in row, or nothing at all when a number in one of
+  /// them cannot be read.
+  func importEntries(locale: Locale = .current) async throws -> [ImportedPosition] {
+    for entry in entries {
+      _ = try Self.numbers(of: entry, locale: locale)
+    }
+    let positions = buildPositions(locale: locale)
+    try await importPositions(positions)
+    return positions
   }
 
   func importPositions(
