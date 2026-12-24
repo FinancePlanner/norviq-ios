@@ -807,7 +807,11 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
 
   @discardableResult
   func updateExpenseAndWait(expenseID: UUID, _ draft: BudgetActivityDraft) async -> Bool {
-    guard let prepared = prepareExpenseForSave(draft) else { return false }
+    guard let original = activities.first(where: { $0.id == expenseID }) else {
+      errorMessage = String(localized: "This expense could not be found. Refresh and try again.")
+      return false
+    }
+    guard let prepared = prepareExpenseForSave(draft.keepingHiddenFields(of: original)) else { return false }
     return await persistExpenseUpdate(expenseID: expenseID, prepared: prepared)
   }
 
@@ -908,7 +912,9 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
         userSharePercent: prepared.draft.userSharePercent,
         foreignAmount: prepared.draft.foreignAmount,
         foreignCurrency: prepared.draft.foreignCurrency,
-        exchangeRate: prepared.draft.exchangeRate
+        exchangeRate: prepared.draft.exchangeRate,
+        notes: prepared.draft.notes,
+        receiptMetadata: prepared.draft.receiptMetadata
       )
       let updated = try await expensesService.updateExpense(expenseId: expenseID.uuidString, payload: req)
       if let mapped = mapExpenseResponse(updated) {
@@ -1225,11 +1231,14 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
       pillar: expense.pillar,
       occurredOn: occurredOn,
       linkedPlanItemID: expense.linkedPlanItemId.flatMap(UUID.init(uuidString:)),
+      categoryId: expense.categoryId,
       splitMode: expense.splitMode,
       userSharePercent: expense.userSharePercent,
       foreignAmount: expense.foreignAmount,
       foreignCurrency: expense.foreignCurrency,
-      exchangeRate: expense.exchangeRate
+      exchangeRate: expense.exchangeRate,
+      notes: expense.notes,
+      receiptMetadata: expense.receiptMetadata
     )
   }
 

@@ -198,21 +198,10 @@ nonisolated struct UpdateExpenseEndpoint: Endpoint {
     var method: HTTPMethod { .patch }
     var path: String { "/v1/expenses/\(expenseId)" }
     var decoder: JSONDecoder { .stockPlanShared }
+    /// All of it: the server clears what is missing.
     func asParameters() throws -> Parameters {
-        var params: Parameters = [
-            "title": payload.title,
-            "amount": payload.amount,
-            "pillar": payload.pillar.rawValue,
-            "occurred_on": payload.occurredOn,
-            "split_mode": payload.splitMode.rawValue,
-            "user_share_percent": payload.userSharePercent
-        ]
-        if let linkedPlanItemId = payload.linkedPlanItemId { params["linked_plan_item_id"] = linkedPlanItemId }
-        if let categoryId = payload.categoryId { params["category_id"] = categoryId }
-        if let fa = payload.foreignAmount { params["foreign_amount"] = fa }
-        if let fc = payload.foreignCurrency { params["foreign_currency"] = fc }
-        if let rate = payload.exchangeRate { params["exchange_rate"] = rate }
-        return params
+        let data = try JSONEncoder.stockPlanShared.encode(payload)
+        return try JSONSerialization.jsonObject(with: data) as? Parameters ?? [:]
     }
 }
 
