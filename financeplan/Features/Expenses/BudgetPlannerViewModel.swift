@@ -702,6 +702,13 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
         if let itemID = draft.itemID {
           logger.debug("Attempting plan item update id=\(itemID.uuidString, privacy: .public) title=\(title, privacy: .public)")
           var item = loadedItem ?? BudgetPlanItem(id: itemID, title: title, plannedAmount: plannedAmount, pillar: draft.pillar)
+          // The server works out a percentage item's amount itself and ignores
+          // the one sent, so a typed amount only sticks on a fixed item. The
+          // form shows two decimals: less than a cent off means untouched.
+          if item.targetType == .percentageIncome, abs(plannedAmount - item.plannedAmount) > 0.0055 {
+            item.targetType = .fixed
+            item.incomePercentage = nil
+          }
           item.title = title
           item.plannedAmount = plannedAmount
           item.pillar = draft.pillar

@@ -869,14 +869,14 @@ final class BudgetPlannerViewModelTests: XCTestCase {
   private func makeLoadedPlanner() async -> (BudgetPlannerViewModel, BudgetPlannerServiceMock) {
     let mock = BudgetPlannerServiceMock()
     mock.snapshotsResult = .success([
-      BudgetSnapshotResponse(id: Self.snapshotID, monthStart: "2026-04-01", netSalary: 3200, targetShares: [:])
+      BudgetSnapshotResponse(id: Self.snapshotID, monthStart: "2026-04-01", netSalary: 3333, targetShares: [:])
     ])
     mock.itemsResult = .success([
       BudgetPlanItemResponse(
         id: Self.itemID,
         snapshotId: Self.snapshotID,
         title: "ETF",
-        plannedAmount: 400,
+        plannedAmount: 416.625,
         pillar: .futureYou,
         categoryId: "cat-1",
         splitMode: .shared,
@@ -897,8 +897,6 @@ final class BudgetPlannerViewModelTests: XCTestCase {
   }
 
   private func assertKeepsHiddenFields(_ request: BudgetPlanItemRequest, line: UInt = #line) {
-    XCTAssertEqual(request.targetType, .percentageIncome, line: line)
-    XCTAssertEqual(request.incomePercentage, 12.5, line: line)
     XCTAssertEqual(request.thresholdOverride, 90, line: line)
     XCTAssertEqual(request.allocationKind, .investmentContribution, line: line)
     XCTAssertTrue(request.reallocationEligible, line: line)
@@ -906,7 +904,7 @@ final class BudgetPlannerViewModelTests: XCTestCase {
     XCTAssertEqual(request.destinationPortfolioListId, "list-1", line: line)
   }
 
-  func testEditingAPlanItemKeepsTheFieldsTheFormDoesNotShow() async throws {
+  private func requestAfterEditing(amount: Double) async throws -> BudgetPlanItemRequest {
     let (viewModel, mock) = await makeLoadedPlanner()
     let item = try XCTUnwrap(viewModel.selectedMonthSnapshot?.items.first)
 
@@ -914,7 +912,7 @@ final class BudgetPlannerViewModelTests: XCTestCase {
       BudgetPlanItemDraft(
         itemID: item.id,
         title: "World ETF",
-        plannedAmount: 450,
+        plannedAmount: amount,
         pillar: .fun,
         categoryId: nil,
         splitMode: .personal,
@@ -924,15 +922,37 @@ final class BudgetPlannerViewModelTests: XCTestCase {
     for _ in 0..<100 where mock.updatePlanItemRequests.isEmpty {
       try? await Task.sleep(for: .milliseconds(20))
     }
+    return try XCTUnwrap(mock.updatePlanItemRequests.first)
+  }
 
-    let request = try XCTUnwrap(mock.updatePlanItemRequests.first)
-    XCTAssertEqual(request.title, "World ETF")
-    XCTAssertEqual(request.plannedAmount, 450)
-    XCTAssertEqual(request.pillar, .fun)
-    XCTAssertNil(request.categoryId, "cleared in the form")
-    XCTAssertEqual(request.splitMode, .personal)
-    XCTAssertEqual(request.userSharePercent, 100)
-    assertKeepsHiddenFields(request)
+  /// The amount as the form hands it back when nobody touched it: the item's
+  /// 416.625 shown with two decimals.
+  func testEditingAPlanItemKeepsTheFieldsTheFormDoesNotShow() async throws {
+    for untouched in [416.625, 416.62, 416.63] {
+      let request = try await requestAfterEditing(amount: untouched)
+
+      XCTAssertEqual(request.title, "World ETF")
+      XCTAssertEqual(request.pillar, .fun)
+      XCTAssertNil(request.categoryId, "cleared in the form")
+      XCTAssertEqual(request.splitMode, .personal)
+      XCTAssertEqual(request.userSharePercent, 100)
+      XCTAssertEqual(request.targetType, .percentageIncome, "\(untouched)")
+      XCTAssertEqual(request.incomePercentage, 12.5, "\(untouched)")
+      assertKeepsHiddenFields(request)
+    }
+  }
+
+  /// The server works a percentage item's amount out itself and ignores the
+  /// one sent, so a typed amount only sticks on a fixed item.
+  func testEditingTheAmountOfAPercentageItemMakesItFixed() async throws {
+    for typed in [450, 416.64, 0] {
+      let request = try await requestAfterEditing(amount: typed)
+
+      XCTAssertEqual(request.plannedAmount, typed)
+      XCTAssertEqual(request.targetType, .fixed, "\(typed)")
+      XCTAssertNil(request.incomePercentage, "\(typed)")
+      assertKeepsHiddenFields(request)
+    }
   }
 
   func testCopyingThePlanToNextMonthKeepsTheWholeItem() async throws {
@@ -955,6 +975,8 @@ final class BudgetPlannerViewModelTests: XCTestCase {
     XCTAssertEqual(request.snapshotId, "33333333-3333-4333-8333-333333333333")
     XCTAssertEqual(request.title, "ETF")
     XCTAssertEqual(request.categoryId, "cat-1")
+    XCTAssertEqual(request.targetType, .percentageIncome)
+    XCTAssertEqual(request.incomePercentage, 12.5)
     assertKeepsHiddenFields(request)
   }
 
