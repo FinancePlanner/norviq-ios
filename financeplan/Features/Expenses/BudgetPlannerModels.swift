@@ -91,6 +91,15 @@ struct BudgetPlanItem: Identifiable, Equatable {
   var categoryName: String?
   var splitMode: ExpenseSplitMode
   var userSharePercent: Double
+  // Set on the web or by a budget reallocation. No form here shows them, but
+  // saving an item replaces all of it, so they are kept to be sent back.
+  var targetType: BudgetTargetType
+  var incomePercentage: Double?
+  var thresholdOverride: Double?
+  var allocationKind: BudgetAllocationKind
+  var reallocationEligible: Bool
+  var destinationFinancialGoalId: String?
+  var destinationPortfolioListId: String?
 
   init(
     id: UUID = UUID(),
@@ -100,7 +109,14 @@ struct BudgetPlanItem: Identifiable, Equatable {
     categoryId: String? = nil,
     categoryName: String? = nil,
     splitMode: ExpenseSplitMode = .personal,
-    userSharePercent: Double = 100
+    userSharePercent: Double = 100,
+    targetType: BudgetTargetType = .fixed,
+    incomePercentage: Double? = nil,
+    thresholdOverride: Double? = nil,
+    allocationKind: BudgetAllocationKind = .expense,
+    reallocationEligible: Bool = false,
+    destinationFinancialGoalId: String? = nil,
+    destinationPortfolioListId: String? = nil
   ) {
     self.id = id
     self.title = title
@@ -110,10 +126,47 @@ struct BudgetPlanItem: Identifiable, Equatable {
     self.categoryName = categoryName
     self.splitMode = splitMode
     self.userSharePercent = userSharePercent
+    self.targetType = targetType
+    self.incomePercentage = incomePercentage
+    self.thresholdOverride = thresholdOverride
+    self.allocationKind = allocationKind
+    self.reallocationEligible = reallocationEligible
+    self.destinationFinancialGoalId = destinationFinancialGoalId
+    self.destinationPortfolioListId = destinationPortfolioListId
   }
 
   var isSubscription: Bool {
     categoryName?.lowercased() == "subscriptions"
+  }
+
+  /// The server stores salary times percentage for a percentage item and
+  /// ignores the amount sent. When that would give another amount than this
+  /// one, as after a reallocation or a new salary, the item becomes a fixed one.
+  mutating func dropPercentageUnlessItGivesTheAmount(on netSalary: Double, within tolerance: Double) {
+    guard targetType == .percentageIncome else { return }
+    if let incomePercentage, abs(netSalary * incomePercentage / 100 - plannedAmount) <= tolerance { return }
+    targetType = .fixed
+    incomePercentage = nil
+  }
+
+  /// The whole item, as the backend needs it to create or replace one.
+  func request(snapshotId: String) -> BudgetPlanItemRequest {
+    BudgetPlanItemRequest(
+      snapshotId: snapshotId,
+      title: title,
+      plannedAmount: plannedAmount,
+      pillar: pillar,
+      categoryId: categoryId,
+      splitMode: splitMode,
+      userSharePercent: userSharePercent,
+      targetType: targetType,
+      incomePercentage: incomePercentage,
+      thresholdOverride: thresholdOverride,
+      allocationKind: allocationKind,
+      reallocationEligible: reallocationEligible,
+      destinationFinancialGoalId: destinationFinancialGoalId,
+      destinationPortfolioListId: destinationPortfolioListId
+    )
   }
 }
 
