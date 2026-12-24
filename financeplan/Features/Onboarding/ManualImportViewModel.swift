@@ -29,12 +29,12 @@ final class ManualImportViewModel: ObservableObject {
     }
   }
 
-  func buildPositions() -> [ImportedPosition] {
+  func buildPositions(locale: Locale = .current) -> [ImportedPosition] {
     entries.compactMap { entry in
       let symbol = entry.symbol.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines).uppercased()
       guard !symbol.isEmpty else { return nil }
-      let qty = Double(entry.quantity.replacingOccurrences(of: ",", with: "")) ?? 0
-      let price = Double(entry.price.replacingOccurrences(of: ",", with: "")) ?? 0
+      let qty = MoneyInputParser.parseSigned(entry.quantity, locale: locale) ?? 0
+      let price = MoneyInputParser.parseSigned(entry.price, locale: locale) ?? 0
       guard qty > 0 else { return nil }
       return ImportedPosition(symbol: symbol, quantity: qty, price: price)
     }

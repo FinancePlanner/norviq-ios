@@ -219,12 +219,57 @@ nonisolated struct NotificationReadWire: Codable, Sendable {
 
 nonisolated struct EmptyAutomationBody: Codable, Sendable {}
 
+/// The three optional amounts of the forecast editor, as typed. Blank or
+/// unreadable text means "no override".
+struct ForecastAmountFields: Equatable {
+  var income = ""
+  var spending = ""
+  var target = ""
+
+  init(income: String = "", spending: String = "", target: String = "") {
+    self.income = income
+    self.spending = spending
+    self.target = target
+  }
+
+  init(income: Double?, spending: Double?, target: Double?, locale: Locale = .current) {
+    func text(_ value: Double?) -> String {
+      value.map { MoneyInputParser.text(for: $0, locale: locale) } ?? ""
+    }
+    self.init(income: text(income), spending: text(spending), target: text(target))
+  }
+
+  func incomeValue(locale: Locale = .current) -> Double? {
+    MoneyInputParser.parseSigned(income, locale: locale)
+  }
+
+  func spendingValue(locale: Locale = .current) -> Double? {
+    MoneyInputParser.parseSigned(spending, locale: locale)
+  }
+
+  func targetValue(locale: Locale = .current) -> Double? {
+    MoneyInputParser.parseSigned(target, locale: locale)
+  }
+}
+
 nonisolated enum RebalanceTargetsParser {
   enum ValidationError: LocalizedError {
     case invalidTargets
     var errorDescription: String? {
       "Enter targets like AAPL:60, MSFT:30, cash:10 and total 100%."
     }
+  }
+
+  /// The targets as `parse` reads them. A fixed format in every region: the
+  /// comma separates entries, so a weight can only use a dot.
+  static func text(for targets: [RebalanceTargetWire]) -> String {
+    let format = FloatingPointFormatStyle<Double>.number
+      .precision(.fractionLength(0 ... 6))
+      .grouping(.never)
+      .locale(Locale(identifier: "en_US_POSIX"))
+    return targets
+      .map { "\($0.symbol ?? "cash"):\(($0.targetWeight * 100).formatted(format))" }
+      .joined(separator: ", ")
   }
 
   static func parse(_ raw: String) throws -> [RebalanceTargetWire] {

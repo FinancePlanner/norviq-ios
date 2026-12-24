@@ -22,7 +22,7 @@ enum MoneyInputParser {
       return Double(filtered)
     }
 
-    let decimalMark = locale.decimalSeparator.flatMap(\.first)
+    let decimalMark = decimalMark(for: locale)
     let groupingMark = locale.groupingSeparator.flatMap(\.first)
     let distinctSeparators = Set(separatorIndexes.map { characters[$0] })
 
@@ -67,5 +67,65 @@ enum MoneyInputParser {
     }
     guard normalized != ".", !normalized.isEmpty else { return nil }
     return Double(normalized)
+  }
+}
+
+// MARK: - Signed fields, prefills and typing
+
+extension MoneyInputParser {
+  /// `parse`, for fields where a minus means something: `parse` drops it, so a
+  /// stored -5 would be read back as 5. Also for forms that refuse a negative
+  /// amount, which can only do so if they get to see it.
+  static func parseSigned(_ raw: String, locale: Locale = .current) -> Double? {
+    guard let magnitude = parse(raw, locale: locale) else { return nil }
+    let sign = raw.trimmingCharacters(in: .whitespacesAndNewlines).first
+    return sign == "-" || sign == "\u{2212}" ? -magnitude : magnitude
+  }
+
+  /// The text to prefill a number field with: exactly what `parse` reads back
+  /// as `value` in the same locale.
+  ///
+  /// `String(value)` always writes a dot, which a Portuguese phone reads as
+  /// grouping ("0.125" becomes 125), and turns 0.00000001 into "1e-08".
+  /// `.formatted()` rounds. This writes every digit the number has, with the
+  /// locale's decimal mark, no grouping and no exponent.
+  static func text(for value: Double, locale: Locale = .current) -> String {
+    guard value.isFinite else { return "" }
+    let mark = String(decimalMark(for: locale))
+    // `description` is the shortest text that reads back as the same Double.
+    let parts = value.magnitude.description.split(separator: "e", maxSplits: 1)
+    let mantissa = parts[0].split(separator: ".", maxSplits: 1)
+    let exponent = parts.count > 1 ? Int(parts[1]) ?? 0 : 0
+    var digits = mantissa.joined()
+    var pointIndex = mantissa[0].count + exponent
+    if pointIndex < 1 {
+      digits = String(repeating: "0", count: 1 - pointIndex) + digits
+      pointIndex = 1
+    }
+    digits += String(repeating: "0", count: max(0, pointIndex - digits.count))
+
+    var fraction = digits.dropFirst(pointIndex)
+    while fraction.last == "0" {
+      fraction.removeLast()
+    }
+    let sign = value < 0 ? "-" : ""
+    return sign + digits.prefix(pointIndex) + (fraction.isEmpty ? "" : mark + fraction)
+  }
+
+  /// Cleans an amount as it is typed: digits and separators only, and at most
+  /// `maximumFractionDigits` after the decimal mark. Separators are left as
+  /// typed, because which one is the decimal mark is `parse`'s call.
+  static func filtered(_ input: String, maximumFractionDigits: Int = 2, locale: Locale = .current) -> String {
+    let text = input.filter { $0.isNumber || $0 == "," || $0 == "." }
+    guard let last = text.lastIndex(where: { $0 == "," || $0 == "." }), text[last] == decimalMark(for: locale) else {
+      return text
+    }
+    return String(text[...last]) + text[text.index(after: last)...].prefix(maximumFractionDigits)
+  }
+
+  /// "," or ".", the two marks `parse` understands. A locale with another mark
+  /// (Arabic "٫") reads and writes a dot.
+  private static func decimalMark(for locale: Locale) -> Character {
+    locale.decimalSeparator == "," ? "," : "."
   }
 }

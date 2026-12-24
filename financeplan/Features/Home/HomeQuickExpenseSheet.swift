@@ -152,7 +152,7 @@ struct HomeQuickExpenseSheet: View {
 
   private func applyReceiptDraft(_ draft: ReceiptDraft) {
     if let total = draft.total {
-      amountText = String(format: "%.2f", total)
+      amountText = MoneyInputParser.text(for: total)
     }
     if let merchant = draft.merchant, !merchant.isEmpty {
       title = merchant

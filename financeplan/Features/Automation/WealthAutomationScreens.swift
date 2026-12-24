@@ -103,9 +103,7 @@ struct NetWorthForecastScreen: View {
   @State private var baseCurrency = "EUR"
   @State private var horizon = 120
   @State private var pathCount = 1_000
-  @State private var income = ""
-  @State private var spending = ""
-  @State private var target = ""
+  @State private var amounts = ForecastAmountFields()
   @State private var incomeGrowth = 2.0
   @State private var spendingGrowth = 2.0
   @State private var inflation = 2.0
@@ -141,9 +139,9 @@ struct NetWorthForecastScreen: View {
         TextField("Base currency", text: $baseCurrency).textInputAutocapitalization(.characters)
         Stepper("\(horizon) months", value: $horizon, in: 12...600, step: 12)
         Stepper("\(pathCount) simulation paths", value: $pathCount, in: 100...10_000, step: 100)
-        TextField("Monthly income override", text: $income).keyboardType(.decimalPad)
-        TextField("Monthly spending override", text: $spending).keyboardType(.decimalPad)
-        TextField("Target amount", text: $target).keyboardType(.decimalPad)
+        TextField("Monthly income override", text: $amounts.income).keyboardType(.decimalPad)
+        TextField("Monthly spending override", text: $amounts.spending).keyboardType(.decimalPad)
+        TextField("Target amount", text: $amounts.target).keyboardType(.decimalPad)
         LabeledContent("Income growth", value: incomeGrowth / 100, format: .percent.precision(.fractionLength(1)))
         Slider(value: $incomeGrowth, in: -10...20, step: 0.5)
         LabeledContent("Spending growth", value: spendingGrowth / 100, format: .percent.precision(.fractionLength(1)))
@@ -160,9 +158,9 @@ struct NetWorthForecastScreen: View {
             baseCurrency: baseCurrency,
             horizon: horizon,
             pathCount: pathCount,
-            income: Double(income),
-            spending: Double(spending),
-            target: Double(target),
+            income: amounts.incomeValue(),
+            spending: amounts.spendingValue(),
+            target: amounts.targetValue(),
             incomeGrowth: incomeGrowth,
             spendingGrowth: spendingGrowth,
             inflation: inflation,
@@ -221,17 +219,19 @@ struct NetWorthForecastScreen: View {
 
   private func edit(_ forecast: ForecastDefinitionWire) {
     editingID = forecast.id; selectedPortfolioID = forecast.portfolioListId; name = forecast.name; baseCurrency = forecast.baseCurrency
-    horizon = forecast.horizonMonths; pathCount = forecast.pathCount; income = forecast.monthlyIncomeOverride.map { String(
-      $0
-    ) } ?? ""
-    spending = forecast.monthlySpendingOverride.map { String($0) } ?? ""; target = forecast.targetAmount.map { String($0) } ?? ""
+    horizon = forecast.horizonMonths; pathCount = forecast.pathCount
+    amounts = ForecastAmountFields(
+      income: forecast.monthlyIncomeOverride,
+      spending: forecast.monthlySpendingOverride,
+      target: forecast.targetAmount
+    )
     incomeGrowth = forecast.annualIncomeGrowth * 100; spendingGrowth = forecast.annualSpendingGrowth * 100; inflation = forecast.inflationAssumption * 100
     includeCash = forecast.includeCash; includeCrypto = forecast.includeCrypto
   }
 
   private func resetEditor() {
     editingID = nil; name = "My forecast"; baseCurrency = model.defaults?.baseCurrency ?? "EUR"; horizon = 120; pathCount = 1_000
-    income = ""; spending = ""; target = ""; incomeGrowth = 2; spendingGrowth = 2; inflation = 2; includeCash = true; includeCrypto = false
+    amounts = ForecastAmountFields(); incomeGrowth = 2; spendingGrowth = 2; inflation = 2; includeCash = true; includeCrypto = false
   }
 }
 
@@ -266,7 +266,7 @@ private struct ForecastResultSection: View {
   }
 }
 
-private struct ScreenConditionDraft: Identifiable {
+struct ScreenConditionDraft: Identifiable {
   let id: UUID
   var metric: String
   var comparison: String
@@ -281,6 +281,20 @@ private struct ScreenConditionDraft: Identifiable {
     value: String = ""
   ) {
     self.id = id; self.metric = metric; self.comparison = comparison; self.period = period; self.value = value
+  }
+
+  init(_ wire: ScreenConditionWire, locale: Locale = .current) {
+    self.init(
+      metric: wire.metric,
+      comparison: wire.comparison,
+      period: wire.period,
+      value: wire.value.map { MoneyInputParser.text(for: $0, locale: locale) } ?? ""
+    )
+  }
+
+  /// Signed: "revenue growth above -5" is a valid condition.
+  func threshold(locale: Locale = .current) -> Double? {
+    MoneyInputParser.parseSigned(value, locale: locale)
   }
 }
 
@@ -329,7 +343,7 @@ private final class ScreensViewModel: ObservableObject {
         let conditions = try group.conditions.map { condition in
           guard !condition.metric.isEmpty else { throw ValidationError.missingMetric }
           let isTrend = condition.comparison == "improving" || condition.comparison == "deteriorating"
-          let numericValue = isTrend ? nil : Double(condition.value)
+          let numericValue = isTrend ? nil : condition.threshold()
           if !isTrend, numericValue == nil {
             throw ValidationError.missingThreshold
           }
@@ -534,12 +548,7 @@ struct SmartScreeningScreen: View {
     editingID = screen.id; name = screen.name; selectedListIDs = Set(screen.watchlistListIds); logicalOperator = screen.logicalOperator; alerts = screen.alertsEnabled
     groups = screen.groups.map { group in .init(
       logicalOperator: group.logicalOperator,
-      conditions: group.conditions.map { .init(
-        metric: $0.metric,
-        comparison: $0.comparison,
-        period: $0.period,
-        value: $0.value.map { String($0) } ?? ""
-      ) }
+      conditions: group.conditions.map { ScreenConditionDraft($0) }
     ) }
   }
 
@@ -715,9 +724,7 @@ struct RebalancingRulesScreen: View {
     await model.select(id)
     if let policy = model.policy {
       baseCurrency = policy.baseCurrency; cadence = policy.cadence; drift = (policy.driftThreshold ?? 0.05) * 100; enabled = policy.enabled
-      targets = policy.targets.map { "\($0.symbol ?? "cash"):\(($0.targetWeight * 100).formatted(.number.precision(.fractionLength(0...2))))" }.joined(
-        separator: ", "
-      )
+      targets = RebalanceTargetsParser.text(for: policy.targets)
     } else {
       baseCurrency = "EUR"; cadence = "quarterly"; drift = 5; targets = ""; enabled = true
     }

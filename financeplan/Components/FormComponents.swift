@@ -176,7 +176,7 @@ struct FormTextField: View {
         .focused($isFocused)
         .onChange(of: text) { _, newValue in
           if isCurrencyField {
-            text = formatCurrencyInput(newValue)
+            text = MoneyInputParser.filtered(newValue)
           }
         }
     }
@@ -189,28 +189,6 @@ struct FormTextField: View {
     )
     .clipShape(RoundedRectangle(cornerRadius: 8))
     .animation(.easeInOut(duration: 0.15), value: isFocused)
-  }
-
-  private func formatCurrencyInput(_ input: String) -> String {
-    let digits = input.filter { $0.isNumber || $0 == "." }
-    
-    guard !digits.isEmpty else { return "" }
-    
-    if let lastDotIndex = digits.lastIndex(of: ".") {
-      let beforeDot = digits[..<lastDotIndex]
-      let afterDot = digits[digits.index(after: lastDotIndex)...]
-      
-      let decimalPart = String(afterDot).prefix(2)
-      let wholePart = String(beforeDot)
-      
-      if decimalPart.isEmpty {
-        return wholePart + "."
-      } else {
-        return wholePart + "." + decimalPart
-      }
-    }
-    
-    return digits
   }
 }
 

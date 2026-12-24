@@ -392,7 +392,7 @@ struct RecurringTemplateEditorSheet: View {
     self.availableCategories = availableCategories
     self.onSave = onSave
     _title = State(initialValue: template?.title ?? "")
-    _amountText = State(initialValue: template.map { String($0.amount) } ?? "")
+    _amountText = State(initialValue: template.map { MoneyInputParser.text(for: $0.amount) } ?? "")
     _pillar = State(initialValue: template?.pillar ?? .fundamentals)
     _categoryId = State(initialValue: template?.categoryId)
     _frequency = State(initialValue: template?.frequency ?? .monthly)

@@ -226,25 +226,29 @@ struct EditStockValuationView: View {
   // MARK: - Validation & Save
 
   private var bearCase: (low: Double, high: Double)? {
-    priceRange(lowText: bearLow, highText: bearHigh)
+    Self.priceRange(lowText: bearLow, highText: bearHigh)
   }
 
   private var baseCase: (low: Double, high: Double)? {
-    priceRange(lowText: baseLow, highText: baseHigh)
+    Self.priceRange(lowText: baseLow, highText: baseHigh)
   }
 
   private var bullCase: (low: Double, high: Double)? {
-    priceRange(lowText: bullLow, highText: bullHigh)
+    Self.priceRange(lowText: bullLow, highText: bullHigh)
   }
 
   private var isValid: Bool {
     bearCase != nil && baseCase != nil && bullCase != nil
   }
 
-  private func priceRange(lowText: String, highText: String) -> (low: Double, high: Double)? {
+  static func priceRange(
+    lowText: String,
+    highText: String,
+    locale: Locale = .current
+  ) -> (low: Double, high: Double)? {
     guard
-      let low = Double(lowText.trimmingCharacters(in: .whitespacesAndNewlines)),
-      let high = Double(highText.trimmingCharacters(in: .whitespacesAndNewlines)),
+      let low = MoneyInputParser.parseSigned(lowText, locale: locale),
+      let high = MoneyInputParser.parseSigned(highText, locale: locale),
       low <= high
     else {
       return nil
@@ -283,8 +287,7 @@ struct EditStockValuationView: View {
     return trimmed.isEmpty ? nil : trimmed
   }
 
-  private static func stringValue(_ value: Double?) -> String {
-    guard let value else { return "" }
-    return String(value)
+  static func stringValue(_ value: Double?, locale: Locale = .current) -> String {
+    value.map { MoneyInputParser.text(for: $0, locale: locale) } ?? ""
   }
 }
