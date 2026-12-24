@@ -1534,7 +1534,7 @@ private struct PlanItemEditorSheet: View {
   }
 }
 
-private struct RecordSpendSheet: View {
+struct RecordSpendSheet: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.colorScheme) private var colorScheme
 
@@ -1597,7 +1597,7 @@ private struct RecordSpendSheet: View {
       initialValue: editingActivity?.occurredOn ?? prefill?.occurredOn ?? Self.defaultDate(for: selectedMonthStart)
     )
     _linkedPlanItemID = State(initialValue: editingActivity?.linkedPlanItemID)
-    _categoryId = State(initialValue: editingActivity == nil ? prefill?.categoryId : nil)
+    _categoryId = State(initialValue: Self.initialCategoryID(editing: editingActivity, prefill: prefill))
     _splitMode = State(initialValue: editingActivity?.splitMode ?? prefill?.splitMode ?? .personal)
     _userSharePercent = State(initialValue: editingActivity?.userSharePercent ?? prefill?.userSharePercent ?? defaultSharePercent)
   }
@@ -1804,6 +1804,10 @@ private struct RecordSpendSheet: View {
       userSharePercent = item.userSharePercent
     }
     .onChange(of: pillar) { _, _ in categoryId = nil }
+  }
+
+  static func initialCategoryID(editing activity: BudgetActivity?, prefill: BudgetActivityDraft?) -> String? {
+    activity.map(\.categoryId) ?? prefill?.categoryId
   }
 
   private var filteredItems: [BudgetPlanItem] {

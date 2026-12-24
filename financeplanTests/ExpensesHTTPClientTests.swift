@@ -279,6 +279,42 @@ final class ExpensesHTTPClientTests: XCTestCase {
     XCTAssertEqual(result.userSharePercent, 70)
   }
 
+  /// The server replaces the whole expense and reads a missing field as cleared.
+  func testUpdateExpense_SendsTheWholeExpense() async throws {
+    MockURLProtocol.handler = { request in
+      XCTAssertEqual(try self.jsonBody(from: request) as NSDictionary, [
+        "title": "Hotel",
+        "amount": 92,
+        "pillar": "fun",
+        "occurred_on": "2026-04-02",
+        "linked_plan_item_id": "item-1",
+        "category_id": "category-travel",
+        "split_mode": "shared",
+        "user_share_percent": 60,
+        "foreign_amount": 100,
+        "foreign_currency": "USD",
+        "exchange_rate": 0.92,
+        "notes": "Two nights",
+        "receipt_metadata": ["source": "qr", "merchant": "Hotel", "tax_identifier": "123456789", "vat_total": 5.2]
+      ] as NSDictionary)
+      let response = ExpenseResponse(id: "exp-1", title: "Hotel", amount: 92, pillar: .fun, occurredOn: "2026-04-02")
+      return (
+        try JSONEncoder.stockPlanShared.encode(response),
+        try XCTUnwrap(HTTPURLResponse(url: XCTUnwrap(request.url), statusCode: 200, httpVersion: nil, headerFields: nil))
+      )
+    }
+
+    _ = try await client.updateExpense(
+      expenseId: "exp-1",
+      payload: ExpenseRequest(
+        title: "Hotel", amount: 92, pillar: .fun, occurredOn: "2026-04-02",
+        linkedPlanItemId: "item-1", categoryId: "category-travel", splitMode: .shared, userSharePercent: 60,
+        foreignAmount: 100, foreignCurrency: "USD", exchangeRate: 0.92, notes: "Two nights",
+        receiptMetadata: ExpenseReceiptMetadata(source: .qr, merchant: "Hotel", taxIdentifier: "123456789", vatTotal: 5.2)
+      )
+    )
+  }
+
   // MARK: - Create Snapshot
 
   func testCreateSnapshot_SendsSnakeCasePayload() async throws {

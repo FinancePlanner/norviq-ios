@@ -124,11 +124,14 @@ struct BudgetActivity: Identifiable, Equatable {
   var pillar: BudgetPillar
   var occurredOn: Date
   var linkedPlanItemID: UUID?
+  var categoryId: String?
   var splitMode: ExpenseSplitMode
   var userSharePercent: Double
   var foreignAmount: Double?
   var foreignCurrency: String?
   var exchangeRate: Double?
+  var notes: String?
+  var receiptMetadata: ExpenseReceiptMetadata?
 
   init(
     id: UUID = UUID(),
@@ -137,11 +140,14 @@ struct BudgetActivity: Identifiable, Equatable {
     pillar: BudgetPillar,
     occurredOn: Date,
     linkedPlanItemID: UUID? = nil,
+    categoryId: String? = nil,
     splitMode: ExpenseSplitMode = .personal,
     userSharePercent: Double = 100,
     foreignAmount: Double? = nil,
     foreignCurrency: String? = nil,
-    exchangeRate: Double? = nil
+    exchangeRate: Double? = nil,
+    notes: String? = nil,
+    receiptMetadata: ExpenseReceiptMetadata? = nil
   ) {
     self.id = id
     self.title = title
@@ -149,11 +155,14 @@ struct BudgetActivity: Identifiable, Equatable {
     self.pillar = pillar
     self.occurredOn = occurredOn
     self.linkedPlanItemID = linkedPlanItemID
+    self.categoryId = categoryId
     self.splitMode = splitMode
     self.userSharePercent = userSharePercent
     self.foreignAmount = foreignAmount
     self.foreignCurrency = foreignCurrency
     self.exchangeRate = exchangeRate
+    self.notes = notes
+    self.receiptMetadata = receiptMetadata
   }
 }
 
@@ -334,6 +343,7 @@ struct BudgetActivityDraft: Sendable {
   var foreignAmount: Double?
   var foreignCurrency: String?
   var exchangeRate: Double?
+  var notes: String?
   var receiptMetadata: ExpenseReceiptMetadata?
 
   init(
@@ -348,6 +358,7 @@ struct BudgetActivityDraft: Sendable {
     foreignAmount: Double? = nil,
     foreignCurrency: String? = nil,
     exchangeRate: Double? = nil,
+    notes: String? = nil,
     receiptMetadata: ExpenseReceiptMetadata? = nil
   ) {
     self.title = title
@@ -361,7 +372,23 @@ struct BudgetActivityDraft: Sendable {
     self.foreignAmount = foreignAmount
     self.foreignCurrency = foreignCurrency
     self.exchangeRate = exchangeRate
+    self.notes = notes
     self.receiptMetadata = receiptMetadata
+  }
+
+  /// The server replaces the whole expense, so an edit has to send back what
+  /// the form does not show. The amount is the foreign amount times the rate:
+  /// with another amount, the foreign one follows at the same rate.
+  func keepingHiddenFields(of original: BudgetActivity) -> BudgetActivityDraft {
+    var draft = self
+    draft.notes = notes ?? original.notes
+    draft.receiptMetadata = receiptMetadata ?? original.receiptMetadata
+    if foreignAmount == nil, let foreign = original.foreignAmount, let rate = original.exchangeRate, rate > 0 {
+      draft.foreignAmount = amount == original.amount ? foreign : amount / rate
+      draft.foreignCurrency = original.foreignCurrency
+      draft.exchangeRate = rate
+    }
+    return draft
   }
 }
 

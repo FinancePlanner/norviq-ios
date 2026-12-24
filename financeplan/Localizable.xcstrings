@@ -2913,6 +2913,22 @@
         }
       }
     },
+    "This expense could not be found. Refresh and try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This expense could not be found. Refresh and try again."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível encontrar esta despesa. Atualize e tente novamente."
+          }
+        }
+      }
+    },
     "This export isn't available right now." : {
       "localizations" : {
         "en" : {
