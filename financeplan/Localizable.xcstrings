@@ -1021,6 +1021,22 @@
         }
       }
     },
+    "The metrics did not load, so this threshold can't be checked. Pull down to refresh and try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The metrics did not load, so this threshold can't be checked. Pull down to refresh and try again."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As métricas não carregaram, por isso não é possível verificar este limite. Puxe para baixo para atualizar e tente novamente."
+          }
+        }
+      }
+    },
     "The multiples disagree. Read each one." : {
       "localizations" : {
         "pt-PT" : {

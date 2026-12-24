@@ -291,14 +291,14 @@ struct ScreenConditionDraft: Identifiable {
 
   /// Signed: "revenue growth above -5" is a valid condition. `unit` is the
   /// catalog's for the metric: only a currency threshold can be grouped.
-  func threshold(unit: String?, locale: Locale = .current) -> Double? {
+  func threshold(unit: String, locale: Locale = .current) -> Double? {
     unit == "currency"
       ? MoneyInputParser.parseSigned(value, locale: locale)
       : MoneyInputParser.parseRate(value, locale: locale)
   }
 }
 
-private struct ScreenGroupDraft: Identifiable {
+struct ScreenGroupDraft: Identifiable {
   let id: UUID
   var logicalOperator: String
   var conditions: [ScreenConditionDraft]
@@ -309,7 +309,7 @@ private struct ScreenGroupDraft: Identifiable {
 }
 
 @MainActor
-private final class ScreensViewModel: ObservableObject {
+final class ScreensViewModel: ObservableObject {
   nonisolated deinit {}
 
   @Published var lists: [AutomationListOption] = []
@@ -343,9 +343,15 @@ private final class ScreensViewModel: ObservableObject {
         let conditions = try group.conditions.map { condition in
           guard !condition.metric.isEmpty else { throw ValidationError.missingMetric }
           let isTrend = condition.comparison == "improving" || condition.comparison == "deteriorating"
-          let numericValue = isTrend ? nil : condition.threshold(unit: catalog.first { $0.id == condition.metric }?.unit)
-          if !isTrend, numericValue == nil {
-            throw ValidationError.missingThreshold
+          var numericValue: Double?
+          if !isTrend {
+            guard let unit = catalog.first(where: { $0.id == condition.metric })?.unit else {
+              throw ValidationError.unknownUnit
+            }
+            numericValue = condition.threshold(unit: unit)
+            if numericValue == nil {
+              throw ValidationError.missingThreshold
+            }
           }
           return ScreenConditionWire(
             id: condition.id.uuidString,
@@ -391,9 +397,16 @@ private final class ScreensViewModel: ObservableObject {
   }
 
   enum ValidationError: LocalizedError {
-    case missingMetric, missingThreshold
+    case missingMetric, missingThreshold, unknownUnit
     var errorDescription: String? {
-      switch self { case .missingMetric: "Every condition needs a metric."; case .missingThreshold: "Numeric comparisons need a threshold." }
+      switch self {
+      case .missingMetric: "Every condition needs a metric."
+      case .missingThreshold: "Numeric comparisons need a threshold."
+      case .unknownUnit:
+        String(
+          localized: "The metrics did not load, so this threshold can't be checked. Pull down to refresh and try again."
+        )
+      }
     }
   }
 }

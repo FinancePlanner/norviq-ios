@@ -719,7 +719,7 @@ struct ScenarioPlanningScreen: View {
       model.errorMessage = error.localizedDescription
       return
     }
-    guard let rateShift = MoneyInputParser.parseRate(rateShiftBps), (-5000...5000).contains(rateShift),
+    guard let rateShift = parseScenarioRateShift(rateShiftBps),
           let volatility = MoneyInputParser.parseRate(volatilityMultiplier), (0...10).contains(volatility) else {
       model.errorMessage = "Rate shift or volatility multiplier is outside the supported range."
       return
@@ -859,6 +859,11 @@ private enum ScenarioScopedShockError: LocalizedError {
     case .invalidPercentage: "Scoped shock percentages must be between -100% and 100%."
     }
   }
+}
+
+/// Basis points are whole numbers, so "1,000" is a thousand, not one.
+func parseScenarioRateShift(_ text: String, locale: Locale = .current) -> Double? {
+  MoneyInputParser.parseSigned(text, locale: locale).flatMap { (-5000...5000).contains($0) ? $0 : nil }
 }
 
 func parseScenarioScopedShock(

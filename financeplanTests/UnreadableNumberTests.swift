@@ -296,7 +296,72 @@ final class UnreadableNumberTests: XCTestCase {
     XCTAssertEqual(offer.downPayment, 1_500)
   }
 
+  func testARateShiftIsAWholeNumberSoItsSeparatorGroups() {
+    XCTAssertEqual(parseScenarioRateShift("1,000", locale: unitedStates), 1_000)
+    XCTAssertEqual(parseScenarioRateShift("1.000", locale: portugal), 1_000)
+    XCTAssertEqual(parseScenarioRateShift("-1,000", locale: unitedStates), -1_000)
+    XCTAssertEqual(parseScenarioRateShift("-25", locale: portugal), -25)
+    XCTAssertEqual(parseScenarioRateShift("12.5", locale: unitedStates), 12.5)
+    XCTAssertNil(parseScenarioRateShift("6,000", locale: unitedStates), "above the limit")
+    XCTAssertNil(parseScenarioRateShift("abc", locale: unitedStates))
+  }
+
+  // MARK: - Smart screens
+
+  private func save(_ comparison: String, _ model: ScreensViewModel) async {
+    await model.save(
+      existingID: "s1", name: "Screen", listIDs: ["l1"], logicalOperator: "all",
+      groups: [.init(conditions: [.init(metric: "price", comparison: comparison, value: "50,000")])], alerts: false
+    )
+  }
+
+  /// Without the unit there is no telling whether "50,000" is grouped.
+  func testAThresholdIsNotSavedWhileItsUnitIsUnknown() async throws {
+    let service = AutomationService()
+    service.savedScreens = [
+      WatchlistScreenWire(
+        id: "s1", name: "Screen", watchlistListIds: ["l1"], logicalOperator: "all", groups: [], alertsEnabled: false,
+        lastEvaluatedAt: nil
+      )
+    ]
+    service.catalog = .failure(URLError(.notConnectedToInternet))
+    let model = ScreensViewModel(service: service)
+    await model.load()
+    XCTAssertEqual(model.screens.map(\.id), ["s1"], "the screens did load and can be edited")
+
+    await save("greater_than", model)
+    XCTAssertTrue(service.screenSaves.isEmpty, "\(service.screenSaves)")
+    let message = try XCTUnwrap(model.errorMessage)
+    XCTAssertNotEqual(message, AutomationService.Unused().localizedDescription)
+
+    // A trend has no number to misread.
+    await save("improving", model)
+    XCTAssertEqual(service.screenSaves.count, 1)
+
+    service.catalog = .success([
+      ScreenMetricWire(
+        id: "price", label: "Price", category: "price", supportedPeriods: ["annual"],
+        supportedComparisons: ["greater_than"], unit: "currency", favorableDirection: nil
+      )
+    ])
+    await model.load()
+    await save("greater_than", model)
+    XCTAssertEqual(service.screenSaves.count, 2)
+    XCTAssertEqual(service.screenSaves.last?.groups.first?.conditions.first?.value, MoneyInputParser.parse("50,000"))
+  }
+
   // MARK: - Holdings
+
+  /// The server adds a new holding to the one already there, so -5 would sell.
+  func testANewHoldingMustBeMoreThanZero() {
+    for text in ["-5", "0", "0,0", "\u{2212}0,5"] {
+      XCTAssertNil(HoldingNumberFields(quantity: text, price: "10").parsedAsNew(locale: portugal), text)
+      XCTAssertNil(HoldingNumberFields(quantity: "10", price: text).parsedAsNew(locale: portugal), text)
+    }
+    let fields = HoldingNumberFields(quantity: "0,5", price: "1.250,75")
+    XCTAssertEqual(fields.parsedAsNew(locale: portugal)?.quantity, 0.5)
+    XCTAssertEqual(fields.parsedAsNew(locale: portugal)?.price, 1_250.75)
+  }
 
   func testHoldingFieldsRefuseUnreadableTextAndKeepASign() {
     for text in unreadable + [""] {
@@ -401,7 +466,10 @@ private final class AutomationService: WealthAutomationServicing, @unchecked Sen
   nonisolated deinit {}
 
   private(set) var saves = 0
-  private struct Unused: Error {}
+  struct Unused: Error {}
+  var savedScreens: [WatchlistScreenWire] = []
+  var catalog: Result<[ScreenMetricWire], any Error> = .success([])
+  private(set) var screenSaves: [WatchlistScreenUpsertWire] = []
 
   func createForecast(portfolioID _: String, request _: ForecastUpsertWire) async throws -> ForecastDefinitionWire {
     saves += 1
@@ -419,10 +487,14 @@ private final class AutomationService: WealthAutomationServicing, @unchecked Sen
   func forecastDefaults() async throws -> ForecastDefaultsWire { throw Unused() }
   func deleteForecast(id _: String) async throws {}
   func runForecast(id _: String) async throws -> ForecastRunWire { throw Unused() }
-  func screens() async throws -> [WatchlistScreenWire] { [] }
-  func screenCatalog() async throws -> [ScreenMetricWire] { [] }
+  func screens() async throws -> [WatchlistScreenWire] { savedScreens }
+  func screenCatalog() async throws -> [ScreenMetricWire] { try catalog.get() }
   func createScreen(_: WatchlistScreenUpsertWire) async throws -> WatchlistScreenWire { throw Unused() }
-  func updateScreen(id _: String, request _: WatchlistScreenUpsertWire) async throws -> WatchlistScreenWire { throw Unused() }
+  func updateScreen(id _: String, request: WatchlistScreenUpsertWire) async throws -> WatchlistScreenWire {
+    screenSaves.append(request)
+    throw Unused()
+  }
+
   func deleteScreen(id _: String) async throws {}
   func evaluateScreen(id _: String) async throws -> ScreenEvaluationWire { throw Unused() }
   func screenHistory(id _: String) async throws -> [ScreenEvaluationWire] { [] }

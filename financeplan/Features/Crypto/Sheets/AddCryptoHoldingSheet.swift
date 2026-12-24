@@ -130,7 +130,7 @@ struct AddCryptoHoldingSheet: View {
     }
 
     private var numbers: (quantity: Double, price: Double)? {
-        HoldingNumberFields(quantity: quantity, price: buyPrice).parsed()
+        HoldingNumberFields(quantity: quantity, price: buyPrice).parsedAsNew()
     }
 
     private func save() {

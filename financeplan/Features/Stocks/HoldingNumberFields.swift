@@ -22,4 +22,10 @@ struct HoldingNumberFields: Equatable {
       let price = MoneyInputParser.parseSigned(price, locale: locale) else { return nil }
     return (quantity, price)
   }
+
+  /// For a new holding. The server adds it to one already held, so a negative
+  /// quantity would take some away.
+  func parsedAsNew(locale: Locale = .current) -> (quantity: Double, price: Double)? {
+    parsed(locale: locale).flatMap { $0.quantity > 0 && $0.price > 0 ? $0 : nil }
+  }
 }
