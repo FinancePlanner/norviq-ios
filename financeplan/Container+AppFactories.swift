@@ -40,7 +40,9 @@ extension Container {
   }
 
   var appLockManager: Factory<AppLockManaging> {
-    self { @MainActor in AppLockManager() }.singleton
+    self { @MainActor in
+      AppLockManager(hasSecurityCode: { self.securityCodeManager().isEnabled })
+    }.singleton
   }
 
   var earningsAudioPlayer: Factory<EarningsAudioPlayer> {

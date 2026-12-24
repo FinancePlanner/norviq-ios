@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import LocalAuthentication
+import Observation
 import Security
 
 enum AppDeviceAuthenticationResult: Equatable {
@@ -19,7 +20,12 @@ enum AppLockEnforcementResult: Equatable {
 @MainActor
 protocol AppLockManaging: AnyObject {
   var isLocked: Bool { get }
+  /// Starts a cold launch locked. Only the first call of the process counts.
+  func lockAtLaunch(hasRestoredSession: Bool, isEnabled: Bool)
   func appDidEnterBackground()
+  /// Locks when the grace window has passed, without asking: the screen is
+  /// covered at once, and `enforceIfNeeded` puts up the prompt.
+  func lockIfNeeded(isAuthenticated: Bool, isEnabled: Bool)
   func enforceIfNeeded(isAuthenticated: Bool, isEnabled: Bool) async -> AppLockEnforcementResult
   func authenticateDevice(localizedReason: String) async -> AppDeviceAuthenticationResult
   func unlock() async -> Bool
@@ -27,6 +33,7 @@ protocol AppLockManaging: AnyObject {
 }
 
 @MainActor
+@Observable
 final class AppLockManager: AppLockManaging {
   nonisolated deinit {}
 
@@ -39,23 +46,38 @@ final class AppLockManager: AppLockManaging {
   private let graceWindow: TimeInterval
   private let nowProvider: () -> Date
   private let contextFactory: () -> LAContext
+  private let hasSecurityCode: () -> Bool
   private var backgroundedAt: Date?
   /// One automatic prompt per return to the app. The prompt itself makes the
   /// app inactive and active again, so asking on every activation while locked
   /// would bring it straight back after a cancel.
   private var hasPromptedSinceReturn = false
   private var isPrompting = false
+  /// Changing the language rebuilds the root view, which restores the session
+  /// again. That is not a launch.
+  private var hasLaunched = false
 
   private(set) var isLocked = false
 
   init(
     graceWindow: TimeInterval = 30,
     nowProvider: @escaping () -> Date = Date.init,
-    contextFactory: @escaping () -> LAContext = LAContext.init
+    contextFactory: @escaping () -> LAContext = LAContext.init,
+    hasSecurityCode: @escaping () -> Bool = { false }
   ) {
     self.graceWindow = graceWindow
     self.nowProvider = nowProvider
     self.contextFactory = contextFactory
+    self.hasSecurityCode = hasSecurityCode
+  }
+
+  func lockAtLaunch(hasRestoredSession: Bool, isEnabled: Bool) {
+    guard !hasLaunched else { return }
+    hasLaunched = true
+    guard hasRestoredSession, isEnabled else { return }
+    // The setting is on by default, so a phone with no passcode gets here too.
+    // With no code either, nothing could unlock the app: start it open.
+    isLocked = canAuthenticateDevice || hasSecurityCode()
   }
 
   func appDidEnterBackground() {
@@ -70,22 +92,21 @@ final class AppLockManager: AppLockManaging {
     }
   }
 
-  func enforceIfNeeded(isAuthenticated: Bool, isEnabled: Bool) async -> AppLockEnforcementResult {
-    guard isAuthenticated else {
+  func lockIfNeeded(isAuthenticated: Bool, isEnabled: Bool) {
+    guard isAuthenticated, isEnabled else {
       clear()
-      return .notRequired
+      return
     }
-    guard isEnabled else {
-      clear()
-      return .notRequired
+    if !isLocked {
+      isLocked = shouldRequireUnlock()
     }
-    if isLocked {
-      guard !hasPromptedSinceReturn else { return .locked }
-    } else {
-      guard shouldRequireUnlock() else { return .notRequired }
-    }
+  }
 
-    isLocked = true
+  func enforceIfNeeded(isAuthenticated: Bool, isEnabled: Bool) async -> AppLockEnforcementResult {
+    lockIfNeeded(isAuthenticated: isAuthenticated, isEnabled: isEnabled)
+    guard isLocked else { return .notRequired }
+    guard !hasPromptedSinceReturn else { return .locked }
+
     hasPromptedSinceReturn = true
     switch await performUnlock(localizedReason: "Unlock Norviq") {
     case .unlocked:
@@ -94,7 +115,8 @@ final class AppLockManager: AppLockManaging {
     case .denied:
       return .locked
     case .requiresReauthentication:
-      return .requiresReauthentication
+      // The code still unlocks an app the device cannot.
+      return hasSecurityCode() ? .locked : .requiresReauthentication
     }
   }
 
@@ -130,6 +152,10 @@ final class AppLockManager: AppLockManaging {
     hasPromptedSinceReturn = false
   }
 
+  private var canAuthenticateDevice: Bool {
+    contextFactory().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
+  }
+
   private func shouldRequireUnlock() -> Bool {
     guard let backgroundedAt else {
       return false
@@ -154,7 +180,7 @@ final class AppLockManager: AppLockManaging {
       return success ? .unlocked : .denied
     } catch let laError as LAError {
       switch laError.code {
-      case .authenticationFailed, .userCancel, .userFallback, .systemCancel, .appCancel:
+      case .authenticationFailed, .userCancel, .userFallback, .systemCancel, .appCancel, .notInteractive:
         return .denied
       case .biometryLockout:
         return .denied

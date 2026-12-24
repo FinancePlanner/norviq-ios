@@ -23,7 +23,6 @@ public struct ContentView: View {
   @State private var requiresInitialStockImport: Bool
   @State private var requiresOnboardingQuestionnaire = false
   @State private var isUnlocking = false
-  @State private var isAppLocked = false
   @State private var securityCodeInput = ""
   @State private var securityCodeError: String?
   @State private var showSessionRecoveryAlert = false
@@ -37,6 +36,9 @@ public struct ContentView: View {
   private let sessionStore: AuthSessionStoring
   private let appLockManager: AppLockManaging
   private let securityCodeManager: SecurityCodeManaging
+
+  /// Read from the manager, so the overlay is up from the moment it locks.
+  private var isAppLocked: Bool { appLockManager.isLocked }
 
   public init() {
     let processInfo = ProcessInfo.processInfo
@@ -108,7 +110,6 @@ public struct ContentView: View {
                   isUnlocking = true
                   Task { @MainActor in
                     let unlocked = await appLockManager.unlock()
-                    isAppLocked = appLockManager.isLocked
                     if !unlocked {
                       sessionRecoveryMessage = "Authentication failed. Please try again or sign in again."
                     }
@@ -181,8 +182,12 @@ public struct ContentView: View {
       case .background:
         appLockManager.appDidEnterBackground()
       case .active:
+        // Before anything is awaited: billing waits for the network, and the
+        // screen must not be readable until it answers.
+        appLockManager.lockIfNeeded(isAuthenticated: isAuthenticated, isEnabled: useFaceID)
         recordReviewPromptAppOpen()
         Task {
+          await enforceAppLockIfNeeded()
           await pushNotificationsCoordinator.refreshAuthorizationStatus()
           if isAuthenticated {
             // Consent may have changed on another device (web settings).
@@ -193,7 +198,6 @@ public struct ContentView: View {
 
             await billingManager.refreshBillingContext()
           }
-          await enforceAppLockIfNeeded()
         }
       default:
         break
@@ -216,6 +220,9 @@ public struct ContentView: View {
       deliverPendingPushNotificationRouteIfPossible()
     }
     .onChange(of: requiresOnboardingQuestionnaire) { _, _ in
+      deliverPendingPushNotificationRouteIfPossible()
+    }
+    .onChange(of: isAppLocked) { _, _ in
       deliverPendingPushNotificationRouteIfPossible()
     }
     .onChange(of: launchCompleted) { _, _ in
@@ -266,7 +273,9 @@ public struct ContentView: View {
         try? await Task.sleep(for: splashDelay)
       }
 
-      if await authSessionManager.restoreSessionIfNeeded() {
+      let hasRestoredSession = await authSessionManager.restoreSessionIfNeeded()
+      appLockManager.lockAtLaunch(hasRestoredSession: hasRestoredSession, isEnabled: useFaceID)
+      if hasRestoredSession {
         applyAuthenticatedState()
       } else {
         handleSessionInvalidation()
@@ -303,6 +312,11 @@ public struct ContentView: View {
   private func applyAuthenticatedState() {
     isAuthenticated = true
     Task {
+      // The prompt needs the app in front. Otherwise becoming active asks.
+      if UIApplication.shared.applicationState == .active {
+        await enforceAppLockIfNeeded()
+        guard isAuthenticated else { return }
+      }
       let userID = await sessionStore.currentUserID
       let onboarding = Container.shared.onboardingStateStore()
       let server = await onboarding.refresh()
@@ -336,7 +350,6 @@ public struct ContentView: View {
 
       await billingManager.refreshBillingContext()
       pushNotificationsCoordinator.handleAuthenticatedSessionBecameActive()
-      await enforceAppLockIfNeeded()
       deliverPendingPushNotificationRouteIfPossible()
     }
   }
@@ -359,7 +372,6 @@ public struct ContentView: View {
     requiresInitialStockImport = false
     requiresOnboardingQuestionnaire = false
     hasRequestedLoginThisSession = false
-    isAppLocked = false
     securityCodeInput = ""
     securityCodeError = nil
     appLockManager.clear()
@@ -382,6 +394,8 @@ public struct ContentView: View {
     guard
       launchCompleted,
       isAuthenticated,
+      // Some routes open a sheet, which would sit above the lock.
+      !isAppLocked,
       !requiresInitialStockImport,
       !requiresOnboardingQuestionnaire
     else {
@@ -530,10 +544,6 @@ public struct ContentView: View {
       isAuthenticated: isAuthenticated,
       isEnabled: useFaceID
     )
-    // The manager's state, not this call's result: another call may have locked
-    // or unlocked while the prompt was up.
-    isAppLocked = appLockManager.isLocked
-
     if result == .requiresReauthentication {
       sessionRecoveryMessage = "Unable to validate device authentication. Please sign in again."
       showSessionRecoveryAlert = true
@@ -547,7 +557,6 @@ public struct ContentView: View {
       if try securityCodeManager.verifyCode(securityCodeInput) {
         securityCodeInput = ""
         securityCodeError = nil
-        isAppLocked = false
         appLockManager.clear()
       } else {
         securityCodeError = "That security code is incorrect."

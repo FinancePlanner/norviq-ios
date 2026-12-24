@@ -276,6 +276,139 @@ final class AppLockManagerTests: XCTestCase {
     XCTAssertEqual(app.context.evaluations, 2)
   }
 
+  // MARK: - Covered before anything is awaited
+
+  /// Locking is separate from asking, so the screen is covered while the
+  /// prompt and the network calls behind it are still to come.
+  func testLockIfNeeded_LocksWithoutAsking() async {
+    var now = Date(timeIntervalSince1970: 1_800_000_000)
+    let context = ContextStub()
+    let manager = AppLockManager(graceWindow: 30, nowProvider: { now }, contextFactory: { context })
+    manager.appDidEnterBackground()
+    now = now.addingTimeInterval(45)
+
+    manager.lockIfNeeded(isAuthenticated: true, isEnabled: true)
+
+    XCTAssertTrue(manager.isLocked)
+    XCTAssertEqual(context.evaluations, 0)
+
+    let result = await manager.enforceIfNeeded(isAuthenticated: true, isEnabled: true)
+    XCTAssertEqual(result, .unlocked)
+    XCTAssertEqual(context.evaluations, 1)
+  }
+
+  func testLockIfNeeded_LeavesAShortAbsenceASignedOutAppAndTheSettingOffAlone() {
+    for (away, isAuthenticated, isEnabled) in [(10.0, true, true), (45, false, true), (45, true, false)] {
+      var now = Date(timeIntervalSince1970: 1_800_000_000)
+      let manager = AppLockManager(graceWindow: 30, nowProvider: { now }, contextFactory: { ContextStub() })
+      manager.appDidEnterBackground()
+      now = now.addingTimeInterval(away)
+
+      manager.lockIfNeeded(isAuthenticated: isAuthenticated, isEnabled: isEnabled)
+
+      XCTAssertFalse(manager.isLocked, "\(away) s, authenticated \(isAuthenticated), enabled \(isEnabled)")
+    }
+  }
+
+  // MARK: - Cold launch
+
+  private func launchedManager(
+    canEvaluate: Bool = true, hasSecurityCode: Bool = false, context: ContextStub = ContextStub()
+  ) -> AppLockManager {
+    context.canEvaluate = canEvaluate
+    return AppLockManager(contextFactory: { context }, hasSecurityCode: { hasSecurityCode })
+  }
+
+  func testColdLaunch_ARestoredSessionStartsLockedAndAsksOnce() async {
+    let context = ContextStub()
+    context.evaluateError = LAError(.userCancel)
+    let manager = launchedManager(context: context)
+
+    manager.lockAtLaunch(hasRestoredSession: true, isEnabled: true)
+    XCTAssertTrue(manager.isLocked)
+    XCTAssertEqual(context.evaluations, 0)
+
+    let first = await manager.enforceIfNeeded(isAuthenticated: true, isEnabled: true)
+    let promptClosed = await manager.enforceIfNeeded(isAuthenticated: true, isEnabled: true)
+
+    XCTAssertEqual(first, .locked)
+    XCTAssertEqual(promptClosed, .locked)
+    XCTAssertTrue(manager.isLocked)
+    XCTAssertEqual(context.evaluations, 1)
+  }
+
+  func testColdLaunch_WithTheSettingOffStartsUnlocked() {
+    let manager = launchedManager()
+
+    manager.lockAtLaunch(hasRestoredSession: true, isEnabled: false)
+
+    XCTAssertFalse(manager.isLocked)
+  }
+
+  func testColdLaunch_AFreshSignInIsNotLocked() async {
+    let context = ContextStub()
+    let manager = launchedManager(context: context)
+
+    manager.lockAtLaunch(hasRestoredSession: false, isEnabled: true)
+    let result = await manager.enforceIfNeeded(isAuthenticated: true, isEnabled: true)
+
+    XCTAssertEqual(result, .notRequired)
+    XCTAssertFalse(manager.isLocked)
+    XCTAssertEqual(context.evaluations, 0)
+  }
+
+  /// Changing the app's language rebuilds the root view, which restores the
+  /// session again without a launch.
+  func testColdLaunch_RestoringTheSessionAgainDoesNotLock() async {
+    let restored = launchedManager()
+    restored.lockAtLaunch(hasRestoredSession: true, isEnabled: true)
+    _ = await restored.enforceIfNeeded(isAuthenticated: true, isEnabled: true)
+    restored.lockAtLaunch(hasRestoredSession: true, isEnabled: true)
+    XCTAssertFalse(restored.isLocked)
+
+    let signedInLater = launchedManager()
+    signedInLater.lockAtLaunch(hasRestoredSession: false, isEnabled: true)
+    signedInLater.lockAtLaunch(hasRestoredSession: true, isEnabled: true)
+    XCTAssertFalse(signedInLater.isLocked)
+  }
+
+  /// No passcode on the phone and no code in the app: nothing could unlock it,
+  /// and the setting is on unless the user turned it off.
+  func testColdLaunch_WithNoWayToUnlockStartsUnlocked() async {
+    let manager = launchedManager(canEvaluate: false)
+
+    manager.lockAtLaunch(hasRestoredSession: true, isEnabled: true)
+    let result = await manager.enforceIfNeeded(isAuthenticated: true, isEnabled: true)
+
+    XCTAssertFalse(manager.isLocked)
+    XCTAssertEqual(result, .notRequired)
+  }
+
+  func testColdLaunch_WithOnlyASecurityCodeWaitsForIt() async {
+    let context = ContextStub()
+    let manager = launchedManager(canEvaluate: false, hasSecurityCode: true, context: context)
+
+    manager.lockAtLaunch(hasRestoredSession: true, isEnabled: true)
+    let result = await manager.enforceIfNeeded(isAuthenticated: true, isEnabled: true)
+
+    XCTAssertEqual(result, .locked)
+    XCTAssertTrue(manager.isLocked)
+    XCTAssertEqual(context.evaluations, 0)
+  }
+
+  /// The app can be left while the prompt is on its way up.
+  func testAPromptThatCannotBeShownKeepsTheSession() async {
+    let context = ContextStub()
+    context.evaluateError = LAError(.notInteractive)
+    let manager = launchedManager(context: context)
+
+    manager.lockAtLaunch(hasRestoredSession: true, isEnabled: true)
+    let result = await manager.enforceIfNeeded(isAuthenticated: true, isEnabled: true)
+
+    XCTAssertEqual(result, .locked)
+    XCTAssertTrue(manager.isLocked)
+  }
+
   func testAuthenticateDevice_ReturnsAuthenticatedWhenPolicySucceeds() async {
     let context = ContextStub()
     context.canEvaluate = true
