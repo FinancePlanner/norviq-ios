@@ -49,6 +49,8 @@ protocol AuthSessionStoring: Sendable {
   func clearSession() async
   /// Clears the session if it still has this refresh token. Returns whether it did.
   func clearSession(ifRefreshTokenIs refreshToken: String) async -> Bool
+  /// The same for its access token.
+  func clearSession(ifAccessTokenIs accessToken: String) async -> Bool
   func hasCompletedInitialStockImport(for userID: String) async -> Bool
   func markInitialStockImportCompleted(for userID: String) async
   func hasCompletedOnboardingQuestionnaire(for userID: String) async -> Bool
@@ -326,6 +328,12 @@ final class UserDefaultsAuthSessionStore: AuthSessionStoring, @unchecked Sendabl
 
   func clearSession(ifRefreshTokenIs refreshToken: String) -> Bool {
     guard self.refreshToken == refreshToken else { return false }
+    clearSession()
+    return true
+  }
+
+  func clearSession(ifAccessTokenIs accessToken: String) -> Bool {
+    guard authToken == accessToken else { return false }
     clearSession()
     return true
   }

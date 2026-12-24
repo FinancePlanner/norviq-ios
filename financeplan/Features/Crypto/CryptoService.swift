@@ -117,43 +117,19 @@ final class CryptoHTTPService: CryptoServicing {
         }
     }
 
-    private func makeClient(forceRefresh: Bool = false) async throws -> CryptoHTTPClient {
-        let token = try await resolvedAccessToken(forceRefresh: forceRefresh)
-        return CryptoHTTPClient(
-            baseURL: environmentManager.current.apiBaseUrl,
-            session: session,
-            authTokenProvider: { token }
-        )
-    }
-
     private func performAuthenticated<T: Sendable>(
         _ operation: (CryptoHTTPClient) async throws -> T
     ) async throws -> T {
-        do {
-            let client = try await makeClient()
-            return try await operation(client)
-        } catch let error as CryptoHTTPClient.Error where error.isUnauthorized {
-            do {
-                let client = try await makeClient(forceRefresh: true)
-                return try await operation(client)
-            } catch let retryError as CryptoHTTPClient.Error where retryError.isUnauthorized {
-                await authSessionManager.invalidateSession()
-                throw retryError
-            } catch {
-                throw error
-            }
+        try await authSessionManager.authorized(
+            isRefused: { ($0 as? CryptoHTTPClient.Error)?.isUnauthorized == true }
+        ) { token in
+            try await operation(
+                CryptoHTTPClient(
+                    baseURL: environmentManager.current.apiBaseUrl,
+                    session: session,
+                    authTokenProvider: { token }
+                )
+            )
         }
-    }
-
-    private func resolvedAccessToken(forceRefresh: Bool) async throws -> String {
-        let token = forceRefresh
-            ? try await authSessionManager.refreshAccessToken()
-            : try await authSessionManager.validAccessToken()
-
-        guard let token, !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw AuthSessionError.notAuthenticated
-        }
-
-        return token
     }
 }

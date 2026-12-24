@@ -19,7 +19,7 @@ final class TerminalPositionsServiceTests: XCTestCase {
       validToken
     }
 
-    func refreshAccessToken() async throws -> String? {
+    func refreshAccessToken(rejected _: String) async throws -> String? {
       refreshCalls += 1
       return refreshedToken
     }
