@@ -6,7 +6,9 @@ enum MoneyInputParser {
   /// A lone separator is ambiguous on digit count alone: "4,123" is a price
   /// with three decimals to someone on a Portuguese keypad and four thousand
   /// to someone on a US one. The locale settles it — a separator that matches
-  /// the locale's decimal mark is a decimal mark, whatever follows it.
+  /// the locale's decimal mark is a decimal mark, whatever follows it. The other
+  /// mark groups only where a thousands group fits: "1.234" is 1234 in Lisbon,
+  /// but no one groups "0.125" or "1234.567".
   static func parse(_ raw: String, locale: Locale = .current) -> Double? {
     let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else { return nil }
@@ -23,7 +25,6 @@ enum MoneyInputParser {
     }
 
     let decimalMark = decimalMark(for: locale)
-    let groupingMark = locale.groupingSeparator.flatMap(\.first)
     let distinctSeparators = Set(separatorIndexes.map { characters[$0] })
 
     // One separator, used once: the only genuinely ambiguous case.
@@ -32,13 +33,10 @@ enum MoneyInputParser {
       let leadingDigits = separatorIndexes[0]
       let trailingDigits = characters.count - separatorIndexes[0] - 1
 
-      let isGrouping: Bool = if separator == decimalMark {
-        false // The locale's own decimal mark is never grouping.
-      } else if separator == groupingMark {
-        leadingDigits > 0 && trailingDigits == 3
-      } else {
-        leadingDigits > 0 && trailingDigits == 3
-      }
+      let isGrouping = separator != decimalMark
+        && trailingDigits == 3
+        && (1 ... 3).contains(leadingDigits)
+        && characters[0].wholeNumberValue != 0
 
       if isGrouping {
         return Double(characters.filter(\.isNumber).map(String.init).joined())

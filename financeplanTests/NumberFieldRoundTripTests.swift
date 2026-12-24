@@ -210,6 +210,17 @@ final class NumberFieldRoundTripTests: XCTestCase {
     XCTAssertEqual(request.sellDate, "2026-12-24")
   }
 
+  func testSellFormReadsAFractionWithEitherMark() throws {
+    for locale in [portugal, unitedStates] {
+      for text in ["0.125", "0,125"] {
+        let request = try XCTUnwrap(
+          SellStockSheet.request(sharesText: text, sellPriceText: "10", sellDate: "2026-12-24", locale: locale)
+        )
+        XCTAssertEqual(request.sharesToSell, 0.125, "\(text) in \(locale.identifier)")
+      }
+    }
+  }
+
   /// A minus must reach the form's "greater than 0" check, not sell 5 shares.
   func testSellFormDoesNotDropAMinus() throws {
     let request = try XCTUnwrap(
