@@ -108,7 +108,7 @@ public struct ContentView: View {
                   isUnlocking = true
                   Task { @MainActor in
                     let unlocked = await appLockManager.unlock()
-                    isAppLocked = !unlocked
+                    isAppLocked = appLockManager.isLocked
                     if !unlocked {
                       sessionRecoveryMessage = "Authentication failed. Please try again or sign in again."
                     }
@@ -530,7 +530,9 @@ public struct ContentView: View {
       isAuthenticated: isAuthenticated,
       isEnabled: useFaceID
     )
-    isAppLocked = (result == .locked)
+    // The manager's state, not this call's result: another call may have locked
+    // or unlocked while the prompt was up.
+    isAppLocked = appLockManager.isLocked
 
     if result == .requiresReauthentication {
       sessionRecoveryMessage = "Unable to validate device authentication. Please sign in again."

@@ -40,6 +40,11 @@ final class AppLockManager: AppLockManaging {
   private let nowProvider: () -> Date
   private let contextFactory: () -> LAContext
   private var backgroundedAt: Date?
+  /// One automatic prompt per return to the app. The prompt itself makes the
+  /// app inactive and active again, so asking on every activation while locked
+  /// would bring it straight back after a cancel.
+  private var hasPromptedSinceReturn = false
+  private var isPrompting = false
 
   private(set) var isLocked = false
 
@@ -54,7 +59,15 @@ final class AppLockManager: AppLockManaging {
   }
 
   func appDidEnterBackground() {
-    backgroundedAt = nowProvider()
+    guard isLocked else {
+      backgroundedAt = nowProvider()
+      return
+    }
+    // Leaving does not restart the grace window of an app that is locked. It
+    // only earns a new prompt, unless the prompt is what moved the app.
+    if !isPrompting {
+      hasPromptedSinceReturn = false
+    }
   }
 
   func enforceIfNeeded(isAuthenticated: Bool, isEnabled: Bool) async -> AppLockEnforcementResult {
@@ -63,17 +76,20 @@ final class AppLockManager: AppLockManaging {
       return .notRequired
     }
     guard isEnabled else {
-      isLocked = false
+      clear()
       return .notRequired
     }
-    guard shouldRequireUnlock() else {
-      return .notRequired
+    if isLocked {
+      guard !hasPromptedSinceReturn else { return .locked }
+    } else {
+      guard shouldRequireUnlock() else { return .notRequired }
     }
 
     isLocked = true
+    hasPromptedSinceReturn = true
     switch await performUnlock(localizedReason: "Unlock Norviq") {
     case .unlocked:
-      isLocked = false
+      clear()
       return .unlocked
     case .denied:
       return .locked
@@ -94,9 +110,10 @@ final class AppLockManager: AppLockManaging {
   }
 
   func unlock() async -> Bool {
+    hasPromptedSinceReturn = true
     switch await performUnlock(localizedReason: "Unlock Norviq") {
     case .unlocked:
-      isLocked = false
+      clear()
       return true
     case .denied:
       isLocked = true
@@ -110,6 +127,7 @@ final class AppLockManager: AppLockManaging {
   func clear() {
     isLocked = false
     backgroundedAt = nil
+    hasPromptedSinceReturn = false
   }
 
   private func shouldRequireUnlock() -> Bool {
@@ -126,6 +144,8 @@ final class AppLockManager: AppLockManaging {
       return .requiresReauthentication
     }
 
+    isPrompting = true
+    defer { isPrompting = false }
     do {
       let success = try await context.evaluatePolicy(
         .deviceOwnerAuthentication,
