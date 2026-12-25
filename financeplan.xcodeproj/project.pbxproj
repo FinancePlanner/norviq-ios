@@ -33,7 +33,6 @@
 		60543E162F48D90000B67ADA /* MarkdownUI in Frameworks */ = {isa = PBXBuildFile; productRef = 60543E062F48D90000B67ADA /* MarkdownUI */; };
 		60543E172F48D90000B67ADA /* Sentry in Frameworks */ = {isa = PBXBuildFile; productRef = 60543E072F48D90000B67ADA /* Sentry */; };
 		60543E182F48D90000B67ADA /* SwiftyCrop in Frameworks */ = {isa = PBXBuildFile; productRef = 60543E082F48D90000B67ADA /* SwiftyCrop */; };
-		605462E42F9B5F3C001A3351 /* AmplitudeUnified in Frameworks */ = {isa = PBXBuildFile; productRef = 605462E32F9B5F3C001A3351 /* AmplitudeUnified */; };
 		70B001A13C5E11AA00F01001 /* StockPlanShared in Frameworks */ = {isa = PBXBuildFile; productRef = 70B001A23C5E11AA00F01001 /* StockPlanShared */; };
 		70B002A13C5E11AA00F02001 /* RevenueCat in Frameworks */ = {isa = PBXBuildFile; productRef = 70B002A23C5E11AA00F02001 /* RevenueCat */; };
 		70B002A33C5E11AA00F02001 /* RevenueCatUI in Frameworks */ = {isa = PBXBuildFile; productRef = 70B002A43C5E11AA00F02001 /* RevenueCatUI */; };
@@ -90,7 +89,6 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				605462E42F9B5F3C001A3351 /* AmplitudeUnified in Frameworks */,
 				60543D5B2F48C8B400B67ADA /* AnyAPI in Frameworks */,
 				60543E122F48D90000B67ADA /* BetterCodable in Frameworks */,
 				60543E132F48D90000B67ADA /* Drops in Frameworks */,
@@ -201,7 +199,6 @@
 				70B002A43C5E11AA00F02001 /* RevenueCatUI */,
 				B14D0000000000000000A002 /* LinkKit */,
 				70B001A23C5E11AA00F01001 /* StockPlanShared */,
-				605462E32F9B5F3C001A3351 /* AmplitudeUnified */,
 				A0B003A23C5E11AA00F03001 /* PostHog */,
 				6040CE392FA64C4B0087919E /* TelemetryDeck */,
 				FB0A00033C5E11AA00F04001 /* FacebookCore */,
@@ -306,7 +303,6 @@
 				60543D592F48C8B400B67ADA /* XCRemoteSwiftPackageReference "AnyAPI" */,
 				60543DE82F48D35700B67ADA /* XCRemoteSwiftPackageReference "EntityStore" */,
 				602AAA712F8810D2004485ED /* XCRemoteSwiftPackageReference "SwiftLintPlugins" */,
-				605462DB2F9B5B3C001A3351 /* XCRemoteSwiftPackageReference "AmplitudeUnified-Swift" */,
 				A0B003A33C5E11AA00F03001 /* XCRemoteSwiftPackageReference "posthog-ios" */,
 				6040CE382FA64C4B0087919E /* XCRemoteSwiftPackageReference "SwiftSDK" */,
 				FB0A00013C5E11AA00F04001 /* XCRemoteSwiftPackageReference "facebook-ios-sdk" */,
@@ -547,7 +543,6 @@
 		60AFA81A2F3E406A00FA3135 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				AMPLITUDE_API_KEY = 57c03f2418ee11b11a26ba7a21827187;
 				APP_DISPLAY_NAME = Norviq;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -593,7 +588,6 @@
 		60AFA81B2F3E406A00FA3135 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				AMPLITUDE_API_KEY = 57c03f2418ee11b11a26ba7a21827187;
 				APP_DISPLAY_NAME = Norviq;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -805,7 +799,6 @@
 		70B37A1A2F9A000100BE7A01 /* Beta */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				AMPLITUDE_API_KEY = 57c03f2418ee11b11a26ba7a21827187;
 				APP_DISPLAY_NAME = "Norviq Beta";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -1020,14 +1013,6 @@
 				version = 1.0.15;
 			};
 		};
-		605462DB2F9B5B3C001A3351 /* XCRemoteSwiftPackageReference "AmplitudeUnified-Swift" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/amplitude/AmplitudeUnified-Swift";
-			requirement = {
-				kind = revision;
-				revision = 972510b97e37ff0a1bfb45325e3ccf2046c0742b;
-			};
-		};
 		70B002A53C5E11AA00F02001 /* XCRemoteSwiftPackageReference "purchases-ios-spm" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/RevenueCat/purchases-ios-spm.git";
@@ -1122,11 +1107,6 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 60543E282F48D90000B67ADA /* XCRemoteSwiftPackageReference "SwiftyCrop" */;
 			productName = SwiftyCrop;
-		};
-		605462E32F9B5F3C001A3351 /* AmplitudeUnified */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 605462DB2F9B5B3C001A3351 /* XCRemoteSwiftPackageReference "AmplitudeUnified-Swift" */;
-			productName = AmplitudeUnified;
 		};
 		70B001A23C5E11AA00F01001 /* StockPlanShared */ = {
 			isa = XCSwiftPackageProductDependency;
