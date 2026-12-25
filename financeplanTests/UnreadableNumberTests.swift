@@ -353,14 +353,23 @@ final class UnreadableNumberTests: XCTestCase {
   // MARK: - Holdings
 
   /// The server adds a new holding to the one already there, so -5 would sell.
-  func testANewHoldingMustBeMoreThanZero() {
+  func testANewHoldingNeedsAQuantityAboveZero() {
     for text in ["-5", "0", "0,0", "\u{2212}0,5"] {
       XCTAssertNil(HoldingNumberFields(quantity: text, price: "10").parsedAsNew(locale: portugal), text)
-      XCTAssertNil(HoldingNumberFields(quantity: "10", price: text).parsedAsNew(locale: portugal), text)
     }
     let fields = HoldingNumberFields(quantity: "0,5", price: "1.250,75")
     XCTAssertEqual(fields.parsedAsNew(locale: portugal)?.quantity, 0.5)
     XCTAssertEqual(fields.parsedAsNew(locale: portugal)?.price, 1_250.75)
+  }
+
+  /// An airdrop or a gift costs nothing. A blank price is still a missing one.
+  func testANewHoldingCanBeFreeButNotBelowZero() {
+    for text in ["0", "0,00"] {
+      XCTAssertEqual(HoldingNumberFields(quantity: "10", price: text).parsedAsNew(locale: portugal)?.price, 0, text)
+    }
+    for text in ["-5", "\u{2212}0,5", ""] {
+      XCTAssertNil(HoldingNumberFields(quantity: "10", price: text).parsedAsNew(locale: portugal), text)
+    }
   }
 
   func testHoldingFieldsRefuseUnreadableTextAndKeepASign() {

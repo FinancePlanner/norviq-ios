@@ -24,8 +24,8 @@ struct HoldingNumberFields: Equatable {
   }
 
   /// For a new holding. The server adds it to one already held, so a negative
-  /// quantity would take some away.
+  /// quantity would take some away. The price can be 0: an airdrop or a gift.
   func parsedAsNew(locale: Locale = .current) -> (quantity: Double, price: Double)? {
-    parsed(locale: locale).flatMap { $0.quantity > 0 && $0.price > 0 ? $0 : nil }
+    parsed(locale: locale).flatMap { $0.quantity > 0 && $0.price >= 0 ? $0 : nil }
   }
 }
