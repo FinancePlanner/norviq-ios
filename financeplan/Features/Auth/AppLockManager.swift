@@ -159,11 +159,8 @@ final class AppLockManager: AppLockManaging {
     case .unlocked:
       clear()
       return true
-    case .denied:
-      isLocked = true
-      return false
-    case .requiresReauthentication:
-      isLocked = true
+    case .denied, .requiresReauthentication:
+      // Still locked, unless the session ended while the prompt was up.
       return false
     }
   }

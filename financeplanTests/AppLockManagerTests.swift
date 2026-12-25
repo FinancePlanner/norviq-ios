@@ -218,6 +218,7 @@ final class AppLockManagerTests: XCTestCase {
     let result = await app.enforce()
 
     XCTAssertFalse(unlocked)
+    XCTAssertTrue(app.manager.isLocked)
     XCTAssertEqual(result, .locked)
     XCTAssertEqual(app.context.evaluations, 2, "one automatic prompt and one from the button")
   }
@@ -258,6 +259,20 @@ final class AppLockManagerTests: XCTestCase {
     XCTAssertEqual(promptClosed, .notRequired)
     XCTAssertFalse(app.manager.isLocked)
     XCTAssertEqual(app.context.evaluations, 2)
+  }
+
+  /// A refused session can end it, and then the sign-in screen is showing.
+  func testSessionEndingWhileThePromptIsUp_LeavesTheAppOpen() async {
+    for error in [LAError(.userCancel), LAError(.invalidContext)] {
+      let app = await LockedApp()
+      app.context.evaluateError = error
+      app.context.whileEvaluating = { app.manager.clear() }
+
+      let unlocked = await app.manager.unlock()
+
+      XCTAssertFalse(unlocked)
+      XCTAssertFalse(app.manager.isLocked, "\(error.code)")
+    }
   }
 
   /// The active event can arrive while the prompt is still up.
