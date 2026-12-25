@@ -135,14 +135,16 @@ final class AppCoverControllerTests: XCTestCase {
     let app = try makeApp()
     app.leave(for: 45)
     app.post(UIScene.didActivateNotification)
-    weak var window = app.controller.window
-    XCTAssertNotNil(window)
+    let window = try XCTUnwrap(app.controller.window)
 
-    autoreleasepool { app.lock.clear() }
+    app.lock.clear()
 
     XCTAssertNil(app.controller.window)
     XCTAssertNil(app.controller.cover)
-    XCTAssertFalse(app.scene.windows.contains { $0 is AppCoverWindow })
+    // The host app shows its own cover in this scene if it was left signed in.
+    XCTAssertTrue(window.isHidden)
+    XCTAssertNil(window.windowScene)
+    XCTAssertFalse(app.scene.windows.contains(window))
     XCTAssertTrue(app.appWindow.isKeyWindow)
     XCTAssertFalse(app.appWindow.accessibilityElementsHidden)
   }
