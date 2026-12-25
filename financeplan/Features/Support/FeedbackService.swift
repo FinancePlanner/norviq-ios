@@ -41,46 +41,19 @@ final class FeedbackService: FeedbackServicing, @unchecked Sendable {
     return response
   }
 
-  private func makeClient(forceRefresh: Bool = false) async throws -> StockHTTPClient {
-    let token = try await resolvedAccessToken(forceRefresh: forceRefresh)
-    return StockHTTPClient(
-      baseURL: environmentManager.current.apiBaseUrl,
-      session: session,
-      authTokenProvider: { token }
-    )
-  }
-
   private func performAuthenticated<T: Sendable>(
     _ operation: (StockHTTPClient) async throws -> T
   ) async throws -> T {
-    do {
-      let client = try await makeClient()
-      return try await operation(client)
-    } catch let error as StockHTTPClient.Error where error.isUnauthorized {
-      let refreshedClient = try await makeClient(forceRefresh: true)
-
-      do {
-        return try await operation(refreshedClient)
-      } catch let retryError as StockHTTPClient.Error where retryError.isUnauthorized {
-        await authSessionManager.invalidateSession()
-        throw retryError
-      }
-    }
-  }
-
-  private func resolvedAccessToken(forceRefresh: Bool = false) async throws -> String {
-    if forceRefresh {
-      guard let token = try await authSessionManager.refreshAccessToken(),
-            !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-        throw AuthSessionError.notAuthenticated
-      }
-      return token
-    } else {
-      guard let token = try await authSessionManager.validAccessToken(),
-            !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-        throw AuthSessionError.notAuthenticated
-      }
-      return token
+    try await authSessionManager.authorized(
+      isRefused: { ($0 as? StockHTTPClient.Error)?.isUnauthorized == true }
+    ) { token in
+      try await operation(
+        StockHTTPClient(
+          baseURL: environmentManager.current.apiBaseUrl,
+          session: session,
+          authTokenProvider: { token }
+        )
+      )
     }
   }
 }

@@ -89,27 +89,16 @@ final class TerminalPositionsService: TerminalPositionsServicing, Sendable {
   private func authenticated<T: Sendable>(
     _ operation: (TerminalPositionsHTTPClient) async throws -> T
   ) async throws -> T {
-    do {
-      return try await operation(client())
-    } catch let error as TerminalPositionsHTTPClient.Error where error.isUnauthorized {
-      do {
-        return try await operation(client(forceRefresh: true))
-      } catch let retry as TerminalPositionsHTTPClient.Error where retry.isUnauthorized {
-        await authSessionManager.invalidateSession()
-        throw retry
-      }
+    try await authSessionManager.authorized(
+      isRefused: { ($0 as? TerminalPositionsHTTPClient.Error)?.isUnauthorized == true }
+    ) { token in
+      try await operation(
+        TerminalPositionsHTTPClient(
+          baseURL: environmentManager.current.apiBaseUrl,
+          session: session,
+          authTokenProvider: { token }
+        )
+      )
     }
-  }
-
-  private func client(forceRefresh: Bool = false) async throws -> TerminalPositionsHTTPClient {
-    let token = forceRefresh
-      ? try await authSessionManager.refreshAccessToken()
-      : try await authSessionManager.validAccessToken()
-    guard let token, !token.isEmpty else { throw AuthSessionError.notAuthenticated }
-    return TerminalPositionsHTTPClient(
-      baseURL: environmentManager.current.apiBaseUrl,
-      session: session,
-      authTokenProvider: { token }
-    )
   }
 }

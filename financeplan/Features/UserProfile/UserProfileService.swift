@@ -98,46 +98,21 @@ final class UserProfileHTTPService: UserProfileServiceProtocol, @unchecked Senda
         }
     }
 
-    private func makeClient(forceRefresh: Bool = false) async throws -> UserProfileHTTPClient {
-        let token = try await resolvedAccessToken(forceRefresh: forceRefresh)
-        return UserProfileHTTPClient(
-            baseURL: environmentManager.current.apiBaseUrl,
-            session: session,
-            authTokenProvider: { token }
-        )
-    }
-
     private func performAuthenticated<T: Sendable>(
         refreshesOn shouldRefresh: (UserProfileHTTPClient.Error) -> Bool = { _ in true },
         _ operation: (UserProfileHTTPClient) async throws -> T
     ) async throws -> T {
-        do {
-            let client = try await makeClient()
-            return try await operation(client)
-        } catch let error as UserProfileHTTPClient.Error where error.isUnauthorized && shouldRefresh(error) {
-            do {
-                let client = try await makeClient(forceRefresh: true)
-                return try await operation(client)
-            } catch let retryError as UserProfileHTTPClient.Error
-                where retryError.isUnauthorized && shouldRefresh(retryError) {
-                await authSessionManager.invalidateSession()
-                throw retryError
-            } catch {
-                throw error
-            }
+        try await authSessionManager.authorized(
+            isRefused: { ($0 as? UserProfileHTTPClient.Error).map { $0.isUnauthorized && shouldRefresh($0) } ?? false }
+        ) { token in
+            try await operation(
+                UserProfileHTTPClient(
+                    baseURL: environmentManager.current.apiBaseUrl,
+                    session: session,
+                    authTokenProvider: { token }
+                )
+            )
         }
-    }
-
-    private func resolvedAccessToken(forceRefresh: Bool) async throws -> String {
-        let token = forceRefresh
-            ? try await authSessionManager.refreshAccessToken()
-            : try await authSessionManager.validAccessToken()
-
-        guard let token, !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw AuthSessionError.notAuthenticated
-        }
-
-        return token
     }
 }
 

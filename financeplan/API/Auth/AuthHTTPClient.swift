@@ -67,6 +67,30 @@ nonisolated final class AuthHTTPClient: Sendable {
         static func makeAPI(_ message: String) -> Error { .api(message) }
     }
     
+    /// A failed refresh, always with the status the server answered with.
+    /// `Error` drops it when the body has a message, but whether the session
+    /// survives depends on it.
+    struct RefreshError: HTTPClientError {
+        let statusCode: Int?
+        let message: String?
+
+        var errorDescription: String? {
+            message ?? statusCode.map { "Request failed (\($0))." } ?? "Invalid server response."
+        }
+
+        /// The server refused the token itself, so trying again cannot work.
+        /// Anything else (5xx, 429) may pass.
+        var isRejection: Bool {
+            statusCode == 400 || statusCode == 401
+        }
+
+        static func makeInvalidResponse() -> Self { Self(statusCode: nil, message: nil) }
+        static func makeInvalidStatus(_ code: Int) -> Self { Self(statusCode: code, message: nil) }
+        static func makeUnauthorized(_ message: String?) -> Self { Self(statusCode: 401, message: message) }
+        static func makeAPI(_ message: String) -> Self { Self(statusCode: nil, message: message) }
+        static func makeStatus(_ code: Int, message: String?) -> Self { Self(statusCode: code, message: message) }
+    }
+
     private let client: BaseHTTPClient
     private let logger: Logger
 
@@ -140,7 +164,7 @@ nonisolated final class AuthHTTPClient: Sendable {
     
     func refresh(_ request: AuthRefreshRequest) async throws -> AuthResponse {
         let endpoint = RefreshEndpoint(refreshToken: request.refreshToken)
-        let data = try await client.execute(endpoint, errorType: Error.self)
+        let data = try await client.execute(endpoint, errorType: RefreshError.self)
         return try decodeAuthResponse(from: data)
     }
     
