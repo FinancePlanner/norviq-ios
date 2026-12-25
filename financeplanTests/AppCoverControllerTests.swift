@@ -166,6 +166,33 @@ final class AppCoverControllerTests: XCTestCase {
     XCTAssertFalse(app.lock.isLocked)
   }
 
+  /// iOS can discard the scene of an app it keeps running, and the window that
+  /// was in it with it. The app is locked in the scene it gets next, too.
+  func testALockInADiscardedSceneMovesToTheNextOne() throws {
+    let app = try makeApp()
+    app.leave(for: 45)
+    let old = try XCTUnwrap(app.controller.window)
+    old.windowScene = nil
+
+    app.post(UIScene.willEnterForegroundNotification)
+
+    let new = try XCTUnwrap(app.controller.window)
+    XCTAssertFalse(new === old)
+    XCTAssertTrue(new.windowScene === app.scene)
+    XCTAssertFalse(new.isHidden)
+    XCTAssertTrue(new.isKeyWindow)
+    XCTAssertEqual(app.controller.cover, .lock)
+    XCTAssertTrue(app.appWindow.accessibilityElementsHidden)
+    XCTAssertTrue(old.isHidden)
+    XCTAssertNil(old.rootViewController)
+
+    app.post(UIScene.didActivateNotification)
+    XCTAssertTrue(app.controller.window === new)
+    app.lock.clear()
+    XCTAssertNil(app.controller.window)
+    XCTAssertFalse(app.appWindow.accessibilityElementsHidden)
+  }
+
   func testSigningOutRemovesTheLock() throws {
     let app = try makeApp()
     app.leave(for: 45)

@@ -85,7 +85,14 @@ final class AppCoverController: NSObject {
   }
 
   private func follow(_ notification: Notification) {
-    scene = notification.object as? UIWindowScene ?? scene
+    guard let current = notification.object as? UIWindowScene else { return }
+    scene = current
+    // iOS can discard a scene while the app lives on. A cover left in the old
+    // one would hide nothing, so `refresh` makes another.
+    if let window, window.windowScene !== current {
+      cover = nil
+      uncover()
+    }
   }
 
   // MARK: - The window
