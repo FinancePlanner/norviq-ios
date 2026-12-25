@@ -784,7 +784,8 @@ private struct MonthlyPlanItemsCard: View {
 
   @Environment(\.colorScheme) private var colorScheme
   @State private var editingItemID: UUID?
-  @State private var editAmount: String = ""
+  @State private var editAmount = PlanItemAmountInput()
+  @State private var editAmountProblem: String?
   @FocusState private var focusedItemID: UUID?
   
   private var groupedItems: [(BudgetPillar, [BudgetPlanItem])] {
@@ -860,12 +861,13 @@ private struct MonthlyPlanItemsCard: View {
                         Spacer()
                         
                         if editingItemID == item.id {
-                          TextField("Amount", text: $editAmount)
+                          TextField("Amount", text: $editAmount.text)
                             .keyboardType(.decimalPad)
                             .textFieldStyle(.roundedBorder)
                             .frame(width: 100)
                             .focused($focusedItemID, equals: item.id)
                             .onSubmit { saveInlineEdit(item) }
+                            .onChange(of: editAmount.text) { editAmountProblem = nil }
                             .transition(.scale.combined(with: .opacity))
                           
                           Button("Save") { saveInlineEdit(item) }
@@ -894,7 +896,13 @@ private struct MonthlyPlanItemsCard: View {
                           }
                         }
                       }
-                      
+
+                      if editingItemID == item.id, let editAmountProblem {
+                        Text(editAmountProblem)
+                          .font(.footnote)
+                          .foregroundStyle(AppTheme.Colors.danger)
+                      }
+
                       HStack(spacing: 4) {
                         if item.isSubscription {
                           Image(systemName: "arrow.clockwise")
@@ -1023,22 +1031,23 @@ private struct MonthlyPlanItemsCard: View {
   
   private func startInlineEdit(_ item: BudgetPlanItem) {
     editingItemID = item.id
-    editAmount = item.plannedAmount.formatted(.number.precision(.fractionLength(2)))
+    editAmount = PlanItemAmountInput(stored: item.plannedAmount)
+    editAmountProblem = nil
     focusedItemID = item.id
   }
   
   private func saveInlineEdit(_ item: BudgetPlanItem) {
-    defer {
-      withAnimation(AppMotion.state) {
-        editingItemID = nil
-      }
-      focusedItemID = nil
+    guard let amount = editAmount.amount() else {
+      editAmountProblem = PlanItemAmountInput.problem
+      return
     }
-    guard let parsed = MoneyInputParser.parse(editAmount),
-          parsed >= 0,
-          parsed != item.plannedAmount
-    else { return }
-    onUpdateAmount(item, parsed)
+    withAnimation(AppMotion.state) {
+      editingItemID = nil
+    }
+    focusedItemID = nil
+    if amount != item.plannedAmount {
+      onUpdateAmount(item, amount)
+    }
   }
 }
 
@@ -1109,7 +1118,7 @@ private struct PlannerItemRow: View {
   }
 }
 
-private struct NetSalaryEditorSheet: View {
+struct NetSalaryEditorSheet: View {
   @Environment(\.dismiss) private var dismiss
   @State private var value: String
   @FocusState private var isValueFocused: Bool
@@ -1121,9 +1130,13 @@ private struct NetSalaryEditorSheet: View {
   let onSave: (Double) -> Void
 
   init(currentValue: Double, monthTitle: String, onSave: @escaping (Double) -> Void) {
-    _value = State(initialValue: currentValue.formatted(.number.precision(.fractionLength(2))))
+    _value = State(initialValue: Self.amountText(for: currentValue))
     self.monthTitle = monthTitle
     self.onSave = onSave
+  }
+
+  static func amountText(for value: Double, locale: Locale = .current) -> String {
+    MoneyInputParser.text(for: value, locale: locale)
   }
 
   var body: some View {
@@ -1340,7 +1353,7 @@ private struct PlanItemEditorSheet: View {
   @Environment(\.colorScheme) private var colorScheme
 
   @State private var title: String
-  @State private var plannedAmount: String
+  @State private var plannedAmount: PlanItemAmountInput
   @State private var pillar: BudgetPillar
   @State private var categoryId: String?
   @State private var splitMode: ExpenseSplitMode
@@ -1368,9 +1381,9 @@ private struct PlanItemEditorSheet: View {
   ) {
     _title = State(initialValue: draft.title)
     _plannedAmount = State(
-      initialValue: draft.plannedAmount == 0
-        ? ""
-        : draft.plannedAmount.formatted(.number.precision(.fractionLength(2)))
+      initialValue: draft.itemID == nil
+        ? PlanItemAmountInput()
+        : PlanItemAmountInput(stored: draft.plannedAmount)
     )
     _pillar = State(initialValue: draft.pillar)
     _categoryId = State(initialValue: draft.categoryId)
@@ -1419,12 +1432,12 @@ private struct PlanItemEditorSheet: View {
                     .typography(.label)
                     .foregroundStyle(.secondary)
 
-                  TextField("Planned amount", text: $plannedAmount)
+                  TextField("Planned amount", text: $plannedAmount.text)
                     .typography(.label)
                     .keyboardType(.decimalPad)
                     .focused($isAmountFocused)
-                    .onChange(of: plannedAmount) { _, newValue in
-                      plannedAmount = formatCurrencyInput(newValue)
+                    .onChange(of: plannedAmount.text) { _, newValue in
+                      plannedAmount.text = MoneyInputParser.filtered(newValue)
                     }
                 }
               }
@@ -1478,14 +1491,8 @@ private struct PlanItemEditorSheet: View {
         isDisabled: title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
         accessibilityIdentifier: "expenses.planItemSaveButton"
       ) {
-        let normalizedAmount = plannedAmount.trimmingCharacters(in: .whitespacesAndNewlines)
-        let amount: Double
-        if normalizedAmount.isEmpty {
-          amount = 0
-        } else if let parsed = MoneyInputParser.parse(normalizedAmount) {
-          amount = parsed
-        } else {
-          validationMessage = "Enter a valid amount (for example: 120 or 120.50)."
+        guard let amount = plannedAmount.amount() else {
+          validationMessage = PlanItemAmountInput.problem
           return
         }
         validationMessage = nil
@@ -1510,31 +1517,9 @@ private struct PlanItemEditorSheet: View {
     .appSensoryFeedback(success: successFeedbackTrigger)
     .onChange(of: pillar) { _, _ in categoryId = nil }
   }
-
-  private func formatCurrencyInput(_ input: String) -> String {
-    let digits = input.filter { $0.isNumber || $0 == "." }
-    
-    guard !digits.isEmpty else { return "" }
-    
-    if let lastDotIndex = digits.lastIndex(of: ".") {
-      let beforeDot = digits[..<lastDotIndex]
-      let afterDot = digits[digits.index(after: lastDotIndex)...]
-      
-      let decimalPart = String(afterDot).prefix(2)
-      let wholePart = String(beforeDot)
-      
-      if decimalPart.isEmpty {
-        return wholePart + "."
-      } else {
-        return wholePart + "." + decimalPart
-      }
-    }
-    
-    return digits
-  }
 }
 
-private struct RecordSpendSheet: View {
+struct RecordSpendSheet: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.colorScheme) private var colorScheme
 
@@ -1591,7 +1576,7 @@ private struct RecordSpendSheet: View {
     self.onSave = onSave
     let prefill = prefillDraft
     _title = State(initialValue: editingActivity?.title ?? prefill?.title ?? "")
-    _amount = State(initialValue: editingActivity.map { Self.formattedAmount($0.amount) } ?? prefill.map { Self.formattedAmount($0.amount) } ?? "")
+    _amount = State(initialValue: Self.amountText(for: editingActivity?.amount ?? prefill?.amount))
     _pillar = State(initialValue: editingActivity?.pillar ?? prefill?.pillar ?? initialPillar)
     _occurredOn = State(
       initialValue: editingActivity?.occurredOn ?? prefill?.occurredOn ?? Self.defaultDate(for: selectedMonthStart)
@@ -1648,7 +1633,7 @@ private struct RecordSpendSheet: View {
                     .keyboardType(.decimalPad)
                     .focused($isAmountFocused)
                     .onChange(of: amount) { _, newValue in
-                      amount = formatCurrencyInput(newValue)
+                      amount = MoneyInputParser.filtered(newValue)
                     }
                 }
               }
@@ -1736,7 +1721,7 @@ private struct RecordSpendSheet: View {
         isDisabled: {
           if isForeignCurrency {
             let fa = MoneyInputParser.parse(foreignAmountText)
-            let rate = MoneyInputParser.parse(exchangeRateText)
+            let rate = MoneyInputParser.parseRate(exchangeRateText)
             return fa == nil || (rate ?? 0) <= 0
               || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && linkedPlanItemID == nil
           }
@@ -1754,7 +1739,7 @@ private struct RecordSpendSheet: View {
 
         if isForeignCurrency {
           guard let fa = MoneyInputParser.parse(foreignAmountText),
-                let rate = MoneyInputParser.parse(exchangeRateText), rate > 0 else { return }
+                let rate = MoneyInputParser.parseRate(exchangeRateText), rate > 0 else { return }
           parsedAmount = fa * rate
           foreignAmountVal = fa
           foreignCurrencyVal = foreignCurrencyCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().isEmpty ? nil : foreignCurrencyCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
@@ -1810,6 +1795,10 @@ private struct RecordSpendSheet: View {
     availableItems.filter { $0.pillar == pillar }
   }
 
+  static func amountText(for amount: Double?, locale: Locale = .current) -> String {
+    amount.map { MoneyInputParser.text(for: $0, locale: locale) } ?? ""
+  }
+
   private static func defaultDate(for monthStart: Date) -> Date {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone.current
@@ -1822,38 +1811,8 @@ private struct RecordSpendSheet: View {
     return calendar.date(from: DateComponents(year: comps.year, month: comps.month, day: clampedDay)) ?? monthStart
   }
 
-  private static func formattedAmount(_ amount: Double) -> String {
-    let rounded = amount.rounded()
-    if abs(amount - rounded) < 0.000_1 {
-      return String(Int(rounded))
-    }
-    return amount.formatted(.number.precision(.fractionLength(0...2)))
-  }
-
   private func parseMonetaryValue(_ raw: String) -> Double? {
     MoneyInputParser.parse(raw)
-  }
-
-  private func formatCurrencyInput(_ input: String) -> String {
-    let digits = input.filter { $0.isNumber || $0 == "." }
-    
-    guard !digits.isEmpty else { return "" }
-    
-    if let lastDotIndex = digits.lastIndex(of: ".") {
-      let beforeDot = digits[..<lastDotIndex]
-      let afterDot = digits[digits.index(after: lastDotIndex)...]
-      
-      let decimalPart = String(afterDot).prefix(2)
-      let wholePart = String(beforeDot)
-      
-      if decimalPart.isEmpty {
-        return wholePart + "."
-      } else {
-        return wholePart + "." + decimalPart
-      }
-    }
-    
-    return digits
   }
 }
 

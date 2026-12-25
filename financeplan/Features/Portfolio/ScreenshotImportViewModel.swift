@@ -193,19 +193,13 @@ final class ScreenshotImportViewModel {
     errorMessage = nil
     defer { isCommitting = false }
 
-    let items = rows
-      .filter { $0.isIncluded && !$0.symbol.trimmingCharacters(in: .whitespaces).isEmpty }
-      .enumerated()
-      .map { index, row in
-        CsvImportPreviewItem(
-          line: index,
-          symbol: row.symbol.trimmingCharacters(in: .whitespaces).uppercased(),
-          shares: Self.parse(row.shares),
-          buyPrice: Self.parse(row.buyPrice),
-          buyDate: row.buyDate,
-          confidence: row.confidence
-        )
-      }
+    let items: [CsvImportPreviewItem]
+    do {
+      items = try selectedItems()
+    } catch {
+      errorMessage = error.localizedDescription
+      return
+    }
 
     guard !items.isEmpty else {
       errorMessage = "No positions selected to import."
@@ -231,16 +225,28 @@ final class ScreenshotImportViewModel {
     }
   }
 
-  /// Accepts a European decimal comma: a row corrected to "1,5" is a change the
-  /// user meant to make, and silently dropping it would be worse than reading it.
-  private static func parse(_ raw: String) -> Double? {
-    let normalized = raw
-      .trimmingCharacters(in: .whitespaces)
-      .replacingOccurrences(of: ",", with: ".")
-    return normalized.isEmpty ? nil : Double(normalized)
+  /// A number left blank is sent as missing, for the server to report by row.
+  private func selectedItems() throws -> [CsvImportPreviewItem] {
+    try rows
+      .filter { $0.isIncluded && !$0.symbol.trimmingCharacters(in: .whitespaces).isEmpty }
+      .enumerated()
+      .map { index, row in
+        try CsvImportPreviewItem(
+          line: index,
+          symbol: row.symbol.trimmingCharacters(in: .whitespaces).uppercased(),
+          shares: MoneyInputParser.optional(row.shares) { Self.parse($0) },
+          buyPrice: MoneyInputParser.optional(row.buyPrice) { Self.parse($0) },
+          buyDate: row.buyDate,
+          confidence: row.confidence
+        )
+      }
   }
 
-  private static func format(_ value: Double) -> String {
-    value == value.rounded() ? String(Int(value)) : String(value)
+  static func parse(_ raw: String, locale: Locale = .current) -> Double? {
+    MoneyInputParser.parseSigned(raw, locale: locale)
+  }
+
+  static func format(_ value: Double, locale: Locale = .current) -> String {
+    MoneyInputParser.text(for: value, locale: locale)
   }
 }

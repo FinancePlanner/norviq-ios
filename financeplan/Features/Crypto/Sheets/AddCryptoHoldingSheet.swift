@@ -106,7 +106,7 @@ struct AddCryptoHoldingSheet: View {
                     Button("Add") {
                         save()
                     }
-                    .disabled(symbol.isEmpty || quantity.isEmpty || buyPrice.isEmpty || isSaving)
+                    .disabled(symbol.isEmpty || numbers == nil || isSaving)
                 }
             }
             .task {
@@ -129,11 +129,15 @@ struct AddCryptoHoldingSheet: View {
         }
     }
 
+    private var numbers: (quantity: Double, price: Double)? {
+        HoldingNumberFields(quantity: quantity, price: buyPrice).parsedAsNew()
+    }
+
     private func save() {
-        guard let qty = MoneyInputParser.parse(quantity), let price = MoneyInputParser.parse(buyPrice) else { return }
+        guard let numbers else { return }
         isSaving = true
         Task {
-            let success = await viewModel.addHolding(symbol: symbol, name: name, quantity: qty, price: price)
+            let success = await viewModel.addHolding(symbol: symbol, name: name, quantity: numbers.quantity, price: numbers.price)
             isSaving = false
             if success {
                 dismiss()

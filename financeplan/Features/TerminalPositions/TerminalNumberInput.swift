@@ -44,10 +44,18 @@ struct TerminalNumberInput: Equatable {
 
   var text: String
   var unit: TerminalUnit
+  /// A percentage: a lone separator is always the decimal mark.
+  private var isRate = false
 
   init(text: String = "", unit: TerminalUnit = .none) {
     self.text = text
     self.unit = unit
+  }
+
+  static func percent(_ value: Double?, locale: Locale = .current) -> TerminalNumberInput {
+    var input = TerminalNumberInput(value: value, usesUnits: false, locale: locale)
+    input.isRate = true
+    return input
   }
 
   /// Prefills a field from a stored number. With `usesUnits`, it picks the
@@ -66,7 +74,14 @@ struct TerminalNumberInput: Equatable {
         return
       }
     }
-    self.init(text: Self.format(value, locale: locale), unit: .none)
+    // Six decimals hide the noise of arithmetic (7.000000000000001) but would
+    // round a small price away, so anything they really change is written out.
+    let rounded = TerminalNumberInput(text: Self.format(value, locale: locale))
+    if let read = rounded.value(locale: locale), abs(read - value) <= abs(value) * 1e-12 {
+      self = rounded
+    } else {
+      self.init(text: MoneyInputParser.text(for: value, locale: locale))
+    }
   }
 
   func reading(locale: Locale = .current) -> Reading {
@@ -75,7 +90,10 @@ struct TerminalNumberInput: Equatable {
     if trimmed.contains("-") || trimmed.contains("\u{2212}") {
       return .negative
     }
-    guard let parsed = MoneyInputParser.parse(trimmed, locale: locale), parsed.isFinite else { return .invalid }
+    let parsed = isRate
+      ? MoneyInputParser.parseRate(trimmed, locale: locale)
+      : MoneyInputParser.parse(trimmed, locale: locale)
+    guard let parsed, parsed.isFinite else { return .invalid }
     return .value(parsed * unit.multiplier)
   }
 

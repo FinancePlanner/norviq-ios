@@ -68,7 +68,7 @@ struct TaxFundAnnualInputSheet: View {
                 Toggle(isOn: includedBinding(for: lot)) {
                   VStack(alignment: .leading, spacing: 3) {
                     Text("Lot opened \(lot.openedAt)")
-                    Text("\(quantityText(lot.remainingQuantity)) of \(quantityText(lot.originalQuantity)) remaining")
+                    Text("\(Self.quantityText(lot.remainingQuantity)) of \(Self.quantityText(lot.originalQuantity)) remaining")
                       .font(.caption)
                       .foregroundStyle(.secondary)
                   }
@@ -177,7 +177,7 @@ struct TaxFundAnnualInputSheet: View {
         var draft = lotDrafts[lot.id] ?? LotDraft()
         draft.isIncluded = isIncluded
         if isIncluded && draft.quantity.isEmpty {
-          draft.quantity = quantityText(lot.remainingQuantity)
+          draft.quantity = Self.quantityText(lot.remainingQuantity)
         }
         lotDrafts[lot.id] = draft
       }
@@ -236,7 +236,7 @@ struct TaxFundAnnualInputSheet: View {
   }
 
   private func decimal(_ value: String) -> Decimal? {
-    Decimal(string: value.replacingOccurrences(of: ",", with: "."))
+    MoneyInputParser.decimal(value)
   }
 
   private func validValues(
@@ -259,8 +259,8 @@ struct TaxFundAnnualInputSheet: View {
       && (acquisitionMonth.isEmpty || Int(acquisitionMonth).map { (1 ... 12).contains($0) } == true)
   }
 
-  private func quantityText(_ quantity: Decimal) -> String {
-    NSDecimalNumber(decimal: quantity).stringValue
+  static func quantityText(_ quantity: Decimal, locale: Locale = .current) -> String {
+    MoneyInputParser.text(forDecimal: quantity, locale: locale)
   }
 
   private func money(_ amount: Decimal, currency: String) -> String {

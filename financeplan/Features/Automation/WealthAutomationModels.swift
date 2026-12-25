@@ -219,12 +219,52 @@ nonisolated struct NotificationReadWire: Codable, Sendable {
 
 nonisolated struct EmptyAutomationBody: Codable, Sendable {}
 
+/// The three optional amounts of the forecast editor, as typed. Blank means
+/// "no override"; text that cannot be read is an error.
+struct ForecastAmountFields: Equatable {
+  var income = ""
+  var spending = ""
+  var target = ""
+
+  init(income: String = "", spending: String = "", target: String = "") {
+    self.income = income
+    self.spending = spending
+    self.target = target
+  }
+
+  init(income: Double?, spending: Double?, target: Double?, locale: Locale = .current) {
+    func text(_ value: Double?) -> String {
+      value.map { MoneyInputParser.text(for: $0, locale: locale) } ?? ""
+    }
+    self.init(income: text(income), spending: text(spending), target: text(target))
+  }
+
+  func values(locale: Locale = .current) throws -> (income: Double?, spending: Double?, target: Double?) {
+    func value(_ text: String) throws -> Double? {
+      try MoneyInputParser.optional(text) { MoneyInputParser.parseSigned($0, locale: locale) }
+    }
+    return try (value(income), value(spending), value(target))
+  }
+}
+
 nonisolated enum RebalanceTargetsParser {
   enum ValidationError: LocalizedError {
     case invalidTargets
     var errorDescription: String? {
       "Enter targets like AAPL:60, MSFT:30, cash:10 and total 100%."
     }
+  }
+
+  /// The targets as `parse` reads them. A fixed format in every region: the
+  /// comma separates entries, so a weight can only use a dot.
+  static func text(for targets: [RebalanceTargetWire]) -> String {
+    let format = FloatingPointFormatStyle<Double>.number
+      .precision(.fractionLength(0 ... 6))
+      .grouping(.never)
+      .locale(Locale(identifier: "en_US_POSIX"))
+    return targets
+      .map { "\($0.symbol ?? "cash"):\(($0.targetWeight * 100).formatted(format))" }
+      .joined(separator: ", ")
   }
 
   static func parse(_ raw: String) throws -> [RebalanceTargetWire] {

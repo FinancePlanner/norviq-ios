@@ -6,15 +6,13 @@ struct EditCryptoHoldingSheet: View {
     let holding: CryptoPortfolioItemResponse
     @Environment(\.dismiss) private var dismiss
 
-    @State private var quantity = ""
-    @State private var buyPrice = ""
+    @State private var fields: HoldingNumberFields
     @State private var isSaving = false
 
     init(viewModel: CryptoViewModel, holding: CryptoPortfolioItemResponse) {
         self.viewModel = viewModel
         self.holding = holding
-        _quantity = State(initialValue: String(holding.quantity))
-        _buyPrice = State(initialValue: String(holding.averageBuyPrice))
+        _fields = State(initialValue: HoldingNumberFields(quantity: holding.quantity, price: holding.averageBuyPrice))
     }
 
     var body: some View {
@@ -34,9 +32,9 @@ struct EditCryptoHoldingSheet: View {
                 }
 
                 Section("Position") {
-                    TextField("Quantity", text: $quantity)
+                    TextField("Quantity", text: $fields.quantity)
                         .keyboardType(.decimalPad)
-                    TextField("Average Buy Price (USD)", text: $buyPrice)
+                    TextField("Average Buy Price (USD)", text: $fields.price)
                         .keyboardType(.decimalPad)
                 }
             }
@@ -50,7 +48,7 @@ struct EditCryptoHoldingSheet: View {
                     Button("Save") {
                         save()
                     }
-                    .disabled(quantity.isEmpty || buyPrice.isEmpty || isSaving)
+                    .disabled(fields.parsed() == nil || isSaving)
                 }
             }
             .overlay {
@@ -65,15 +63,15 @@ struct EditCryptoHoldingSheet: View {
     }
 
     private func save() {
-        guard let qty = MoneyInputParser.parse(quantity), let price = MoneyInputParser.parse(buyPrice) else { return }
+        guard let numbers = fields.parsed() else { return }
         isSaving = true
         Task {
             let success = await viewModel.updateHolding(
                 itemId: holding.id,
                 symbol: holding.symbol,
                 name: holding.name,
-                quantity: qty,
-                price: price
+                quantity: numbers.quantity,
+                price: numbers.price
             )
             isSaving = false
             if success {

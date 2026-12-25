@@ -47,8 +47,17 @@ struct TaxSettingsSheet: View {
       let preferences = try await service.notificationPreferences()
       enabled = preferences.enabled
       cooldownDays = preferences.cooldownDays
-      minimumBenefit = preferences.minimumBenefit.map { NSDecimalNumber(decimal: $0).stringValue } ?? ""
+      minimumBenefit = Self.minimumBenefitText(preferences.minimumBenefit)
     } catch { errorMessage = "Notification settings could not be loaded." }
+  }
+
+  static func minimumBenefitText(_ value: Decimal?, locale: Locale = .current) -> String {
+    value.map { MoneyInputParser.text(forDecimal: $0, locale: locale) } ?? ""
+  }
+
+  /// Blank means no minimum.
+  static func minimumBenefit(_ text: String, locale: Locale = .current) throws -> Decimal? {
+    try MoneyInputParser.optional(text) { MoneyInputParser.decimal($0, locale: locale) }
   }
 
   private func save() async {
@@ -57,10 +66,12 @@ struct TaxSettingsSheet: View {
     do {
       _ = try await service.saveNotificationPreferences(.init(
         enabled: enabled,
-        minimumBenefit: Decimal(string: minimumBenefit),
+        minimumBenefit: Self.minimumBenefit(minimumBenefit),
         cooldownDays: cooldownDays
       ))
       dismiss()
+    } catch let error as UnreadableNumber {
+      errorMessage = error.localizedDescription
     } catch { errorMessage = "Notification settings could not be saved." }
   }
 }

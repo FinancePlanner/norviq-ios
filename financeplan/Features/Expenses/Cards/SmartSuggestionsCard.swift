@@ -392,12 +392,16 @@ struct RecurringTemplateEditorSheet: View {
     self.availableCategories = availableCategories
     self.onSave = onSave
     _title = State(initialValue: template?.title ?? "")
-    _amountText = State(initialValue: template.map { String($0.amount) } ?? "")
+    _amountText = State(initialValue: Self.amountText(for: template))
     _pillar = State(initialValue: template?.pillar ?? .fundamentals)
     _categoryId = State(initialValue: template?.categoryId)
     _frequency = State(initialValue: template?.frequency ?? .monthly)
     _splitMode = State(initialValue: template?.splitMode ?? .personal)
     _userSharePercent = State(initialValue: template?.userSharePercent ?? defaultSharePercent)
+  }
+
+  static func amountText(for template: RecurringTemplateResponse?, locale: Locale = .current) -> String {
+    template.map { MoneyInputParser.text(for: $0.amount, locale: locale) } ?? ""
   }
 
   private var filteredCategories: [ExpenseCategoryResponse] {
