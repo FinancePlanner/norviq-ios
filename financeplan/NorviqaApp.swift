@@ -41,6 +41,8 @@ struct NorviqApp: App {
   init() {
     #if DEBUG
     Self.applyUITestAppearanceOverride()
+    #else
+    UserDefaults.standard.removeLaunchArguments()
     #endif
 
     // Initialize Sentry (never during automated test runs — see SentryStartupPolicy)
@@ -139,6 +141,15 @@ struct NorviqApp: App {
     UserDefaults.standard.set(appearance.rawValue, forKey: AppAppearance.storageKey)
   }
   #endif
+}
+
+extension UserDefaults {
+  /// Launch arguments override the stored settings of any build, so without
+  /// this `-useFaceID NO` starts the app unlocked. Emptied, because
+  /// `removeVolatileDomain` leaves this domain as it is.
+  func removeLaunchArguments() {
+    setVolatileDomain([:], forName: Self.argumentDomain)
+  }
 }
 
 /// Identity of the root view: changing the locale or the API environment

@@ -28,6 +28,8 @@ final class FilmQuickAddTests: XCTestCase {
     // matching the web capture and the USD budget.
     app.launchArguments += [
       "-ui_test_skip_splash",
+      // The existing session would start behind the app lock.
+      "-useFaceID", "NO",
       "-ui_test_app_appearance", "dark",
       "-AppleLanguages", "(en)",
       "-AppleLocale", "en_US",

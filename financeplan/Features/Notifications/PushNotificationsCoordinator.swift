@@ -71,6 +71,12 @@ nonisolated struct PushNotificationRoute: Equatable, Sendable {
   /// Group pushes and links only: what to open.
   let groupLink: GroupDeepLink?
 
+  /// A link that brings in someone new, as opposed to a push to a member.
+  var isInviteLink: Bool {
+    if case .invite = groupLink { return true }
+    return kind == .socialInvite
+  }
+
   nonisolated init(
     kind: Kind,
     symbol: String?,
@@ -623,6 +629,24 @@ final class PushNotificationsCoordinator: ObservableObject {
       Self.logger.info("push.analytics delivered source=foreground kind=assistant_message action=refresh_thread")
       assistantCommands.send(.refresh(conversationID: id))
       return []
+    }
+  }
+
+  /// The waiting route, unless the app is locked. A push or link can arrive
+  /// before the scene is active, so the lock is decided here first.
+  func nextRoute(lock: AppLockManaging, isAuthenticated: Bool?, isLockEnabled: Bool) -> PushNotificationRoute? {
+    lock.lockIfNeeded(isAuthenticated: isAuthenticated, isEnabled: isLockEnabled)
+    guard isAuthenticated == true, !lock.isLocked else { return nil }
+    return consumePendingNotificationRoute()
+  }
+
+  /// Drops the waiting route: it was for the account that is gone. When that
+  /// account never got in, as with a saved session refused at launch, an
+  /// invite link stays for whoever signs in next.
+  func sessionDidEnd(whileSignedIn: Bool) {
+    guard let route = pendingNotificationRoute else { return }
+    if whileSignedIn || !route.isInviteLink {
+      pendingNotificationRoute = nil
     }
   }
 
