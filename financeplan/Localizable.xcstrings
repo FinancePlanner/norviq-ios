@@ -6740,7 +6740,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Costas"
+            "value" : "Voltar"
           }
         }
       }
@@ -8511,7 +8511,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Avaliação básica, rentabilidade, balanço e contexto de 52 semanas para %@ ."
+            "value" : "Avaliação básica, rentabilidade, balanço e contexto de 52 semanas para %@."
           }
         }
       }
@@ -10597,7 +10597,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Introduza o código de 6 dígitos enviado para %@ ."
+            "value" : "Introduza o código de 6 dígitos enviado para %@."
           }
         }
       }
@@ -13166,7 +13166,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cotação ao vivo para %@ em %@ . Preço atual, movimento da sessão e intervalo de hoje."
+            "value" : "Cotação ao vivo para %@ em %@. Preço atual, movimento da sessão e intervalo de hoje."
           }
         }
       }
@@ -13356,7 +13356,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Carregar o seu espaço de trabalho"
+            "value" : "A carregar o seu espaço de trabalho"
           }
         }
       }
@@ -14069,7 +14069,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O orçamento mensal será definido como %@ . Inclui salário e rendimento adicional. Pode editar isso posteriormente em Despesas."
+            "value" : "O orçamento mensal será definido como %@. Inclua o salário e rendimentos adicionais. Pode alterá-lo mais tarde em Despesas."
           }
         }
       }
@@ -14827,7 +14827,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sem plano orçamental para %@ . Crie um ou selecione um mês diferente no menu do título."
+            "value" : "Sem plano orçamental para %@. Crie um ou selecione um mês diferente no menu do título."
           }
         }
       }
@@ -18711,7 +18711,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remova %@ de %@ ."
+            "value" : "Remova %@ de %@."
           }
         }
       }
@@ -18730,7 +18730,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remova %@ do plano %@ para %@ ."
+            "value" : "Remova %@ do plano %@ para %@."
           }
         }
       }
@@ -20327,7 +20327,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Conjunto"
+            "value" : "Definir"
           }
         }
       }
@@ -24854,7 +24854,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "bem vindo de volta"
+            "value" : "Bem-vindo de volta"
           }
         }
       }
