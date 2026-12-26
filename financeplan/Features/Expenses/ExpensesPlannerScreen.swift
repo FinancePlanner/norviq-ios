@@ -784,7 +784,8 @@ private struct MonthlyPlanItemsCard: View {
 
   @Environment(\.colorScheme) private var colorScheme
   @State private var editingItemID: UUID?
-  @State private var editAmount: String = ""
+  @State private var editAmount = PlanItemAmountInput()
+  @State private var editAmountProblem: String?
   @FocusState private var focusedItemID: UUID?
   
   private var groupedItems: [(BudgetPillar, [BudgetPlanItem])] {
@@ -860,12 +861,13 @@ private struct MonthlyPlanItemsCard: View {
                         Spacer()
                         
                         if editingItemID == item.id {
-                          TextField("Amount", text: $editAmount)
+                          TextField("Amount", text: $editAmount.text)
                             .keyboardType(.decimalPad)
                             .textFieldStyle(.roundedBorder)
                             .frame(width: 100)
                             .focused($focusedItemID, equals: item.id)
                             .onSubmit { saveInlineEdit(item) }
+                            .onChange(of: editAmount.text) { editAmountProblem = nil }
                             .transition(.scale.combined(with: .opacity))
                           
                           Button("Save") { saveInlineEdit(item) }
@@ -894,7 +896,13 @@ private struct MonthlyPlanItemsCard: View {
                           }
                         }
                       }
-                      
+
+                      if editingItemID == item.id, let editAmountProblem {
+                        Text(editAmountProblem)
+                          .font(.footnote)
+                          .foregroundStyle(AppTheme.Colors.danger)
+                      }
+
                       HStack(spacing: 4) {
                         if item.isSubscription {
                           Image(systemName: "arrow.clockwise")
@@ -1023,22 +1031,23 @@ private struct MonthlyPlanItemsCard: View {
   
   private func startInlineEdit(_ item: BudgetPlanItem) {
     editingItemID = item.id
-    editAmount = item.plannedAmount.formatted(.number.precision(.fractionLength(2)))
+    editAmount = PlanItemAmountInput(stored: item.plannedAmount)
+    editAmountProblem = nil
     focusedItemID = item.id
   }
   
   private func saveInlineEdit(_ item: BudgetPlanItem) {
-    defer {
-      withAnimation(AppMotion.state) {
-        editingItemID = nil
-      }
-      focusedItemID = nil
+    guard let amount = editAmount.amount() else {
+      editAmountProblem = PlanItemAmountInput.problem
+      return
     }
-    guard let parsed = MoneyInputParser.parse(editAmount),
-          parsed >= 0,
-          parsed != item.plannedAmount
-    else { return }
-    onUpdateAmount(item, parsed)
+    withAnimation(AppMotion.state) {
+      editingItemID = nil
+    }
+    focusedItemID = nil
+    if amount != item.plannedAmount {
+      onUpdateAmount(item, amount)
+    }
   }
 }
 
@@ -1340,7 +1349,7 @@ private struct PlanItemEditorSheet: View {
   @Environment(\.colorScheme) private var colorScheme
 
   @State private var title: String
-  @State private var plannedAmount: String
+  @State private var plannedAmount: PlanItemAmountInput
   @State private var pillar: BudgetPillar
   @State private var categoryId: String?
   @State private var splitMode: ExpenseSplitMode
@@ -1368,9 +1377,9 @@ private struct PlanItemEditorSheet: View {
   ) {
     _title = State(initialValue: draft.title)
     _plannedAmount = State(
-      initialValue: draft.plannedAmount == 0
-        ? ""
-        : draft.plannedAmount.formatted(.number.precision(.fractionLength(2)))
+      initialValue: draft.itemID == nil
+        ? PlanItemAmountInput()
+        : PlanItemAmountInput(stored: draft.plannedAmount)
     )
     _pillar = State(initialValue: draft.pillar)
     _categoryId = State(initialValue: draft.categoryId)
@@ -1419,12 +1428,12 @@ private struct PlanItemEditorSheet: View {
                     .typography(.label)
                     .foregroundStyle(.secondary)
 
-                  TextField("Planned amount", text: $plannedAmount)
+                  TextField("Planned amount", text: $plannedAmount.text)
                     .typography(.label)
                     .keyboardType(.decimalPad)
                     .focused($isAmountFocused)
-                    .onChange(of: plannedAmount) { _, newValue in
-                      plannedAmount = formatCurrencyInput(newValue)
+                    .onChange(of: plannedAmount.text) { _, newValue in
+                      plannedAmount.text = formatCurrencyInput(newValue)
                     }
                 }
               }
@@ -1478,14 +1487,8 @@ private struct PlanItemEditorSheet: View {
         isDisabled: title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
         accessibilityIdentifier: "expenses.planItemSaveButton"
       ) {
-        let normalizedAmount = plannedAmount.trimmingCharacters(in: .whitespacesAndNewlines)
-        let amount: Double
-        if normalizedAmount.isEmpty {
-          amount = 0
-        } else if let parsed = MoneyInputParser.parse(normalizedAmount) {
-          amount = parsed
-        } else {
-          validationMessage = "Enter a valid amount (for example: 120 or 120.50)."
+        guard let amount = plannedAmount.amount() else {
+          validationMessage = PlanItemAmountInput.problem
           return
         }
         validationMessage = nil
