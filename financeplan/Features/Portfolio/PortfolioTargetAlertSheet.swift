@@ -105,8 +105,10 @@ struct PortfolioTargetAlertSheet: View {
   }
 
   private static func initialPriceText(existingAlert: TargetResponse?, referencePrice: Double) -> String {
-    let price = existingAlert?.targetPrice ?? referencePrice
-    guard price > 0 else { return "" }
-    return price.formatted(.number.precision(.fractionLength(0...2)))
+    priceText(existingAlert?.targetPrice ?? referencePrice)
+  }
+
+  static func priceText(_ price: Double, locale: Locale = .current) -> String {
+    price > 0 ? MoneyInputParser.text(for: price, locale: locale) : ""
   }
 }

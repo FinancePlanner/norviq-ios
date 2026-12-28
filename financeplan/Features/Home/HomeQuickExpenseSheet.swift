@@ -150,9 +150,13 @@ struct HomeQuickExpenseSheet: View {
     }
   }
 
+  static func amountText(forReceiptTotal total: Double, locale: Locale = .current) -> String {
+    MoneyInputParser.text(for: total, locale: locale)
+  }
+
   private func applyReceiptDraft(_ draft: ReceiptDraft) {
     if let total = draft.total {
-      amountText = String(format: "%.2f", total)
+      amountText = Self.amountText(forReceiptTotal: total)
     }
     if let merchant = draft.merchant, !merchant.isEmpty {
       title = merchant

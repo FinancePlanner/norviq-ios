@@ -5,7 +5,7 @@ import SwiftUI
 
 @MainActor
 @Observable
-private final class FinancingPlannerViewModel {
+final class FinancingPlannerViewModel {
   nonisolated deinit {}
 
   var title = ""
@@ -30,22 +30,18 @@ private final class FinancingPlannerViewModel {
   }
 
   func simulate() async {
-    guard let price = Self.number(purchaseAmount), price > 0 else {
-      errorMessage = "Enter a valid purchase price."
-      return
-    }
-    let quote = Self.number(monthlyPayment)
-    let nominal = Self.number(nominalRate)
-    guard quote != nil || nominal != nil else {
-      errorMessage = "Enter either the quoted monthly payment or nominal annual rate."
+    let request: FinancingSimulationRequest
+    do {
+      request = try simulationRequest()
+    } catch {
+      errorMessage = error.localizedDescription
       return
     }
     isLoading = true
     errorMessage = nil
     defer { isLoading = false }
     do {
-      let response = try await service.simulateFinancing(payload: request(price: price, quote: quote, nominal: nominal))
-      result = response.results.first
+      result = try await service.simulateFinancing(payload: request).results.first
     } catch {
       errorMessage = "The financing simulation could not be calculated."
     }
@@ -70,23 +66,38 @@ private final class FinancingPlannerViewModel {
     }
   }
 
-  private func request(price: Double, quote: Double?, nominal: Double?) -> FinancingSimulationRequest {
+  /// The offer as typed, or an error for the form to show.
+  func simulationRequest(locale: Locale = .current) throws -> FinancingSimulationRequest {
+    func amount(_ text: String) -> Double? { MoneyInputParser.parseSigned(text, locale: locale) }
+    func rate(_ text: String) -> Double? { MoneyInputParser.parseRate(text, locale: locale) }
+
+    guard let price = amount(purchaseAmount), price > 0 else { throw InputError.purchasePrice }
+    let quote = try MoneyInputParser.optional(monthlyPayment, read: amount)
+    let nominal = try MoneyInputParser.optional(nominalRate, read: rate)
+    guard quote != nil || nominal != nil else { throw InputError.paymentOrRate }
     let offer = FinancingOfferTerms(
       name: title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? purchaseType.label : title,
       purchaseAmount: price,
-      downPayment: Self.number(downPayment) ?? 0,
+      downPayment: try MoneyInputParser.optional(downPayment, read: amount) ?? 0,
       termMonths: termMonths,
       firstPaymentDate: Self.dayFormatter.string(from: firstPaymentDate),
       quotedMonthlyPayment: quote,
       nominalAnnualRate: nominal,
-      effectiveAnnualRate: Self.number(effectiveRate),
+      effectiveAnnualRate: try MoneyInputParser.optional(effectiveRate, read: rate),
       rateType: .fixed
     )
     return FinancingSimulationRequest(market: market, purchaseType: purchaseType, currency: market.defaultCurrency, offers: [offer])
   }
 
-  private static func number(_ value: String) -> Double? {
-    Double(value.replacingOccurrences(of: ",", with: "."))
+  enum InputError: LocalizedError {
+    case purchasePrice, paymentOrRate
+
+    var errorDescription: String? {
+      switch self {
+      case .purchasePrice: "Enter a valid purchase price."
+      case .paymentOrRate: "Enter either the quoted monthly payment or nominal annual rate."
+      }
+    }
   }
 
   private static let dayFormatter: DateFormatter = {

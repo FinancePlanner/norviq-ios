@@ -30,20 +30,12 @@ struct SellStockSheet: View {
     self.onCancel = onCancel
     self.onSell = onSell
     _sharesText = State(initialValue: "")
-    _sellPriceText = State(initialValue: stock.buyPrice.formatted(.number.precision(.fractionLength(2))))
+    _sellPriceText = State(initialValue: Self.prefilledPrice(buyPrice: stock.buyPrice))
     _sellDateText = State(initialValue: Self.todayDateString())
   }
 
-  private var parsedShares: Double? {
-    Double(sharesText.trimmingCharacters(in: .whitespacesAndNewlines))
-  }
-
-  private var parsedSellPrice: Double? {
-    Double(sellPriceText.trimmingCharacters(in: .whitespacesAndNewlines))
-  }
-
   private var isSubmitDisabled: Bool {
-    isSelling || parsedShares == nil || parsedSellPrice == nil
+    isSelling || currentRequest == nil
   }
 
   var body: some View {
@@ -177,11 +169,27 @@ struct SellStockSheet: View {
   }
 
   private var currentRequest: SellStockRequest? {
-    guard let sharesToSell = parsedShares, let sellPrice = parsedSellPrice else { return nil }
+    Self.request(sharesText: sharesText, sellPriceText: sellPriceText, sellDate: sellDateText)
+  }
+
+  /// Nil until both numbers can be read. A negative one is passed on, so that
+  /// `submit` can refuse it instead of selling the positive amount.
+  static func request(
+    sharesText: String,
+    sellPriceText: String,
+    sellDate: String,
+    locale: Locale = .current
+  ) -> SellStockRequest? {
+    guard let sharesToSell = MoneyInputParser.parseSigned(sharesText, locale: locale),
+      let sellPrice = MoneyInputParser.parseSigned(sellPriceText, locale: locale) else { return nil }
     return SellStockRequest(
       sharesToSell: sharesToSell,
       sellPrice: sellPrice,
-      sellDate: sellDateText.trimmingCharacters(in: .whitespacesAndNewlines)
+      sellDate: sellDate.trimmingCharacters(in: .whitespacesAndNewlines)
     )
+  }
+
+  static func prefilledPrice(buyPrice: Double, locale: Locale = .current) -> String {
+    MoneyInputParser.text(for: buyPrice, locale: locale)
   }
 }
