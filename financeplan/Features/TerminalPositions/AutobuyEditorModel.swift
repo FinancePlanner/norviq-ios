@@ -62,7 +62,7 @@ final class AutobuyEditorModel {
       ticker: autobuy?.ticker ?? "",
       amount: TerminalNumberInput(value: autobuy?.amount, usesUnits: false, locale: locale),
       cadence: autobuy?.cadence ?? .monthly,
-      percent: TerminalNumberInput(value: autobuy?.percent.map { $0 * 100 }, usesUnits: false, locale: locale),
+      percent: .percent(autobuy?.percent.map { $0 * 100 }, locale: locale),
       active: autobuy?.active ?? true
     )
     self.inputs = inputs

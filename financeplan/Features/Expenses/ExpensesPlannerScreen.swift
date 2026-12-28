@@ -1118,7 +1118,7 @@ private struct PlannerItemRow: View {
   }
 }
 
-private struct NetSalaryEditorSheet: View {
+struct NetSalaryEditorSheet: View {
   @Environment(\.dismiss) private var dismiss
   @State private var value: String
   @FocusState private var isValueFocused: Bool
@@ -1130,9 +1130,13 @@ private struct NetSalaryEditorSheet: View {
   let onSave: (Double) -> Void
 
   init(currentValue: Double, monthTitle: String, onSave: @escaping (Double) -> Void) {
-    _value = State(initialValue: currentValue.formatted(.number.precision(.fractionLength(2))))
+    _value = State(initialValue: Self.amountText(for: currentValue))
     self.monthTitle = monthTitle
     self.onSave = onSave
+  }
+
+  static func amountText(for value: Double, locale: Locale = .current) -> String {
+    MoneyInputParser.text(for: value, locale: locale)
   }
 
   var body: some View {
@@ -1433,7 +1437,7 @@ private struct PlanItemEditorSheet: View {
                     .keyboardType(.decimalPad)
                     .focused($isAmountFocused)
                     .onChange(of: plannedAmount.text) { _, newValue in
-                      plannedAmount.text = formatCurrencyInput(newValue)
+                      plannedAmount.text = MoneyInputParser.filtered(newValue)
                     }
                 }
               }
@@ -1513,28 +1517,6 @@ private struct PlanItemEditorSheet: View {
     .appSensoryFeedback(success: successFeedbackTrigger)
     .onChange(of: pillar) { _, _ in categoryId = nil }
   }
-
-  private func formatCurrencyInput(_ input: String) -> String {
-    let digits = input.filter { $0.isNumber || $0 == "." }
-    
-    guard !digits.isEmpty else { return "" }
-    
-    if let lastDotIndex = digits.lastIndex(of: ".") {
-      let beforeDot = digits[..<lastDotIndex]
-      let afterDot = digits[digits.index(after: lastDotIndex)...]
-      
-      let decimalPart = String(afterDot).prefix(2)
-      let wholePart = String(beforeDot)
-      
-      if decimalPart.isEmpty {
-        return wholePart + "."
-      } else {
-        return wholePart + "." + decimalPart
-      }
-    }
-    
-    return digits
-  }
 }
 
 struct RecordSpendSheet: View {
@@ -1594,7 +1576,7 @@ struct RecordSpendSheet: View {
     self.onSave = onSave
     let prefill = prefillDraft
     _title = State(initialValue: editingActivity?.title ?? prefill?.title ?? "")
-    _amount = State(initialValue: editingActivity.map { Self.formattedAmount($0.amount) } ?? prefill.map { Self.formattedAmount($0.amount) } ?? "")
+    _amount = State(initialValue: Self.amountText(for: editingActivity?.amount ?? prefill?.amount))
     _pillar = State(initialValue: editingActivity?.pillar ?? prefill?.pillar ?? initialPillar)
     _occurredOn = State(
       initialValue: editingActivity?.occurredOn ?? prefill?.occurredOn ?? Self.defaultDate(for: selectedMonthStart)
@@ -1651,7 +1633,7 @@ struct RecordSpendSheet: View {
                     .keyboardType(.decimalPad)
                     .focused($isAmountFocused)
                     .onChange(of: amount) { _, newValue in
-                      amount = formatCurrencyInput(newValue)
+                      amount = MoneyInputParser.filtered(newValue)
                     }
                 }
               }
@@ -1739,7 +1721,7 @@ struct RecordSpendSheet: View {
         isDisabled: {
           if isForeignCurrency {
             let fa = MoneyInputParser.parse(foreignAmountText)
-            let rate = MoneyInputParser.parse(exchangeRateText)
+            let rate = MoneyInputParser.parseRate(exchangeRateText)
             return fa == nil || (rate ?? 0) <= 0
               || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && linkedPlanItemID == nil
           }
@@ -1757,7 +1739,7 @@ struct RecordSpendSheet: View {
 
         if isForeignCurrency {
           guard let fa = MoneyInputParser.parse(foreignAmountText),
-                let rate = MoneyInputParser.parse(exchangeRateText), rate > 0 else { return }
+                let rate = MoneyInputParser.parseRate(exchangeRateText), rate > 0 else { return }
           parsedAmount = fa * rate
           foreignAmountVal = fa
           foreignCurrencyVal = foreignCurrencyCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().isEmpty ? nil : foreignCurrencyCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
@@ -1817,6 +1799,10 @@ struct RecordSpendSheet: View {
     availableItems.filter { $0.pillar == pillar }
   }
 
+  static func amountText(for amount: Double?, locale: Locale = .current) -> String {
+    amount.map { MoneyInputParser.text(for: $0, locale: locale) } ?? ""
+  }
+
   private static func defaultDate(for monthStart: Date) -> Date {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone.current
@@ -1829,38 +1815,8 @@ struct RecordSpendSheet: View {
     return calendar.date(from: DateComponents(year: comps.year, month: comps.month, day: clampedDay)) ?? monthStart
   }
 
-  private static func formattedAmount(_ amount: Double) -> String {
-    let rounded = amount.rounded()
-    if abs(amount - rounded) < 0.000_1 {
-      return String(Int(rounded))
-    }
-    return amount.formatted(.number.precision(.fractionLength(0...2)))
-  }
-
   private func parseMonetaryValue(_ raw: String) -> Double? {
     MoneyInputParser.parse(raw)
-  }
-
-  private func formatCurrencyInput(_ input: String) -> String {
-    let digits = input.filter { $0.isNumber || $0 == "." }
-    
-    guard !digits.isEmpty else { return "" }
-    
-    if let lastDotIndex = digits.lastIndex(of: ".") {
-      let beforeDot = digits[..<lastDotIndex]
-      let afterDot = digits[digits.index(after: lastDotIndex)...]
-      
-      let decimalPart = String(afterDot).prefix(2)
-      let wholePart = String(beforeDot)
-      
-      if decimalPart.isEmpty {
-        return wholePart + "."
-      } else {
-        return wholePart + "." + decimalPart
-      }
-    }
-    
-    return digits
   }
 }
 

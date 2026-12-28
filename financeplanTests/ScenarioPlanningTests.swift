@@ -4,7 +4,7 @@ import XCTest
 
 @MainActor
 final class ScenarioPlanningTests: XCTestCase {
-  private final class ServiceMock: ScenarioPlanningServiceProtocol, @unchecked Sendable {
+  final class ServiceMock: ScenarioPlanningServiceProtocol, @unchecked Sendable {
     var catalogValue = ScenarioCatalogPayload(version: "historical-v1", historicalScenarios: [])
     var runsValue: [ScenarioRunSummary] = []
     var portfoliosValue: [ScenarioPortfolio] = []
