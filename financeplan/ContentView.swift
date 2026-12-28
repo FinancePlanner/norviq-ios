@@ -350,6 +350,7 @@ public struct ContentView: View {
     Container.shared.gamificationStore().reset()
     Container.shared.aiConsentStore().reset()
     Container.shared.marketBriefAlertsStore().reset()
+    Container.shared.marketMoodAlertsStore().reset()
     Container.shared.cadenceStore().reset()
     Container.shared.quickAssistantCoordinator().resetForSignOut()
     // Crash reports after sign-out must not carry the previous user's ID.
@@ -491,6 +492,9 @@ public struct ContentView: View {
         userInfo["tradingDate"] = ref.tradingDate
       }
       NotificationCenter.default.post(name: .openMarketBriefFromPushNotification, object: nil, userInfo: userInfo)
+    case .marketMood:
+      Self.pushLogger.info("push.analytics routed_success destination=markets")
+      NotificationCenter.default.post(name: .openMarketMoodFromPushNotification, object: nil)
     case .assistantMessage:
       let decision = pushNotificationsCoordinator.resolveAssistantOpen(conversationID: route.conversationID)
       Self.pushLogger.info(

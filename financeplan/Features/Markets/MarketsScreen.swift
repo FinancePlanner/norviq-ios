@@ -4,8 +4,10 @@ import SwiftUI
 /// top gainers/losers, and market headlines.
 struct MarketsScreen: View {
   @Environment(\.colorScheme) private var scheme
+  @Environment(\.scenePhase) private var scenePhase
   @State private var viewModel = MarketsViewModel()
   @State private var newsViewModel = MacroViewModel()
+  @State private var moodViewModel = MarketMoodViewModel()
 
   var body: some View {
     ScrollView {
@@ -14,6 +16,10 @@ struct MarketsScreen: View {
           watch: .wealth,
           title: "Markets"
         )
+
+        if let mood = moodViewModel.mood {
+          MarketMoodCard(mood: mood)
+        }
 
         NavigationLink {
           MarketSentimentScreen()
@@ -67,7 +73,17 @@ struct MarketsScreen: View {
     .qScope(.markets)
     .vigilInlineNavigationBar()
     .refreshable {
+      async let mood: Void = moodViewModel.load()
       await viewModel.load()
+      await mood
+    }
+    // Again on return: the app can sit here from one close to the next.
+    .task(id: scenePhase == .active) {
+      if scenePhase == .active { await moodViewModel.load() }
+    }
+    // A tapped alert can land on this screen while it is already open.
+    .onReceive(NotificationCenter.default.publisher(for: .openMarketMoodFromPushNotification)) { _ in
+      Task { await moodViewModel.load() }
     }
     .task {
       if viewModel.overview == nil {

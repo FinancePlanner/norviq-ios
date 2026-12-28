@@ -11,6 +11,8 @@ nonisolated enum NavigationRequest: Equatable, Sendable {
   case boardPost
   case groups
   case marketBrief
+  /// A market mood push or link: Markets, where its card is.
+  case marketMood
   case crypto
   case reports
   case insights
@@ -48,6 +50,8 @@ nonisolated enum NavigationResolver {
       NavigationTarget(tab: .plan, path: [.goals])
     case .marketBrief:
       NavigationTarget(tab: .today, path: [])
+    case .marketMood:
+      NavigationTarget(tab: .more, path: [.markets])
     case .social:
       socialEnabled ? NavigationTarget(tab: .more, path: [.friends]) : nil
     case .groups:

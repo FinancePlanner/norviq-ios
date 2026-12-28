@@ -27,6 +27,8 @@ nonisolated struct PushNotificationRoute: Equatable, Sendable {
     case boardUpvote = "board_upvote"
     /// A morning or evening market brief went out.
     case marketBrief = "market_brief"
+    /// The market settled into fear or greed.
+    case marketMood = "market_mood"
     /// A message in a group channel, or an invitation to a group. Also
     /// what group links (`/g/<code>`, `financeplan://groups/…`) route as.
     case groupMessage = "group_message"
@@ -170,6 +172,14 @@ enum PushNotificationPayloadParser {
       return marketBriefRoute
     }
 
+    if isMarketMood(
+      dictionaries: dictionaries,
+      categoryIdentifier: normalize(categoryIdentifier) ?? normalize(aps?["category"] as? String),
+      threadIdentifier: normalize(threadIdentifier) ?? normalize(aps?["thread-id"] as? String)
+    ) {
+      return PushNotificationRoute(kind: .marketMood, symbol: nil)
+    }
+
     let rawType = stringValue(for: ["type", "notificationType"], in: dictionaries) ?? PushNotificationRoute.Kind.targetHit.rawValue
     let kind = PushNotificationRoute.Kind(serverType: rawType) ?? .targetHit
     let normalizedSymbol = normalize(stringValue(for: ["symbol"], in: dictionaries))
@@ -295,6 +305,20 @@ enum PushNotificationPayloadParser {
       date: stringValue(for: ["tradingDate", "trading_date", "date"], in: dictionaries)
     ) ?? link?.ref
     return .marketBrief(ref, deepLink: rawLink)
+  }
+
+  /// Category `MARKET_MOOD`, thread `market-mood`, `type: market_mood` or a
+  /// `financeplan://market/mood` link.
+  private nonisolated static func isMarketMood(
+    dictionaries: [[String: Any]],
+    categoryIdentifier: String?,
+    threadIdentifier: String?
+  ) -> Bool {
+    let rawType = normalize(stringValue(for: ["type", "notificationType"], in: dictionaries))
+    return categoryIdentifier == MarketMoodDeepLink.category
+      || threadIdentifier == MarketMoodDeepLink.threadIdentifier
+      || rawType == MarketMoodDeepLink.payloadType
+      || (rawType == nil && MarketMoodDeepLink.matches(stringValue(for: ["deepLink", "deep_link"], in: dictionaries)))
   }
 
   private nonisolated static func normalizeDictionary(_ dictionary: [AnyHashable: Any]) -> [String: Any] {
@@ -552,13 +576,18 @@ final class PushNotificationsCoordinator: ObservableObject {
     )
   }
 
-  /// Handles `financeplan://assistant/...`, `financeplan://market/brief`, board
-  /// and invite links. Returns false for other URLs so other handlers can take them.
+  /// Handles `financeplan://assistant/...`, `financeplan://market/brief`,
+  /// `financeplan://market/mood`, board and invite links. Returns false for other URLs so other handlers can take them.
   @discardableResult
   func handleDeepLink(_ url: URL) -> Bool {
     if let link = MarketBriefDeepLink.parse(url) {
       Self.logger.info("push.route deep_link destination=market_brief has_brief=\(link.ref != nil, privacy: .public)")
       handleIncomingRoute(.marketBrief(link.ref, deepLink: url.absoluteString))
+      return true
+    }
+    if MarketMoodDeepLink.matches(url) {
+      Self.logger.info("push.route deep_link destination=market_mood")
+      handleIncomingRoute(PushNotificationRoute(kind: .marketMood, symbol: nil))
       return true
     }
     if let link = GroupDeepLink.parse(url) {

@@ -30,6 +30,7 @@ struct QuickAssistantOverlay: View {
             .openBudgetFromPushNotification,
             .openGroupsFromPushNotification,
             .openMarketBriefFromPushNotification,
+            .openMarketMoodFromPushNotification,
             .openPortfolioFromPushNotification,
             .openSocialFromPushNotification,
             .openStockFromPushNotification,

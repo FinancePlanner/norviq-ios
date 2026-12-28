@@ -16,8 +16,8 @@ final class CryptoViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var selectedAsset: CryptoQuoteResponse?
 
-    @Published var sentimentValue: Int = 0
-    @Published var sentimentLabel: String = "Unavailable"
+    /// Share of coins trading up, 0-100. Nil without prices to count.
+    @Published var risingShare: Int?
     @Published var ethGasGwei: Int = 0
     @Published var dominance: [DominanceData] = []
     @Published var topGainers: [CryptoMarketCoin] = []
@@ -106,13 +106,12 @@ final class CryptoViewModel: ObservableObject {
             self.btcSparkline = markets?.coins.first { $0.id == "bitcoin" }?.sparkline7d ?? []
 
             // Breadth: the whole market when available, else the quote sample.
-            let (sentiment, sentimentLabel) = if let summary = markets?.summary, summary.advancers + summary.decliners > 0 {
-                Self.makeSentiment(advancers: summary.advancers, total: summary.advancers + summary.decliners)
-            } else {
-                Self.makeSentiment(from: topAssets)
-            }
-            self.sentimentValue = sentiment
-            self.sentimentLabel = sentimentLabel
+            self.risingShare = markets.flatMap {
+                Self.risingShare(advancers: $0.summary.advancers, decliners: $0.summary.decliners)
+            } ?? Self.risingShare(
+                advancers: topAssets.filter { $0.changePercentage > 0 }.count,
+                decliners: topAssets.filter { $0.changePercentage < 0 }.count
+            )
 
             hasLoadedOnce = true
 
@@ -212,25 +211,11 @@ final class CryptoViewModel: ObservableObject {
         )
     }
 
-    /// Fear/greed-style sentiment (0–100) from the share of coins trading up.
-    static func makeSentiment(from quotes: [CryptoQuoteResponse]) -> (value: Int, label: String) {
-        guard !quotes.isEmpty else { return (50, "Neutral") }
-        let positive = quotes.filter { $0.changePercentage >= 0 }.count
-        return makeSentiment(advancers: positive, total: quotes.count)
-    }
-
-    static func makeSentiment(advancers: Int, total: Int) -> (value: Int, label: String) {
-        guard total > 0 else { return (50, "Neutral") }
-        let value = Int((Double(advancers) / Double(total) * 100).rounded())
-        let label: String
-        switch value {
-        case ..<25: label = "Extreme Fear"
-        case ..<45: label = "Fear"
-        case ..<55: label = "Neutral"
-        case ..<75: label = "Greed"
-        default: label = "Extreme Greed"
-        }
-        return (value, label)
+    /// Share of the coins that moved which rose, 0-100. Nil when none moved.
+    static func risingShare(advancers: Int, decliners: Int) -> Int? {
+        let moved = advancers + decliners
+        guard moved > 0 else { return nil }
+        return Int((Double(advancers) / Double(moved) * 100).rounded())
     }
 
     func addToWatchlist(symbol: String, name: String, note: String? = nil) async -> Bool {

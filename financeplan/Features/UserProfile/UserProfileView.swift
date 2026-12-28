@@ -320,6 +320,7 @@ public struct UserProfileView: View {
                 }
 
                 MarketBriefAlertsToggle()
+                MarketMoodAlertsToggle()
 
                 HStack(spacing: 12) {
                     Label(LocalizedStringKey("Notification Status"), systemImage: "info.circle")
@@ -327,6 +328,10 @@ public struct UserProfileView: View {
                     Text(pushNotificationsCoordinator.statusDescription)
                         .typography(.caption)
                         .foregroundStyle(.secondary)
+                }
+                // Here, not on the market mood row: that one is absent until this answers.
+                .task {
+                    await Container.shared.marketMoodAlertsStore().load(language: appLanguage.rawValue)
                 }
 
                 if pushNotificationsCoordinator.authorizationStatus == .denied {
