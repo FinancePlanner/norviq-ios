@@ -154,6 +154,84 @@ final class PushNotificationsCoordinatorTests: XCTestCase {
     await Task.yield()
   }
 
+  // MARK: - Routes and the lock
+
+  private func makeCoordinator() -> PushNotificationsCoordinator {
+    PushNotificationsCoordinator(
+      service: PushNotificationsServiceMock(),
+      permissionProvider: PushPermissionProviderMock(status: .authorized),
+      remoteRegistrar: PushRemoteRegistrarMock(),
+      sessionStore: SessionStoreMock(),
+      userDefaults: makeDefaults(),
+      environmentResolver: { .development }
+    )
+  }
+
+  private let push = PushNotificationRoute(kind: .targetHit, symbol: "AAPL")
+  private let invites = [
+    PushNotificationRoute(kind: .socialInvite, symbol: nil, inviteCode: "abc"),
+    PushNotificationRoute(kind: .groupInvite, symbol: nil, groupLink: .invite(code: "abc"))
+  ]
+
+  /// A tapped push arrives before the scene is active, when nothing has
+  /// decided yet whether the app has to be locked.
+  func testARouteThatArrivesFirstWaitsForTheLock() {
+    var now = Date(timeIntervalSince1970: 1_800_000_000)
+    let lock = AppLockManager(graceWindow: 30, nowProvider: { now })
+    let coordinator = makeCoordinator()
+    lock.appDidEnterBackground()
+    now = now.addingTimeInterval(45)
+    coordinator.handleIncomingRoute(push)
+
+    XCTAssertNil(coordinator.nextRoute(lock: lock, isAuthenticated: true, isLockEnabled: true))
+    XCTAssertTrue(lock.isLocked)
+
+    lock.clear()
+    XCTAssertEqual(coordinator.nextRoute(lock: lock, isAuthenticated: true, isLockEnabled: true), push)
+    XCTAssertNil(coordinator.nextRoute(lock: lock, isAuthenticated: true, isLockEnabled: true))
+  }
+
+  /// A push can arrive with the app in the background, which is not a return.
+  func testARouteDoesNotEndAnAbsence() {
+    var now = Date(timeIntervalSince1970: 1_800_000_000)
+    let lock = AppLockManager(graceWindow: 30, nowProvider: { now })
+    let coordinator = makeCoordinator()
+    lock.appDidEnterBackground()
+    now = now.addingTimeInterval(10)
+    coordinator.handleIncomingRoute(push)
+    XCTAssertEqual(coordinator.nextRoute(lock: lock, isAuthenticated: true, isLockEnabled: true), push)
+
+    now = now.addingTimeInterval(35)
+    lock.lockIfNeeded(isAuthenticated: true, isEnabled: true)
+
+    XCTAssertTrue(lock.isLocked)
+  }
+
+  func testSigningOutDropsTheWaitingRoute() {
+    for route in [push] + invites {
+      let coordinator = makeCoordinator()
+      coordinator.handleIncomingRoute(route)
+      coordinator.sessionDidEnd(whileSignedIn: true)
+      XCTAssertNil(coordinator.pendingNotificationRoute, "\(route.kind)")
+    }
+  }
+
+  /// The saved session was refused at launch: a push was for that account, an
+  /// invite link is for whoever signs in.
+  func testARefusedSessionAtLaunchKeepsOnlyInvites() {
+    let coordinator = makeCoordinator()
+    for route in [push, PushNotificationRoute(kind: .groupInvite, symbol: nil, groupLink: .invitations)] {
+      coordinator.handleIncomingRoute(route)
+      coordinator.sessionDidEnd(whileSignedIn: false)
+      XCTAssertNil(coordinator.pendingNotificationRoute, "\(route.kind)")
+    }
+    for route in invites {
+      coordinator.handleIncomingRoute(route)
+      coordinator.sessionDidEnd(whileSignedIn: false)
+      XCTAssertEqual(coordinator.pendingNotificationRoute, route)
+    }
+  }
+
   func testHandleAuthenticatedSession_ShowsExplainerForFirstTimeUndeterminedStatus() async {
     let service = PushNotificationsServiceMock()
     let permission = PushPermissionProviderMock(status: .notDetermined)

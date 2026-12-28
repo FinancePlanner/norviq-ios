@@ -116,6 +116,109 @@ final class BudgetPlannerViewModelTests: XCTestCase {
     }
   }
 
+  // MARK: - Editing an expense
+
+  private static let expenseID = "0E0C6B1B-3C52-4E8C-A9A9-0B8F9C6F3D11"
+
+  /// 100 USD at 0.92, imported from a spreadsheet and matched with a receipt.
+  private func makeForeignExpense(amount: Double = 92, foreignAmount: Double? = 100, title: String = "Hotel") -> ExpenseResponse {
+    ExpenseResponse(
+      id: Self.expenseID,
+      title: title,
+      amount: amount,
+      pillar: .fun,
+      occurredOn: "2026-04-02",
+      categoryId: "category-travel",
+      splitMode: .shared,
+      userSharePercent: 60,
+      foreignAmount: foreignAmount,
+      foreignCurrency: foreignAmount == nil ? nil : "USD",
+      exchangeRate: foreignAmount == nil ? nil : 0.92,
+      notes: "Two nights",
+      receiptMetadata: ExpenseReceiptMetadata(source: .qr, merchant: "Hotel", taxIdentifier: "123456789", vatTotal: 5.2)
+    )
+  }
+
+  /// Opens the loaded expense the way the form does and saves it with `amount`.
+  private func requestAfterEditing(
+    _ expense: ExpenseResponse, title: String = "Hotel", amount: Double
+  ) async throws -> ExpenseRequest {
+    let mock = BudgetPlannerServiceMock()
+    mock.expensesResult = .success([expense])
+    mock.updateExpenseResult = .success(expense)
+    let viewModel = BudgetPlannerViewModel(monthlySnapshots: [], activities: [], expensesService: mock)
+    await viewModel.load(force: true)
+    let activity = try XCTUnwrap(viewModel.activities.first)
+    let saved = await viewModel.updateExpenseAndWait(
+      expenseID: activity.id,
+      BudgetActivityDraft(
+        title: title,
+        amount: amount,
+        pillar: activity.pillar,
+        occurredOn: activity.occurredOn,
+        linkedPlanItemID: activity.linkedPlanItemID,
+        categoryId: RecordSpendSheet.initialCategoryID(editing: activity, prefill: nil),
+        splitMode: activity.splitMode,
+        userSharePercent: activity.userSharePercent
+      )
+    )
+    XCTAssertTrue(saved, viewModel.errorMessage ?? "")
+    XCTAssertEqual(mock.updateExpenseRequests.count, 1)
+    return try XCTUnwrap(mock.updateExpenseRequests.first)
+  }
+
+  @MainActor
+  func testRenamingAnExpenseKeepsTheFieldsTheFormDoesNotShow() async throws {
+    let expense = makeForeignExpense()
+    let request = try await requestAfterEditing(expense, title: "Hotel Lisboa", amount: 92)
+    XCTAssertEqual(request.title, "Hotel Lisboa")
+    XCTAssertEqual(request.amount, 92)
+    XCTAssertEqual(request.categoryId, "category-travel")
+    XCTAssertEqual(request.foreignAmount, 100)
+    XCTAssertEqual(request.foreignCurrency, "USD")
+    XCTAssertEqual(request.exchangeRate, 0.92)
+    XCTAssertEqual(request.notes, "Two nights")
+    XCTAssertEqual(request.receiptMetadata, expense.receiptMetadata)
+    XCTAssertEqual(request.splitMode, .shared)
+    XCTAssertEqual(request.userSharePercent, 60)
+  }
+
+  /// The amount is always the foreign amount times the rate.
+  @MainActor
+  func testEditingTheAmountOfAForeignExpenseMovesTheForeignAmountWithIt() async throws {
+    let request = try await requestAfterEditing(makeForeignExpense(), amount: 46)
+    XCTAssertEqual(request.amount, 46)
+    XCTAssertEqual(try XCTUnwrap(request.foreignAmount), 50, accuracy: 0.000_001)
+    XCTAssertEqual(request.foreignCurrency, "USD")
+    XCTAssertEqual(request.exchangeRate, 0.92)
+    XCTAssertEqual(request.notes, "Two nights")
+  }
+
+  @MainActor
+  func testEditingAnExpenseInTheBudgetCurrencyAddsNoForeignAmount() async throws {
+    let request = try await requestAfterEditing(makeForeignExpense(foreignAmount: nil), amount: 46)
+    XCTAssertNil(request.foreignAmount)
+    XCTAssertNil(request.foreignCurrency)
+    XCTAssertNil(request.exchangeRate)
+    XCTAssertEqual(request.categoryId, "category-travel")
+  }
+
+  /// Without the loaded expense there is nothing to keep, and the server would
+  /// clear what the form does not show.
+  @MainActor
+  func testEditingAnExpenseThatIsNotLoadedSendsNothing() async {
+    let mock = BudgetPlannerServiceMock()
+    mock.updateExpenseResult = .success(makeForeignExpense())
+    let viewModel = BudgetPlannerViewModel(monthlySnapshots: [], activities: [], expensesService: mock)
+    let saved = await viewModel.updateExpenseAndWait(
+      expenseID: UUID(),
+      BudgetActivityDraft(title: "Hotel", amount: 92, pillar: .fun, occurredOn: makeDate(2026, 4, 2))
+    )
+    XCTAssertFalse(saved)
+    XCTAssertTrue(mock.updateExpenseRequests.isEmpty)
+    XCTAssertNotNil(viewModel.errorMessage)
+  }
+
   func testCreateNextMonthPlanCopiesSalaryTargetsAndItems() async {
     await MainActor.run {
       let march = makeMonth(2026, 3)
@@ -860,6 +963,197 @@ final class BudgetPlannerViewModelTests: XCTestCase {
     XCTAssertEqual(mock.createPlanItemRequests.first?.title, "Rent")
   }
 
+  // MARK: - Fields the edit form does not show
+
+  private static let snapshotID = "11111111-1111-4111-8111-111111111111"
+  private static let itemID = "22222222-2222-4222-8222-222222222222"
+
+  /// A month with one item that uses every field the web app can set.
+  private func makeLoadedPlanner(plannedAmount: Double = 416.625) async -> (BudgetPlannerViewModel, BudgetPlannerServiceMock) {
+    let mock = BudgetPlannerServiceMock()
+    mock.snapshotsResult = .success([
+      BudgetSnapshotResponse(id: Self.snapshotID, monthStart: "2026-04-01", netSalary: 3333, targetShares: [:])
+    ])
+    mock.itemsResult = .success([
+      BudgetPlanItemResponse(
+        id: Self.itemID,
+        snapshotId: Self.snapshotID,
+        title: "ETF",
+        plannedAmount: plannedAmount,
+        pillar: .futureYou,
+        categoryId: "cat-1",
+        splitMode: .shared,
+        userSharePercent: 60,
+        targetType: .percentageIncome,
+        incomePercentage: 12.5,
+        thresholdOverride: 90,
+        allocationKind: .investmentContribution,
+        reallocationEligible: true,
+        destinationFinancialGoalId: "goal-1",
+        destinationPortfolioListId: "list-1"
+      )
+    ])
+    let viewModel = BudgetPlannerViewModel(monthlySnapshots: [], activities: [], expensesService: mock)
+    await viewModel.load(force: true)
+    viewModel.selectMonth(makeMonth(2026, 4))
+    return (viewModel, mock)
+  }
+
+  private func assertKeepsHiddenFields(_ request: BudgetPlanItemRequest, line: UInt = #line) {
+    XCTAssertEqual(request.thresholdOverride, 90, line: line)
+    XCTAssertEqual(request.allocationKind, .investmentContribution, line: line)
+    XCTAssertTrue(request.reallocationEligible, line: line)
+    XCTAssertEqual(request.destinationFinancialGoalId, "goal-1", line: line)
+    XCTAssertEqual(request.destinationPortfolioListId, "list-1", line: line)
+  }
+
+  /// Renames the item and saves it, with the amount left as it is or typed.
+  private func requestAfterEditing(stored: Double = 416.625, typed: Double? = nil) async throws -> BudgetPlanItemRequest {
+    let (viewModel, mock) = await makeLoadedPlanner(plannedAmount: stored)
+    let item = try XCTUnwrap(viewModel.selectedMonthSnapshot?.items.first)
+
+    viewModel.addOrUpdatePlanItem(
+      BudgetPlanItemDraft(
+        itemID: item.id,
+        title: "World ETF",
+        plannedAmount: typed ?? item.plannedAmount,
+        pillar: .fun,
+        categoryId: nil,
+        splitMode: .personal,
+        userSharePercent: 100
+      )
+    )
+    for _ in 0..<100 where mock.updatePlanItemRequests.isEmpty {
+      try? await Task.sleep(for: .milliseconds(20))
+    }
+    return try XCTUnwrap(mock.updatePlanItemRequests.first)
+  }
+
+  func testEditingAPlanItemKeepsTheFieldsTheFormDoesNotShow() async throws {
+    let request = try await requestAfterEditing()
+
+    XCTAssertEqual(request.title, "World ETF")
+    XCTAssertEqual(request.pillar, .fun)
+    XCTAssertNil(request.categoryId, "cleared in the form")
+    XCTAssertEqual(request.splitMode, .personal)
+    XCTAssertEqual(request.userSharePercent, 100)
+    XCTAssertEqual(request.plannedAmount, 416.625)
+    XCTAssertEqual(request.targetType, .percentageIncome)
+    XCTAssertEqual(request.incomePercentage, 12.5)
+    assertKeepsHiddenFields(request)
+  }
+
+  /// The server ignores the amount of a percentage item and stores salary times
+  /// percentage. After a reallocation or a salary change the stored amount is a
+  /// different one, and a rename must not change it: 12.5% of 3333 is 416.625.
+  func testRenamingAnItemWhoseAmountIsNotThePercentageKeepsTheAmount() async throws {
+    for stored in [516.625, 416.61, 416.64] {
+      let request = try await requestAfterEditing(stored: stored)
+      XCTAssertEqual(request.plannedAmount, stored)
+      XCTAssertEqual(request.targetType, .fixed, "\(stored)")
+      XCTAssertNil(request.incomePercentage, "\(stored)")
+      assertKeepsHiddenFields(request)
+    }
+    // Stored to the cent: still the percentage's amount.
+    let rounded = try await requestAfterEditing(stored: 416.63)
+    XCTAssertEqual(rounded.targetType, .percentageIncome)
+    XCTAssertEqual(rounded.incomePercentage, 12.5)
+  }
+
+  /// A typed amount wins exactly, however close to the percentage's it is.
+  func testEditingTheAmountOfAPercentageItemMakesItFixed() async throws {
+    for typed in [450, 416.64, 416.63, 416.62, 0] {
+      let request = try await requestAfterEditing(typed: typed)
+
+      XCTAssertEqual(request.plannedAmount, typed)
+      XCTAssertEqual(request.targetType, .fixed, "\(typed)")
+      XCTAssertNil(request.incomePercentage, "\(typed)")
+      assertKeepsHiddenFields(request)
+    }
+  }
+
+  /// Typing exactly what the percentage gives needs no change of kind.
+  func testTypingTheAmountOfThePercentageKeepsIt() async throws {
+    let request = try await requestAfterEditing(stored: 516.625, typed: 416.625)
+    XCTAssertEqual(request.targetType, .percentageIncome)
+    XCTAssertEqual(request.incomePercentage, 12.5)
+  }
+
+  func testTheServersReplyIsShownAfterAnUpdate() async throws {
+    let (viewModel, mock) = await makeLoadedPlanner()
+    let item = try XCTUnwrap(viewModel.selectedMonthSnapshot?.items.first)
+    mock.updatePlanItemResult = .success(
+      BudgetPlanItemResponse(
+        id: Self.itemID, snapshotId: Self.snapshotID, title: "World ETF (server)", plannedAmount: 480, pillar: .futureYou
+      )
+    )
+    viewModel.addOrUpdatePlanItem(
+      BudgetPlanItemDraft(itemID: item.id, title: "World ETF", plannedAmount: 450, pillar: .futureYou)
+    )
+    for _ in 0..<100 where viewModel.selectedMonthSnapshot?.items.first?.title != "World ETF (server)" {
+      try? await Task.sleep(for: .milliseconds(20))
+    }
+    XCTAssertEqual(mock.updatePlanItemRequests.map(\.plannedAmount), [450])
+    XCTAssertEqual(viewModel.selectedMonthSnapshot?.items.map(\.title), ["World ETF (server)"])
+    XCTAssertEqual(viewModel.selectedMonthSnapshot?.items.map(\.plannedAmount), [480])
+    XCTAssertNil(viewModel.errorMessage)
+  }
+
+  /// Filling in defaults for the fields the form does not show would clear them.
+  func testEditingAnItemThatIsNotLoadedSendsNothing() async {
+    let (viewModel, mock) = await makeLoadedPlanner()
+    viewModel.addOrUpdatePlanItem(
+      BudgetPlanItemDraft(itemID: UUID(), title: "World ETF", plannedAmount: 450, pillar: .fun)
+    )
+    for _ in 0..<15 where mock.updatePlanItemRequests.isEmpty {
+      try? await Task.sleep(for: .milliseconds(20))
+    }
+    XCTAssertTrue(mock.updatePlanItemRequests.isEmpty)
+    XCTAssertTrue(mock.createPlanItemRequests.isEmpty)
+    XCTAssertNotNil(viewModel.errorMessage)
+  }
+
+  private func requestAfterCopying(stored: Double, nextSalary: Double) async throws -> BudgetPlanItemRequest {
+    let (viewModel, mock) = await makeLoadedPlanner(plannedAmount: stored)
+    mock.createSnapshotResult = .success(
+      BudgetSnapshotResponse(
+        id: "33333333-3333-4333-8333-333333333333",
+        monthStart: "2026-05-01",
+        netSalary: nextSalary,
+        targetShares: [:]
+      )
+    )
+
+    viewModel.createNextMonthPlan()
+    for _ in 0..<100 where mock.createPlanItemRequests.isEmpty {
+      try? await Task.sleep(for: .milliseconds(20))
+    }
+    return try XCTUnwrap(mock.createPlanItemRequests.first)
+  }
+
+  func testCopyingThePlanToNextMonthKeepsTheWholeItem() async throws {
+    let request = try await requestAfterCopying(stored: 416.625, nextSalary: 3333)
+    XCTAssertEqual(request.snapshotId, "33333333-3333-4333-8333-333333333333")
+    XCTAssertEqual(request.title, "ETF")
+    XCTAssertEqual(request.categoryId, "cat-1")
+    XCTAssertEqual(request.plannedAmount, 416.625)
+    XCTAssertEqual(request.targetType, .percentageIncome)
+    XCTAssertEqual(request.incomePercentage, 12.5)
+    assertKeepsHiddenFields(request)
+  }
+
+  /// The copy shows the same amounts, so the server must store them: neither a
+  /// reallocated amount nor another salary may change one.
+  func testCopyingThePlanToNextMonthKeepsAnAmountThatIsNotThePercentage() async throws {
+    for (stored, nextSalary) in [(516.625, 3333.0), (416.625, 3200.0)] {
+      let request = try await requestAfterCopying(stored: stored, nextSalary: nextSalary)
+      XCTAssertEqual(request.plannedAmount, stored)
+      XCTAssertEqual(request.targetType, .fixed, "\(stored) on \(nextSalary)")
+      XCTAssertNil(request.incomePercentage, "\(stored) on \(nextSalary)")
+      assertKeepsHiddenFields(request)
+    }
+  }
+
   func testRecordExpenseInAnotherMonthSwitchesSelectedMonth() async {
     let mock = BudgetPlannerServiceMock()
     mock.createExpenseResult = .success(
@@ -1230,6 +1524,7 @@ private final class BudgetPlannerServiceMock: ExpensesServicing, @unchecked Send
   var createSnapshotResult: Result<BudgetSnapshotResponse, Error> = .failure(MockPlannerError.notConfigured)
   var updateSnapshotResult: Result<BudgetSnapshotResponse, Error> = .failure(MockPlannerError.notConfigured)
   var createPlanItemResult: Result<BudgetPlanItemResponse, Error> = .failure(MockPlannerError.notConfigured)
+  var updatePlanItemResult: Result<BudgetPlanItemResponse, Error> = .failure(MockPlannerError.notConfigured)
   var createExpenseResult: Result<ExpenseResponse, Error> = .failure(MockPlannerError.notConfigured)
   var categoriesResult: Result<[ExpenseCategoryResponse], Error> = .success([])
   var recurringTemplatesResult: Result<[RecurringTemplateResponse], Error> = .success([])
@@ -1243,6 +1538,7 @@ private final class BudgetPlannerServiceMock: ExpensesServicing, @unchecked Send
   var createBudgetSnapshotRequests: [BudgetSnapshotRequest] = []
   var updateSnapshotRequests: [BudgetSnapshotRequest] = []
   var createPlanItemRequests: [BudgetPlanItemRequest] = []
+  var updatePlanItemRequests: [BudgetPlanItemRequest] = []
   var createExpenseRequests: [ExpenseRequest] = []
   var dismissedSuggestionIds: [String] = []
 
@@ -1294,8 +1590,12 @@ private final class BudgetPlannerServiceMock: ExpensesServicing, @unchecked Send
     return try createPlanItemResult.get()
   }
 
-  func updatePlanItem(itemId _: String, payload _: BudgetPlanItemRequest) async throws -> BudgetPlanItemResponse {
-    throw MockPlannerError.notConfigured
+  func updatePlanItem(itemId _: String, payload: BudgetPlanItemRequest) async throws -> BudgetPlanItemResponse {
+    updatePlanItemRequests.append(payload)
+    let updated = try updatePlanItemResult.get()
+    // As the server does: the next read returns what was stored.
+    itemsResult = .success([updated])
+    return updated
   }
 
   func deletePlanItem(itemId _: String) async throws {}
@@ -1309,8 +1609,12 @@ private final class BudgetPlannerServiceMock: ExpensesServicing, @unchecked Send
     return try createExpenseResult.get()
   }
 
-  func updateExpense(expenseId _: String, payload _: ExpenseRequest) async throws -> ExpenseResponse {
-    throw MockPlannerError.notConfigured
+  private(set) var updateExpenseRequests: [ExpenseRequest] = []
+  var updateExpenseResult: Result<ExpenseResponse, Error> = .failure(MockPlannerError.notConfigured)
+
+  func updateExpense(expenseId _: String, payload: ExpenseRequest) async throws -> ExpenseResponse {
+    updateExpenseRequests.append(payload)
+    return try updateExpenseResult.get()
   }
 
   func deleteExpense(expenseId _: String) async throws {}

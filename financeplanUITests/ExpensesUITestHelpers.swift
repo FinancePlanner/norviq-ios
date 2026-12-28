@@ -31,6 +31,8 @@ extension XCUIApplication {
     useLocalAPI()
     var args = [
       "-ui_test_skip_splash",
+      // A simulator says it has a passcode, so a restored session starts locked.
+      "-useFaceID", "NO",
       "-ui_test_auth_token", "ui-test-token",
       "-ui_test_user_id", userID,
       "-ui_test_imported_user_id", userID
