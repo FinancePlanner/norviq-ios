@@ -54,6 +54,13 @@ final class ReceiptFormFillTests: XCTestCase {
       let fill = ReceiptFormFill(scan(total: 1234.5), budgetCurrency: "EUR", locale: locale)
       XCTAssertEqual(MoneyInputParser.parse(fill.amountText, locale: locale), 1234.5, "\(fill.amountText) in \(locale.identifier)")
     }
+    // Record Spend filters its amount field. A text that this changed would count as typed.
+    for total in [1234.5, 0.05, 12.345] {
+      for locale in [portuguese, english] {
+        let text = ReceiptFormFill(scan(total: total), budgetCurrency: "EUR", locale: locale).amountText
+        XCTAssertEqual(MoneyInputParser.filtered(text, locale: locale), text, locale.identifier)
+      }
+    }
   }
 
   func testATotalThatIsNoSpendingFillsNothing() {

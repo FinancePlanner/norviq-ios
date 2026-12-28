@@ -21,8 +21,10 @@ struct ReceiptFormFill: Equatable {
   ) {
     let draft = scan.draft
     title = Self.nonBlank(draft.merchant) ?? Self.unnamedTitle(taxId: Self.nonBlank(draft.taxId), locale: locale)
-    // A field drops the minus of a refund, which would then be saved as spending.
-    amountText = draft.total.flatMap { $0 > 0 ? MoneyInputParser.text(for: $0, locale: locale) : nil } ?? ""
+    // Two decimals, because the field cuts a third one off. It also drops the minus
+    // of a refund, which would then be saved as spending.
+    let total = ((draft.total ?? 0) * 100).rounded() / 100
+    amountText = total > 0 ? MoneyInputParser.text(for: total, locale: locale) : ""
     occurredOn = draft.date.flatMap { Self.date($0, in: timeZone) } ?? now
     notes = Self.notes(for: draft.lineItems, locale: locale)
     pillar = scan.suggestion?.pillar
