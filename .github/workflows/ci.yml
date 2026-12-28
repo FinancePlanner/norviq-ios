@@ -210,6 +210,11 @@ jobs:
             -only-testing:financeplanTests/SocialDeepLinkTests \
             -only-testing:financeplanTests/SocialStoreTests \
             -only-testing:financeplanTests/CadenceStoreTests \
+            -only-testing:financeplanTests/MarketMoodModelTests \
+            -only-testing:financeplanTests/MarketMoodAlertsStoreTests \
+            -only-testing:financeplanTests/MarketMoodRoutingTests \
+            -only-testing:financeplanTests/MarketMoodStringsTests \
+            -only-testing:financeplanTests/CryptoViewModelTests \
             -only-testing:financeplanTests/CadenceStockTabModelTests \
             -only-testing:financeplanTests/CadenceZoneStyleTests \
             -only-testing:financeplanTests/CadenceZonesModelTests \

@@ -21,6 +21,7 @@ final class PushNotificationsAppDelegate: NSObject, UIApplicationDelegate, UNUse
     static let earningsReminder = "EARNINGS_REMINDER"
     static let assistantMessage = AssistantDeepLink.category
     static let marketBrief = MarketBriefDeepLink.category
+    static let marketMood = MarketMoodDeepLink.category
     static let groupMessage = GroupDeepLink.messageCategory
     static let groupInvite = GroupDeepLink.inviteCategory
   }
@@ -96,6 +97,8 @@ final class PushNotificationsAppDelegate: NSObject, UIApplicationDelegate, UNUse
       }
       return [.banner, .list, .sound]
     }
+    // Nor does a market mood alert. A tap opens Markets.
+    if route?.kind == .marketMood { return [.banner, .list, .sound] }
     // Group pushes never navigate on arrival either. A message for the
     // channel on screen shows nothing: it is already there, live.
     if let route, route.kind.isGroup {
@@ -195,6 +198,12 @@ final class PushNotificationsAppDelegate: NSObject, UIApplicationDelegate, UNUse
       intentIdentifiers: [],
       options: []
     )
+    let marketMoodCategory = UNNotificationCategory(
+      identifier: CategoryID.marketMood,
+      actions: [],
+      intentIdentifiers: [],
+      options: []
+    )
     // A tap opens the channel, or the invitations. Message pushes thread
     // by the backend's `group-channel-<id>`, so a busy channel stacks.
     let groupMessageCategory = UNNotificationCategory(
@@ -210,7 +219,7 @@ final class PushNotificationsAppDelegate: NSObject, UIApplicationDelegate, UNUse
       options: []
     )
     UNUserNotificationCenter.current().setNotificationCategories([
-      targetCategory, earningsCategory, assistantCategory, marketBriefCategory, groupMessageCategory, groupInviteCategory
+      targetCategory, earningsCategory, assistantCategory, marketBriefCategory, marketMoodCategory, groupMessageCategory, groupInviteCategory
     ])
   }
 }

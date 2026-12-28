@@ -225,6 +225,22 @@
         }
       }
     },
+    "1 month ago" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 month ago"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Há 1 mês"
+          }
+        }
+      }
+    },
     "1 row left out (options, shorts, dividends or fees)." : {
       "localizations" : {
         "pt-PT" : {
@@ -235,12 +251,44 @@
         }
       }
     },
+    "1 week ago" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 week ago"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Há 1 semana"
+          }
+        }
+      }
+    },
     "1 year" : {
       "localizations" : {
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 ano"
+          }
+        }
+      }
+    },
+    "1 year ago" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 year ago"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Há 1 ano"
           }
         }
       }
@@ -475,6 +523,38 @@
         }
       }
     },
+    "Close of %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close of %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fecho de %@"
+          }
+        }
+      }
+    },
+    "Coins rising today" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coins rising today"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moedas a subir hoje"
+          }
+        }
+      }
+    },
     "Community" : {
       "localizations" : {
         "pt-PT" : {
@@ -501,6 +581,134 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Custo"
+          }
+        }
+      }
+    },
+    "Couldn't update market mood alerts." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't update market mood alerts."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível atualizar os alertas do sentimento do mercado."
+          }
+        }
+      }
+    },
+    "Describes the market today. It does not predict it. Not financial advice." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Describes the market today. It does not predict it. Not financial advice."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descreve o mercado de hoje. Não o prevê. Não é aconselhamento financeiro."
+          }
+        }
+      }
+    },
+    "Each input runs from 0, fear, to 100, greed, against its own last three years." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each input runs from 0, fear, to 100, greed, against its own last three years."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada componente vai de 0, medo, a 100, ganância, face aos seus últimos três anos."
+          }
+        }
+      }
+    },
+    "Extreme fear" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extreme fear"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Medo extremo"
+          }
+        }
+      }
+    },
+    "Extreme greed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extreme greed"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ganância extrema"
+          }
+        }
+      }
+    },
+    "Fear" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fear"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Medo"
+          }
+        }
+      }
+    },
+    "Greed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Greed"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ganância"
+          }
+        }
+      }
+    },
+    "Large companies above their average" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Large companies above their average"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grandes empresas acima da sua média"
           }
         }
       }
@@ -541,12 +749,140 @@
         }
       }
     },
+    "Low volatility" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Low volatility"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volatilidade baixa"
+          }
+        }
+      }
+    },
+    "Market mood" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Market mood"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sentimento do mercado"
+          }
+        }
+      }
+    },
+    "Market mood alerts" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Market mood alerts"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alertas do sentimento do mercado"
+          }
+        }
+      }
+    },
+    "mood.neutral" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neutral"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neutro"
+          }
+        }
+      }
+    },
     "Personal access tokens grant scoped, revocable access. Manage them on the web app, under Settings > Connect your AI assistant." : {
       "localizations" : {
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Os tokens de acesso pessoal dão acesso limitado e revogável. Faça a gestão na aplicação web, em Definições > Ligar o seu assistente de IA."
+          }
+        }
+      }
+    },
+    "Previous close" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous close"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fecho anterior"
+          }
+        }
+      }
+    },
+    "Risky bonds ahead of Treasuries" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Risky bonds ahead of Treasuries"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obrigações de risco à frente das do Tesouro dos EUA"
+          }
+        }
+      }
+    },
+    "S&P 500 above its average" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S&P 500 above its average"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S&P 500 acima da sua média"
+          }
+        }
+      }
+    },
+    "Stocks ahead of Treasuries" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stocks ahead of Treasuries"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ações à frente das obrigações do Tesouro dos EUA"
           }
         }
       }
@@ -1119,6 +1455,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "As zonas semanais, trimestrais e anuais estão incluídas no Pro. A zona mensal continua gratuita."
+          }
+        }
+      }
+    },
+    "What goes into it" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What goes into it"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O que entra no cálculo"
           }
         }
       }
@@ -11088,24 +11440,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Relação FCF/Lucro Líquido"
-          }
-        }
-      }
-    },
-    "Fear & Greed" : {
-      "comment" : "A label displayed above the market sentiment gauge.",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fear & Greed"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Medo e Ganância"
           }
         }
       }

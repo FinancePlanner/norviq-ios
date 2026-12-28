@@ -64,7 +64,13 @@ final class CryptoViewModelTests: XCTestCase {
 
     XCTAssertEqual(viewModel.topGainers.map(\.symbol), ["SOL", "DOGE"])
     XCTAssertEqual(viewModel.topLosers.map(\.symbol), ["PEPE"])
-    XCTAssertEqual(viewModel.sentimentValue, 75)
+    XCTAssertEqual(viewModel.risingShare, 75)
+  }
+
+  func testRisingShareCountsOnlyCoinsThatMoved() {
+    XCTAssertEqual(CryptoViewModel.risingShare(advancers: 1, decliners: 2), 33)
+    XCTAssertEqual(CryptoViewModel.risingShare(advancers: 0, decliners: 5), 0)
+    XCTAssertNil(CryptoViewModel.risingShare(advancers: 0, decliners: 0), "no prices is not a neutral market")
   }
 
   // Multi-symbol quotes 402 on FMP's basic plan; the markets feed must carry

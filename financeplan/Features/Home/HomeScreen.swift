@@ -125,6 +125,11 @@ struct HomeScreen: View {
     .onReceive(NotificationCenter.default.publisher(for: .openMarketBriefFromPushNotification)) { notification in
       openMarketBrief(notification)
     }
+    .onReceive(NotificationCenter.default.publisher(for: .openMarketMoodFromPushNotification)) { _ in
+      // Markets itself, not a screen left open above it.
+      if morePath.count > 1 { morePath = NavigationPath() }
+      navigate(to: .marketMood)
+    }
     .onReceive(NotificationCenter.default.publisher(for: .openGroupsFromPushNotification)) { notification in
       openGroups(notification)
     }

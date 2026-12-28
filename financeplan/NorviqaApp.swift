@@ -120,11 +120,12 @@ struct NorviqApp: App {
         .onChange(of: appLanguageRawValue) { _, newValue in
           let language = AppLanguage.from(newValue)
           AppLanguage.applyBundleLanguage(language)
-          // Brief pushes are written in the app language; move them with it.
+          // Brief and mood pushes are written in the app language; move them with it.
           // Here because the root view is rebuilt on a language change.
           Task {
             guard await !Container.shared.authSessionStore().authToken.isEmpty else { return }
             await Container.shared.marketBriefAlertsStore().languageChanged(to: language.rawValue)
+            await Container.shared.marketMoodAlertsStore().languageChanged(to: language.rawValue)
           }
         }
     }

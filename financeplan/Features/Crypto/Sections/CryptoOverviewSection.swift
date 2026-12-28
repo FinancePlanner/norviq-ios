@@ -7,9 +7,10 @@ struct CryptoOverviewSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
-            // Market sentiment (derived from live coin movement)
-            MarketSentimentCard(value: viewModel.sentimentValue, label: viewModel.sentimentLabel)
-                .padding(.horizontal)
+            if let share = viewModel.risingShare {
+                CoinsRisingCard(share: share)
+                    .padding(.horizontal)
+            }
 
             // Your Balance
             if !viewModel.userHoldings.isEmpty {
