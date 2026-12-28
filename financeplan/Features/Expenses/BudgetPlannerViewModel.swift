@@ -344,6 +344,12 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
         .first
   }
 
+  /// An expense is in the currency of its own month's budget, whichever month
+  /// is selected.
+  func currencyCode(for activity: BudgetActivity) -> String? {
+    knownBudgetCurrency(on: activity.occurredOn) ?? budgetCurrencyCode
+  }
+
   /// The command deck lists the month on screen, not every expense ever.
   var commandDeckActivities: [BudgetActivity] {
     selectedMonthActivities

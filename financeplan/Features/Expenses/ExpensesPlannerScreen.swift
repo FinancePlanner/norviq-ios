@@ -449,7 +449,7 @@ struct ExpensesPlannerScreen: View {
       editingActivity: nil,
       initialPillar: recordSpendInitialPillar,
       availablePillars: viewModel.selectedMonthPillars,
-      availableItems: viewModel.selectedMonthSnapshot?.items ?? [],
+      planItems: { viewModel.snapshot(for: $0)?.items ?? [] },
       availableCategories: viewModel.categories,
       budget: viewModel,
       defaultSharePercent: viewModel.seededUserSharePercent,
@@ -476,7 +476,7 @@ struct ExpensesPlannerScreen: View {
       editingActivity: nil,
       initialPillar: template.pillar,
       availablePillars: viewModel.selectedMonthPillars,
-      availableItems: viewModel.selectedMonthSnapshot?.items ?? [],
+      planItems: { viewModel.snapshot(for: $0)?.items ?? [] },
       availableCategories: viewModel.categories,
       budget: viewModel,
       prefillDraft: draft,
@@ -1517,7 +1517,8 @@ struct RecordSpendSheet: View {
   let editingActivity: BudgetActivity?
   let initialPillar: BudgetPillar
   let availablePillars: [BudgetPillar]
-  let availableItems: [BudgetPlanItem]
+  /// The plan of the month that the expense's date is in.
+  let planItems: (Date) -> [BudgetPlanItem]
   let availableCategories: [ExpenseCategoryResponse]
   let onSave: @MainActor (BudgetActivityDraft) async -> Bool
 
@@ -1542,7 +1543,7 @@ struct RecordSpendSheet: View {
     editingActivity: BudgetActivity? = nil,
     initialPillar: BudgetPillar = .fundamentals,
     availablePillars: [BudgetPillar],
-    availableItems: [BudgetPlanItem],
+    planItems: @escaping (Date) -> [BudgetPlanItem],
     availableCategories: [ExpenseCategoryResponse] = [],
     budget: any ReceiptBudgetProviding,
     prefillDraft: BudgetActivityDraft? = nil,
@@ -1560,7 +1561,7 @@ struct RecordSpendSheet: View {
     self.availablePillars = BudgetPillar.sortedForDisplay(
       (availablePillars.isEmpty ? BudgetPillar.standardPillars : availablePillars) + [pillar]
     )
-    self.availableItems = availableItems
+    self.planItems = planItems
     self.availableCategories = availableCategories
     self.onSave = onSave
     _fields = State(initialValue: ExpenseFormFields(
@@ -1590,6 +1591,10 @@ struct RecordSpendSheet: View {
     .presentationDragIndicator(.visible)
     // Starts again after the form and the scanner have changed places.
     .task(id: fields.budgetCheckID) { await fields.checkBudget() }
+    // Changed by the user, or by a receipt from an earlier month.
+    .onChange(of: fields.occurredOn) { old, new in
+      linkedPlanItemID = ExpensePlanLink.itemID(linkedPlanItemID, movedFrom: old, to: new, items: planItems(new))
+    }
   }
 
   private var form: some View {
@@ -1804,7 +1809,7 @@ struct RecordSpendSheet: View {
     .background(AppTheme.Colors.pageBackground.ignoresSafeArea())
     .appSensoryFeedback(success: successFeedbackTrigger)
     .onChange(of: linkedPlanItemID) { _, newValue in
-      guard let newValue, let item = availableItems.first(where: { $0.id == newValue }) else { return }
+      guard let newValue, let item = planItems(fields.occurredOn).first(where: { $0.id == newValue }) else { return }
       fields.keepPillar()
       splitMode = item.splitMode
       userSharePercent = item.userSharePercent
@@ -1846,7 +1851,7 @@ struct RecordSpendSheet: View {
   }
 
   private var filteredItems: [BudgetPlanItem] {
-    availableItems.filter { $0.pillar == fields.pillar }
+    planItems(fields.occurredOn).filter { $0.pillar == fields.pillar }
   }
 
   static func amountText(for amount: Double?, locale: Locale = .current) -> String {

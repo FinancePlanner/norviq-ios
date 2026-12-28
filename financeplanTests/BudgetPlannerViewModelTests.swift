@@ -316,6 +316,54 @@ final class BudgetPlannerViewModelTests: XCTestCase {
     XCTAssertEqual(mock.updateSnapshotRequests.count, 1)
   }
 
+  /// The log lists every month, and each has a budget with its own currency.
+  @MainActor
+  func testAnExpenseIsInTheCurrencyOfItsOwnMonth() {
+    let viewModel = BudgetPlannerViewModel(
+      monthlySnapshots: [
+        MonthlyBudgetSnapshot(monthStart: makeMonth(2026, 4), netSalary: 3000, items: [], currencyCode: "USD"),
+        MonthlyBudgetSnapshot(monthStart: makeMonth(2026, 5), netSalary: 3000, items: [], currencyCode: "EUR")
+      ],
+      activities: []
+    )
+    viewModel.selectMonth(makeMonth(2026, 5))
+    func currency(_ month: Int) -> String? {
+      viewModel.currencyCode(for: BudgetActivity(
+        title: "Lunch", amount: 12, pillar: .fun, occurredOn: makeDate(2026, month, 20)
+      ))
+    }
+    XCTAssertEqual(currency(4), "USD")
+    XCTAssertEqual(currency(5), "EUR")
+    // A month without a budget has nothing better than the selected one.
+    XCTAssertEqual(currency(3), "EUR")
+  }
+
+  // MARK: - Link to plan
+
+  /// Plan items belong to one month's budget.
+  @MainActor
+  func testMovingAnExpenseToAnotherMonthDropsItsPlanLink() {
+    let rent = BudgetPlanItem(title: "Rent", plannedAmount: 900, pillar: .fundamentals)
+    let nextRent = BudgetPlanItem(title: "Rent", plannedAmount: 900, pillar: .fundamentals)
+    let day = makeDate(2026, 4, 20)
+    XCTAssertNil(ExpensePlanLink.itemID(rent.id, movedFrom: day, to: makeDate(2026, 5, 2), items: [nextRent]))
+    XCTAssertNil(ExpensePlanLink.itemID(rent.id, movedFrom: day, to: makeDate(2025, 4, 20), items: []))
+    XCTAssertNil(ExpensePlanLink.itemID(nil, movedFrom: day, to: makeDate(2026, 5, 2), items: [nextRent]))
+    // The list has it, so it can stay.
+    XCTAssertEqual(ExpensePlanLink.itemID(rent.id, movedFrom: day, to: makeDate(2026, 5, 2), items: [nextRent, rent]), rent.id)
+  }
+
+  /// Also when the month's plan has not been loaded, so its list is empty.
+  @MainActor
+  func testAnExpenseKeepsItsPlanLinkWithinTheMonth() {
+    let id = UUID()
+    for day in [1, 20, 30] {
+      XCTAssertEqual(
+        ExpensePlanLink.itemID(id, movedFrom: makeDate(2026, 4, 20), to: makeDate(2026, 4, day), items: []), id
+      )
+    }
+  }
+
   private func makeSnapshot(currency: String) -> BudgetSnapshotResponse {
     BudgetSnapshotResponse(
       id: "6CC8C5FE-39A5-4E53-94B4-4BE6A7A66A7D", monthStart: "2026-04-01", netSalary: 3100,
