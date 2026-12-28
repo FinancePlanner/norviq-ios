@@ -214,6 +214,7 @@ jobs:
             -only-testing:financeplanTests/MarketMoodAlertsStoreTests \
             -only-testing:financeplanTests/MarketMoodRoutingTests \
             -only-testing:financeplanTests/MarketMoodStringsTests \
+            -only-testing:financeplanTests/MarketShareTests \
             -only-testing:financeplanTests/CryptoViewModelTests \
             -only-testing:financeplanTests/CadenceStockTabModelTests \
             -only-testing:financeplanTests/CadenceZoneStyleTests \
