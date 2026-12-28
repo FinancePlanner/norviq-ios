@@ -365,6 +365,8 @@ struct PillarPicker: View {
   let label: String
   let icon: String?
   let iconColor: Color?
+  /// A budget can have pillars of the user's own beside the standard ones.
+  var pillars: [BudgetPillar] = BudgetPillar.allCases
   @Binding var selectedPillar: BudgetPillar
 
   @Environment(\.colorScheme) private var colorScheme
@@ -375,7 +377,7 @@ struct PillarPicker: View {
       // zero-width, transparent Picker that could not be tapped, so the pillar could not change.)
       Menu {
         Picker(label, selection: $selectedPillar) {
-          ForEach(BudgetPillar.allCases, id: \.self) { pillar in
+          ForEach(pillars, id: \.self) { pillar in
             Text(pillar.title).tag(pillar)
           }
         }

@@ -269,6 +269,60 @@ final class BudgetPlannerViewModelTests: XCTestCase {
     XCTAssertEqual(viewModel.selectedMonthStart, makeMonth(2026, 5))
   }
 
+  /// The server's own pillars and salary go back, not what the planner shows:
+  /// it fills in standard pillars that the budget does not have.
+  @MainActor
+  func testChangingTheCurrencySendsTheBudgetBackUnchanged() async throws {
+    let mock = BudgetPlannerServiceMock()
+    mock.snapshotsResult = .success([makeSnapshot(currency: "USD")])
+    mock.updateSnapshotResult = .success(makeSnapshot(currency: "EUR"))
+    let viewModel = BudgetPlannerViewModel(monthlySnapshots: [], activities: [], expensesService: mock)
+    await viewModel.load(force: true)
+    XCTAssertEqual(viewModel.knownBudgetCurrency(on: makeDate(2026, 4, 20)), "USD")
+
+    let currency = try await viewModel.changeBudgetCurrency(on: makeDate(2026, 4, 20), to: "EUR")
+
+    XCTAssertEqual(currency, "EUR")
+    XCTAssertEqual(mock.updateSnapshotRequests, [
+      BudgetSnapshotRequest(monthStart: "2026-04-01", netSalary: 3100, targetShares: ["pets": 1], currencyCode: "EUR")
+    ])
+    XCTAssertEqual(viewModel.knownBudgetCurrency(on: makeDate(2026, 4, 1)), "EUR")
+  }
+
+  @MainActor
+  func testAfterAFailedCurrencyChangeTheServerIsAskedAgain() async throws {
+    let mock = BudgetPlannerServiceMock()
+    mock.snapshotsResult = .success([makeSnapshot(currency: "USD")])
+    let viewModel = BudgetPlannerViewModel(monthlySnapshots: [], activities: [], expensesService: mock)
+    await viewModel.load(force: true)
+    let day = makeDate(2026, 4, 20)
+    let known = try await viewModel.lookUpBudgetCurrency(on: day, fresh: false)
+    XCTAssertEqual(known, "USD")
+    XCTAssertEqual(mock.getSnapshotsCallCount, 1, "The planner knew the currency")
+
+    do {
+      _ = try await viewModel.changeBudgetCurrency(on: day, to: "EUR")
+      XCTFail("The change was reported as saved")
+    } catch {}
+    XCTAssertNil(viewModel.knownBudgetCurrency(on: day))
+
+    // It had been saved: only the answer was lost.
+    mock.snapshotsResult = .success([makeSnapshot(currency: "EUR")])
+    let now = try await viewModel.lookUpBudgetCurrency(on: day, fresh: false)
+    XCTAssertEqual(now, "EUR")
+    XCTAssertEqual(viewModel.knownBudgetCurrency(on: day), "EUR")
+    let changed = try await viewModel.changeBudgetCurrency(on: day, to: "EUR")
+    XCTAssertEqual(changed, "EUR")
+    XCTAssertEqual(mock.updateSnapshotRequests.count, 1)
+  }
+
+  private func makeSnapshot(currency: String) -> BudgetSnapshotResponse {
+    BudgetSnapshotResponse(
+      id: "6CC8C5FE-39A5-4E53-94B4-4BE6A7A66A7D", monthStart: "2026-04-01", netSalary: 3100,
+      targetShares: ["pets": 1], currencyCode: currency
+    )
+  }
+
   @MainActor
   func testAFailedDeleteRestoresTheExpenseAndSaysWhy() async throws {
     let mock = BudgetPlannerServiceMock()

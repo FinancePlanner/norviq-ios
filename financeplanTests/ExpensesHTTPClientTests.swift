@@ -204,6 +204,41 @@ final class ExpensesHTTPClientTests: XCTestCase {
     )
   }
 
+  // MARK: - Update Snapshot
+
+  func testASnapshotUpdateSendsTheCurrencyOnlyWhenItChanges() async throws {
+    var bodies: [[String: Any]] = []
+    MockURLProtocol.handler = { request in
+      XCTAssertEqual(request.httpMethod, "PATCH")
+      bodies.append(try self.jsonBody(from: request))
+      let response = BudgetSnapshotResponse(
+        id: "snap-123", monthStart: "2026-12-01", netSalary: 3000, targetShares: ["pets": 1], currencyCode: "EUR"
+      )
+      let url = try XCTUnwrap(request.url)
+      return (
+        try JSONEncoder.stockPlanShared.encode(response),
+        try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+      )
+    }
+
+    for currency in ["EUR", nil] {
+      _ = try await client.updateSnapshot(
+        snapshotId: "snap-123",
+        payload: BudgetSnapshotRequest(
+          monthStart: "2026-12-01", netSalary: 3000, targetShares: ["pets": 1], currencyCode: currency
+        )
+      )
+    }
+
+    XCTAssertEqual(bodies.map { $0["currency_code"] as? String }, ["EUR", nil])
+    XCTAssertFalse(try XCTUnwrap(bodies.last).keys.contains("currency_code"))
+    for body in bodies {
+      XCTAssertEqual(body["month_start"] as? String, "2026-12-01")
+      XCTAssertEqual(body["net_salary"] as? Double, 3000)
+      XCTAssertEqual(body["target_shares"] as? [String: Double], ["pets": 1])
+    }
+  }
+
   // MARK: - Create Plan Item (Pillar)
 
   func testCreatePlanItem_SendsCorrectSnakeCasePayload() async throws {

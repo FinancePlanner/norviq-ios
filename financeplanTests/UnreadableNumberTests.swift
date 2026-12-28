@@ -392,8 +392,7 @@ final class UnreadableNumberTests: XCTestCase {
       for (name, text, value) in [
         ("budget", NetSalaryEditorSheet.amountText(for: 0.125, locale: locale), 0.125),
         ("spend", RecordSpendSheet.amountText(for: 0.000_05, locale: locale), 0.000_05),
-        ("recurring", RecurringTemplateEditorSheet.amountText(for: template, locale: locale), 1_234.565),
-        ("receipt", HomeQuickExpenseSheet.amountText(forReceiptTotal: 0.125, locale: locale), 0.125)
+        ("recurring", RecurringTemplateEditorSheet.amountText(for: template, locale: locale), 1_234.565)
       ] {
         XCTAssertEqual(MoneyInputParser.parse(text, locale: locale), value, "\(name): \"\(text)\" in \(locale.identifier)")
       }

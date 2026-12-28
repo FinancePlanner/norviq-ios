@@ -274,6 +274,8 @@ jobs:
             -only-testing:financeplanTests/GuidedStartCoordinatorTests \
             -only-testing:financeplanTests/BudgetCurrencyTests \
             -only-testing:financeplanTests/ReceiptCaptureModelTests \
+            -only-testing:financeplanTests/ReceiptFormFillTests \
+            -only-testing:financeplanTests/ReceiptScanStringsTests \
             -only-testing:financeplanTests/ExpensesHTTPClientTests \
             -only-testing:financeplanTests/BudgetPlannerViewModelTests \
             -parallel-testing-enabled NO \
@@ -293,6 +295,7 @@ jobs:
             -only-testing:financeplanUITests/TodayUITests \
             -only-testing:financeplanUITests/CadenceUITests \
             -only-testing:financeplanUITests/ExpensesSmokeTests/testSpendingLogEditsAndDeletesAnExpense \
+            -only-testing:financeplanUITests/ExpensesSmokeTests/testAFreeAccountCanOpenTheReceiptScanner \
             -parallel-testing-enabled NO \
             -quiet
 

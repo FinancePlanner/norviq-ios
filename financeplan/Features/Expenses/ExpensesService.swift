@@ -9,13 +9,11 @@ protocol ExpenseBudgetSetupServicing: Sendable {
 }
 
 @MainActor
-protocol ExpensesServicing: ExpenseBudgetSetupServicing, Sendable {
+protocol ExpensesServicing: ExpenseBudgetSetupServicing, BudgetSnapshotServicing, Sendable {
     func getHouseholdPartner() async throws -> HouseholdPartnerProfileResponse
     func updateHouseholdPartner(payload: HouseholdPartnerProfileRequest) async throws -> HouseholdPartnerProfileResponse
 
     // Snapshots
-    func getSnapshots(year: Int?, month: Int?) async throws -> [BudgetSnapshotResponse]
-    func updateSnapshot(snapshotId: String, payload: BudgetSnapshotRequest) async throws -> BudgetSnapshotResponse
     func deleteSnapshot(snapshotId: String) async throws
     func getSnapshotItems(snapshotId: String) async throws -> [BudgetPlanItemResponse]
 

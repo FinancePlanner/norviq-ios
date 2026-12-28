@@ -1347,6 +1347,48 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
   }
 }
 
+extension BudgetPlannerViewModel: ReceiptBudgetProviding {
+  func knownBudgetCurrency(on date: Date) -> String? {
+    MoneyFormatter.resolvedCode(snapshot(for: date)?.currencyCode)
+  }
+
+  func lookUpBudgetCurrency(on date: Date, fresh: Bool) async throws -> String? {
+    if !fresh, let known = knownBudgetCurrency(on: date) { return known }
+    let service = expensesService
+    let budget = try await withTimeLimit(.seconds(5)) {
+      try await MonthBudget(service: service).snapshot(on: date)
+    }
+    if let budget { setCurrency(budget.currencyCode, on: date) }
+    return budget?.currencyCode
+  }
+
+  func changeBudgetCurrency(on date: Date, to currency: String) async throws -> String? {
+    let service = expensesService
+    do {
+      let budget = try await withTimeLimit(.seconds(10)) {
+        try await MonthBudget(service: service).changeCurrency(on: date, to: currency)
+      }
+      if let budget {
+        setCurrency(budget.currencyCode, on: date)
+        notifyDataDidChange()
+      }
+      return budget?.currencyCode
+    } catch {
+      // The change may have been saved even so. What the planner knew is not
+      // certain any more, so the next scan asks the server.
+      setCurrency(nil, on: date)
+      throw error
+    }
+  }
+
+  private func setCurrency(_ code: String?, on date: Date) {
+    guard let index = monthlySnapshots.firstIndex(where: {
+      calendar.isDate($0.monthStart, equalTo: date, toGranularity: .month)
+    }) else { return }
+    monthlySnapshots[index].currencyCode = code
+  }
+}
+
 private extension Calendar {
   func startOfMonth(for date: Date) -> Date {
     self.date(from: dateComponents([.year, .month], from: date)) ?? startOfDay(for: date)

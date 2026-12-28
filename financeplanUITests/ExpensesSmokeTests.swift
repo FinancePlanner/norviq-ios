@@ -223,6 +223,38 @@ final class ExpensesSmokeTests: XCTestCase {
     XCTAssertTrue(ticket.waitForExistence(timeout: 5), "A failed delete lost the expense")
   }
 
+  /// Reading a receipt's QR code is free, so no paywall may stand in the way.
+  /// The simulator has no camera: the scanner offers a photo and the form.
+  @MainActor
+  func testAFreeAccountCanOpenTheReceiptScanner() throws {
+    let stub = try StubAPIServer(routes: Self.plannerRoutes)
+    stubAPI = stub
+    try stub.start()
+    let app = XCUIApplication()
+    app.launchAuthenticatedWithExpenses(userID: "ui-test-scan-receipt", billingTier: "free")
+    app.tapTab(.money)
+    let scanButton = app.buttons["expenses.scanReceiptButton"]
+    // A loaded Mac can drop the tap on the tab, so it gets a second one.
+    if !scanButton.waitForExistence(timeout: 15) { app.tapTab(.money) }
+    XCTAssertTrue(scanButton.waitForExistence(timeout: 15), "No scan button in the planner")
+    scanButton.tap()
+
+    XCTAssertTrue(app.buttons["receiptScanner.choosePhoto"].waitForExistence(timeout: 10), "The scanner did not open")
+    XCTAssertFalse(app.descendants(matching: .any)["PaywallView"].firstMatch.exists, "A free account got the paywall")
+
+    // Camera and form are one sheet.
+    app.buttons["receiptScanner.enterManually"].tap()
+    let titleField = app.textFields["expenses.expenseTitleField"]
+    XCTAssertTrue(titleField.waitForExistence(timeout: 10), "Enter manually did not show the form")
+    titleField.tap()
+    titleField.typeText("Lunch")
+    app.buttons["expenses.scanReceipt"].tap()
+    XCTAssertTrue(app.buttons["receiptScanner.choosePhoto"].waitForExistence(timeout: 10), "The form has no scan button")
+    app.buttons["Dismiss"].tap()
+    XCTAssertTrue(titleField.waitForExistence(timeout: 10), "Cancelling the scan closed the form")
+    XCTAssertEqual(titleField.value as? String, "Lunch", "Cancelling the scan lost what was typed")
+  }
+
   @MainActor
   func testCreateMonthlyPlan() throws {
     let app = launchApp(userID: "ui-test-expenses-plan-\(UUID().uuidString)")

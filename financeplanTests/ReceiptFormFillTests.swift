@@ -1,0 +1,565 @@
+import Foundation
+import StockPlanShared
+import XCTest
+
+@testable import financeplan
+
+/// What a scan writes into Quick Add and Record Spend, and which currency the
+/// amount is in.
+@MainActor
+final class ReceiptFormFillTests: XCTestCase {
+  nonisolated deinit {}
+
+  private let english = Locale(identifier: "en_US")
+  private let portuguese = Locale(identifier: "pt_PT")
+  private let groceries = ExpenseCategoryResponse(id: "c1", name: "Snacks", pillar: .fun)
+  private let past = ReceiptSuggestion(pillar: .fun, categoryId: "c1", categoryName: "Snacks", basis: "history")
+
+  private func scan(
+    merchant: String? = "Shop", total: Double? = 12.3, currency: String? = "EUR", date: String? = "2026-12-20",
+    taxId: String? = nil, items: [ReceiptLineItem] = [], source: ReceiptSource = .ocr,
+    suggestion: ReceiptSuggestion? = nil
+  ) -> ReceiptScan {
+    ReceiptScan(
+      draft: ReceiptDraft(
+        merchant: merchant, total: total, currency: currency, date: date, taxId: taxId, lineItems: items,
+        confidence: 1, source: source
+      ),
+      suggestion: suggestion
+    )
+  }
+
+  private func day(_ year: Int, _ month: Int, _ day: Int) throws -> Date {
+    try XCTUnwrap(Calendar(identifier: .gregorian).date(from: DateComponents(year: year, month: month, day: day, hour: 12)))
+  }
+
+  private func fields(
+    _ budget: any ReceiptBudgetProviding, title: String = "", amountText: String = "", notes: String = "",
+    pillar: BudgetPillar = .fundamentals, categoryId: String? = nil
+  ) throws -> ExpenseFormFields {
+    ExpenseFormFields(
+      title: title, amountText: amountText, occurredOn: try day(2026, 12, 28), notes: notes, pillar: pillar,
+      categoryId: categoryId, budget: budget, locale: english
+    )
+  }
+
+  private func fill(_ fields: ExpenseFormFields, _ scan: ReceiptScan, pillars: [BudgetPillar] = BudgetPillar.allCases) async {
+    await fields.fill(from: scan, pillars: pillars, categories: [groceries])
+  }
+
+  // MARK: - Reading a receipt
+
+  func testTotalRoundTrips() {
+    for locale in [portuguese, english] {
+      let fill = ReceiptFormFill(scan(total: 1234.5), budgetCurrency: "EUR", locale: locale)
+      XCTAssertEqual(MoneyInputParser.parse(fill.amountText, locale: locale), 1234.5, "\(fill.amountText) in \(locale.identifier)")
+    }
+  }
+
+  func testATotalThatIsNoSpendingFillsNothing() {
+    for total in [nil, 0, -5] as [Double?] {
+      XCTAssertEqual(ReceiptFormFill(scan(total: total), budgetCurrency: "EUR", locale: english).amountText, "")
+    }
+  }
+
+  func testForeignReceipt() {
+    func foreign(_ receipt: String?, _ budget: String?) -> String? {
+      ReceiptFormFill(scan(currency: receipt), budgetCurrency: budget, locale: english).foreignCurrency
+    }
+    XCTAssertEqual(foreign("USD", "EUR"), "USD")
+    XCTAssertEqual(foreign("usd ", "EUR"), "USD")
+    XCTAssertNil(foreign("EUR", "eur"))
+    XCTAssertNil(foreign(nil, "EUR"))
+    XCTAssertNil(foreign("USD", nil))
+  }
+
+  func testNoMerchantUsesTaxID() {
+    let named = ReceiptFormFill(scan(merchant: nil, taxId: "500000001"), budgetCurrency: "EUR", locale: english)
+    XCTAssertEqual(named.title, "Receipt · 500000001")
+    XCTAssertEqual(ReceiptFormFill(scan(merchant: " "), budgetCurrency: "EUR", locale: english).title, "Receipt")
+  }
+
+  func testSuggestionFills() async throws {
+    let fill = ReceiptFormFill(scan(suggestion: past), budgetCurrency: "EUR", locale: english)
+    XCTAssertEqual(fill.pillar, .fun)
+    XCTAssertEqual(fill.categoryId, "c1")
+    XCTAssertEqual(fill.categoryName, "Snacks")
+
+    let plain = ReceiptFormFill(scan(), budgetCurrency: "EUR", locale: english)
+    XCTAssertNil(plain.pillar)
+    XCTAssertNil(plain.categoryId)
+    let form = try fields(BudgetStub("EUR"), pillar: .futureYou)
+    await self.fill(form, scan())
+    XCTAssertEqual(form.pillar, .futureYou)
+    XCTAssertNil(form.suggestionBasis)
+  }
+
+  func testItemsBecomeNotes() {
+    let items = [
+      ReceiptLineItem(description: "Milk", amount: 1.98, quantity: 2),
+      ReceiptLineItem(description: "Bread", amount: 1.2)
+    ]
+    let scan = scan(items: items)
+    XCTAssertEqual(ReceiptFormFill(scan, budgetCurrency: "EUR", locale: english).notes, "2 × Milk 1.98\nBread 1.20")
+    XCTAssertEqual(ReceiptFormFill(scan, budgetCurrency: "EUR", locale: portuguese).notes, "2 × Milk 1,98\nBread 1,20")
+
+    let others = self.scan(items: [
+      ReceiptLineItem(description: " Bread ", amount: 1.2, quantity: 1),
+      ReceiptLineItem(description: "Apples", amount: 0.7, quantity: 0.35),
+      ReceiptLineItem(description: "TV", amount: 12_345.6)
+    ])
+    XCTAssertEqual(
+      ReceiptFormFill(others, budgetCurrency: "EUR", locale: portuguese).notes,
+      "Bread 1,20\n0,35 × Apples 0,70\nTV 12345,60"
+    )
+  }
+
+  func testNoItemsNoNotes() {
+    XCTAssertNil(ReceiptFormFill(scan(source: .qr), budgetCurrency: "EUR", locale: english).notes)
+  }
+
+  func testReceiptDateInSaoPaulo() throws {
+    let zone = try XCTUnwrap(TimeZone(identifier: "America/Sao_Paulo"))
+    let fill = ReceiptFormFill(scan(date: "2026-12-28"), budgetCurrency: "EUR", locale: english, timeZone: zone)
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = zone
+    // Noon there: the day is then the same with any clock change.
+    let parts = calendar.dateComponents([.year, .month, .day, .hour], from: fill.occurredOn)
+    XCTAssertEqual(parts, DateComponents(year: 2026, month: 12, day: 28, hour: 12))
+  }
+
+  func testMissingDateIsToday() throws {
+    let now = try day(2026, 12, 28)
+    for date in [nil, "", "28/12/2026", "2026-02-30", "2026-12"] as [String?] {
+      XCTAssertEqual(ReceiptFormFill(scan(date: date), budgetCurrency: "EUR", locale: english, now: now).occurredOn, now, date ?? "nil")
+    }
+  }
+
+  func testMetadataKeepsTheReceipt() {
+    let metadata = ReceiptFormFill(scan(taxId: "500000001", source: .qr), budgetCurrency: "EUR", locale: english).metadata
+    XCTAssertEqual(metadata, ExpenseReceiptMetadata(
+      source: .qr, merchant: "Shop", taxIdentifier: "500000001", issuedOn: "2026-12-20", currency: "EUR", total: 12.3
+    ))
+  }
+
+  // MARK: - Filling a form
+
+  func testTypedNotesAreKept() async throws {
+    let form = try fields(BudgetStub("EUR"))
+    let milk = scan(items: [ReceiptLineItem(description: "Milk", amount: 1.98)])
+    await fill(form, milk)
+    XCTAssertEqual(form.notes, "Milk 1.98")
+    form.notes = "Lunch with the team"
+    await fill(form, milk)
+    XCTAssertEqual(form.notes, "Lunch with the team")
+  }
+
+  func testSecondScanKeepsTypedValues() async throws {
+    let form = try fields(BudgetStub("EUR"))
+    await fill(form, scan(suggestion: past))
+    XCTAssertEqual([form.title, form.amountText], ["Shop", "12.3"])
+    XCTAssertEqual(form.pillar, .fun)
+
+    // Nothing was typed: all of it follows the second receipt.
+    await fill(form, scan(merchant: nil, total: 7, date: "2026-12-21", taxId: "500000001"))
+    XCTAssertEqual([form.title, form.amountText], ["Receipt · 500000001", "7"])
+    XCTAssertEqual(form.pillar, .fundamentals)
+    XCTAssertNil(form.categoryId)
+    XCTAssertEqual(form.occurredOn, try day(2026, 12, 21))
+    await fill(form, scan(total: nil))
+    XCTAssertEqual(form.amountText, "")
+
+    form.title = "Lunch"
+    form.amountText = "9.5"
+    form.occurredOn = try day(2026, 12, 24)
+    form.pillar = .futureYou
+    await fill(form, scan(total: 8, suggestion: past))
+    XCTAssertEqual([form.title, form.amountText], ["Lunch", "9.5"])
+    XCTAssertEqual(form.occurredOn, try day(2026, 12, 24))
+    XCTAssertEqual(form.pillar, .futureYou)
+    // It belongs to the pillar the user did not want.
+    XCTAssertNil(form.categoryId)
+    XCTAssertNil(form.suggestionBasis)
+    XCTAssertEqual(form.receiptMetadata?.total, 8)
+  }
+
+  func testAmountTypedBeforeAScanIsKept() async throws {
+    let form = try fields(BudgetStub("EUR"))
+    form.amountText = "9.99"
+    await fill(form, scan())
+    XCTAssertEqual(form.savedAmount, .init(amount: 9.99))
+  }
+
+  func testAPrefilledFormIsReplacedAndRestored() async throws {
+    // Record Spend opened from a recurring expense.
+    let form = try fields(BudgetStub("EUR"), title: "Internet", amountText: "30", pillar: .fun, categoryId: "c1")
+    await fill(form, scan(merchant: nil, total: 31.5))
+    XCTAssertEqual([form.title, form.amountText, form.categoryId], ["Internet", "31.5", "c1"])
+    await fill(form, scan(total: nil))
+    XCTAssertEqual([form.title, form.amountText], ["Shop", "30"])
+  }
+
+  func testSuggestedCategorySurvivesFill() async throws {
+    let form = try fields(BudgetStub("EUR"), pillar: .fundamentals)
+    await fill(form, scan(suggestion: past))
+    XCTAssertEqual(form.pillar, .fun)
+    XCTAssertEqual(form.categoryId, "c1")
+    XCTAssertEqual(form.categoryName, "Snacks")
+    XCTAssertEqual(form.suggestionBasis, "history")
+
+    // Only the user's own change clears it.
+    form.pillar = .futureYou
+    XCTAssertNil(form.categoryId)
+    XCTAssertNil(form.categoryName)
+    XCTAssertNil(form.suggestionBasis)
+  }
+
+  func testAChosenCategoryKeepsItsPillar() async throws {
+    let form = try fields(BudgetStub("EUR"))
+    form.categoryId = "rent"
+    await fill(form, scan(suggestion: past))
+    XCTAssertEqual(form.pillar, .fundamentals)
+    XCTAssertEqual(form.categoryId, "rent")
+  }
+
+  func testOnlyPillarsAndCategoriesTheFormListsAreUsed() async throws {
+    let pets = ReceiptSuggestion(pillar: "pets", categoryId: "c9", categoryName: "Food", basis: "history")
+    let form = try fields(BudgetStub("EUR"))
+    await fill(form, scan(suggestion: pets))
+    XCTAssertEqual(form.pillar, .fundamentals)
+    XCTAssertNil(form.categoryId)
+
+    // The user's budget has the pillar, but the form has no such category.
+    await fill(form, scan(suggestion: pets), pillars: BudgetPillar.allCases + ["pets"])
+    XCTAssertEqual(form.pillar, "pets")
+    XCTAssertNil(form.categoryId)
+
+    // Quick Add has no category list: it shows the suggestion's own name.
+    let quickAdd = try fields(BudgetStub("EUR"))
+    await quickAdd.fill(from: scan(suggestion: past), pillars: BudgetPillar.allCases, categories: nil)
+    XCTAssertEqual(quickAdd.categoryId, "c1")
+    let unnamed = ReceiptSuggestion(pillar: .fun, categoryId: "c1", basis: "history")
+    await quickAdd.fill(from: scan(suggestion: unnamed), pillars: BudgetPillar.allCases, categories: nil)
+    XCTAssertEqual(quickAdd.pillar, .fun)
+    XCTAssertNil(quickAdd.categoryId)
+  }
+
+  // MARK: - Currency
+
+  func testAsksOnlyForUSDBudgets() {
+    XCTAssertEqual(ReceiptCurrencyCheck.resolve(receipt: "EUR", budget: "EUR"), .same)
+    XCTAssertEqual(ReceiptCurrencyCheck.resolve(receipt: " eur", budget: "EUR"), .same)
+    XCTAssertEqual(ReceiptCurrencyCheck.resolve(receipt: nil, budget: "EUR"), .same)
+    XCTAssertEqual(ReceiptCurrencyCheck.resolve(receipt: nil, budget: "USD"), .same)
+    XCTAssertEqual(ReceiptCurrencyCheck.resolve(receipt: "EUR", budget: "USD"), .askBudgetCurrency("EUR"))
+    XCTAssertEqual(ReceiptCurrencyCheck.resolve(receipt: "USD", budget: "EUR"), .foreign("USD"))
+    XCTAssertEqual(ReceiptCurrencyCheck.resolve(receipt: "EUR", budget: "GBP"), .foreign("EUR"))
+    XCTAssertEqual(ReceiptCurrencyCheck.resolve(receipt: "EUR", budget: nil), .noBudget("EUR"))
+    // Not a code the budget could be changed to.
+    XCTAssertEqual(ReceiptCurrencyCheck.resolve(receipt: "EURO", budget: "USD"), .foreign("EURO"))
+  }
+
+  func testAForeignReceiptNeedsARate() async throws {
+    let form = try fields(BudgetStub("EUR"))
+    await fill(form, scan(total: 10.01, currency: "USD"))
+    XCTAssertEqual(form.amountState, .foreign("USD"))
+    XCTAssertEqual(form.amountCurrency, "USD")
+    XCTAssertNil(form.savedAmount)
+    for rate in ["0", "-1", "x"] {
+      form.exchangeRateText = rate
+      XCTAssertNil(form.savedAmount, rate)
+    }
+    form.exchangeRateText = "0.915"
+    XCTAssertEqual(form.savedAmount, .init(amount: 9.16, foreignAmount: 10.01, foreignCurrency: "USD", exchangeRate: 0.915))
+
+    // Another dollar receipt keeps the rate; a pound one needs its own.
+    await fill(form, scan(total: 20, currency: "USD"))
+    XCTAssertEqual(form.savedAmount?.amount, 18.3)
+    await fill(form, scan(total: 20, currency: "GBP"))
+    XCTAssertNil(form.savedAmount)
+    await fill(form, scan(total: 7))
+    XCTAssertEqual(form.savedAmount, .init(amount: 7))
+  }
+
+  func testAReceiptWithoutABudgetFillsTheTotal() async throws {
+    let form = try fields(BudgetStub(nil))
+    await fill(form, scan())
+    XCTAssertEqual(form.savedAmount, .init(amount: 12.3))
+    XCTAssertEqual(form.currencyNote, .receipt("EUR"))
+    XCTAssertNil(form.amountCurrency)
+  }
+
+  func testAFailedLookupLeavesTheAmountToTheUser() async throws {
+    let budget = BudgetStub("EUR")
+    budget.loadError = URLError(.notConnectedToInternet)
+    let form = try fields(budget)
+    await fill(form, scan(currency: "USD"))
+    XCTAssertEqual(form.title, "Shop")
+    XCTAssertEqual(form.amountText, "")
+    XCTAssertEqual(form.currencyNote, .unchecked("USD"))
+    XCTAssertNil(form.amountCurrency)
+    XCTAssertNil(form.savedAmount)
+    form.amountText = "11"
+    XCTAssertEqual(form.savedAmount, .init(amount: 11))
+
+    let unnamed = try fields(budget)
+    await fill(unnamed, scan(currency: nil))
+    XCTAssertEqual(unnamed.savedAmount, .init(amount: 12.3))
+  }
+
+  func testAnAmountTypedInTheBudgetCurrencyNeedsNoRate() async throws {
+    let form = try fields(BudgetStub("EUR"))
+    form.amountText = "9.99"
+    await fill(form, scan(total: 11, currency: "USD"))
+    XCTAssertEqual(form.savedAmount, .init(amount: 9.99))
+    XCTAssertEqual(form.currencyNote, .enterAmount(receipt: "USD", budget: "EUR"))
+
+    // The receipt's own total was typed: those are dollars.
+    let copied = try fields(BudgetStub("EUR"))
+    copied.amountText = "11.00"
+    await fill(copied, scan(total: 11, currency: "USD"))
+    XCTAssertEqual(copied.amountState, .foreign("USD"))
+    XCTAssertEqual(copied.amountText, "11.00")
+    XCTAssertNil(copied.savedAmount)
+  }
+
+  func testAForeignAmountTypedInTheFormStaysForeign() async throws {
+    let form = try fields(BudgetStub("EUR"))
+    await fill(form, scan(total: 10, currency: "USD"))
+    form.amountText = "12"
+    form.exchangeRateText = "0.5"
+    // A receipt in euros must not turn 12 dollars into 12 euros.
+    await fill(form, scan(merchant: "Bakery", total: 3))
+    XCTAssertEqual(form.title, "Bakery")
+    XCTAssertEqual(form.savedAmount, .init(amount: 6, foreignAmount: 12, foreignCurrency: "USD", exchangeRate: 0.5))
+  }
+
+  func testMovingToAnotherMonthChecksItsBudget() async throws {
+    let budget = BudgetStub("EUR")
+    budget.snapshots["2026-11"] = BudgetStub.snapshot("2026-11", "GBP")
+    let form = try fields(budget)
+    await fill(form, scan())
+    XCTAssertEqual(form.savedAmount, .init(amount: 12.3))
+
+    form.occurredOn = try day(2026, 12, 21)
+    XCTAssertEqual(form.savedAmount, .init(amount: 12.3))
+    form.occurredOn = try day(2026, 11, 30)
+    // Until the other budget is known the amount may be in the wrong currency.
+    XCTAssertNil(form.savedAmount)
+    await form.checkBudget()
+    XCTAssertEqual(form.amountState, .foreign("EUR"))
+    XCTAssertEqual(form.amountCurrency, "EUR")
+    XCTAssertEqual(form.budgetCurrency, "GBP")
+  }
+
+  func testTheReceiptsMonthDecidesTheBudget() async throws {
+    let budget = BudgetStub("EUR")
+    budget.snapshots["2026-11"] = BudgetStub.snapshot("2026-11", "GBP")
+    let form = try fields(budget)
+    await fill(form, scan(date: "2026-11-03"))
+    XCTAssertEqual(form.amountState, .foreign("EUR"))
+  }
+
+  func testAnInterruptedMonthCheckIsMadeAgain() async throws {
+    let budget = BudgetStub("EUR")
+    budget.snapshots["2026-11"] = BudgetStub.snapshot("2026-11", "GBP")
+    let form = try fields(budget)
+    await fill(form, scan())
+    form.occurredOn = try day(2026, 11, 30)
+    budget.hold = true
+    let first = Task { await form.checkBudget() }
+    try await budget.waitForLookup()
+    // The form made way for the camera.
+    first.cancel()
+    budget.hold = false
+    budget.release()
+    await first.value
+    XCTAssertNil(form.savedAmount)
+    await form.checkBudget()
+    XCTAssertEqual(form.amountState, .foreign("EUR"))
+  }
+
+  func testAReplacedScanIsDropped() async throws {
+    let budget = BudgetStub("EUR")
+    budget.snapshots["2026-11"] = BudgetStub.snapshot("2026-11", "GBP")
+    let form = try fields(budget)
+    budget.hold = true
+    let first = Task { await fill(form, scan(merchant: "First", total: 1, date: "2026-11-03")) }
+    try await budget.waitForLookup()
+    XCTAssertNil(form.savedAmount)
+    budget.hold = false
+    await fill(form, scan(merchant: "Second", total: 2))
+    budget.release()
+    await first.value
+    XCTAssertEqual(form.title, "Second")
+    XCTAssertEqual(form.savedAmount, .init(amount: 2), "The first month's budget was used")
+  }
+
+  // MARK: - Is your budget in EUR?
+
+  func testAnOpenQuestionBlocksSaving() async throws {
+    let form = try fields(BudgetStub("USD"))
+    form.amountText = "5"
+    await fill(form, scan())
+    XCTAssertEqual(form.amountState, .question("EUR"))
+    XCTAssertNil(form.savedAmount)
+  }
+
+  func testConfirmingCurrencyKeepsTheBudget() async throws {
+    let budget = BudgetStub("USD")
+    let form = try fields(budget)
+    await fill(form, scan())
+    XCTAssertEqual(form.amountText, "")
+    // Changed on the web since the question was asked.
+    budget.snapshots["2026-12"] = BudgetStub.snapshot("2026-12", "USD", salary: 3200, shares: ["fun": 0.4, "pets": 0.6])
+    await form.confirmBudgetCurrency()
+
+    XCTAssertEqual(budget.patches, [BudgetSnapshotRequest(
+      monthStart: "2026-12-01", netSalary: 3200, targetShares: ["fun": 0.4, "pets": 0.6], currencyCode: "EUR"
+    )])
+    XCTAssertEqual(form.savedAmount, .init(amount: 12.3))
+    XCTAssertEqual(form.budgetCurrency, "EUR")
+
+    for breakIt in [{ $0.loadError = URLError(.timedOut) }, { $0.patchError = URLError(.timedOut) }] as [(BudgetStub) -> Void] {
+      let budget = BudgetStub("USD")
+      let form = try fields(budget)
+      form.title = "Lunch"
+      await fill(form, scan())
+      breakIt(budget)
+      await form.confirmBudgetCurrency()
+      XCTAssertTrue(form.didAnswerFail)
+      XCTAssertEqual(form.amountState, .question("EUR"))
+      XCTAssertNil(form.savedAmount)
+      XCTAssertEqual(form.title, "Lunch")
+    }
+  }
+
+  func testLostAnswerCountsAsYes() async throws {
+    let budget = BudgetStub("USD")
+    let form = try fields(budget)
+    await fill(form, scan())
+    budget.losesAnswer = true
+    await form.confirmBudgetCurrency()
+    XCTAssertTrue(form.didAnswerFail)
+
+    budget.losesAnswer = false
+    await form.confirmBudgetCurrency()
+    XCTAssertEqual(budget.patches.count, 1)
+    XCTAssertFalse(form.didAnswerFail)
+    XCTAssertEqual(form.amountState, .budget)
+    XCTAssertEqual(form.savedAmount, .init(amount: 12.3))
+  }
+
+  func testNoMeansTheReceiptIsForeign() async throws {
+    let budget = BudgetStub("USD")
+    let form = try fields(budget)
+    await fill(form, scan())
+    await form.declineBudgetCurrency()
+    XCTAssertTrue(budget.patches.isEmpty)
+    XCTAssertEqual(form.amountState, .foreign("EUR"))
+    XCTAssertEqual(form.amountText, "12.3")
+    XCTAssertNil(form.savedAmount)
+    form.exchangeRateText = "1.1"
+    XCTAssertEqual(form.savedAmount?.amount, 13.53)
+  }
+
+  func testNoAfterFailedYesNamesNoCurrency() async throws {
+    // The change went through, so the reload finds the receipt's currency.
+    let saved = BudgetStub("USD")
+    saved.losesAnswer = true
+    let first = try fields(saved)
+    await fill(first, scan())
+    await first.confirmBudgetCurrency()
+    await first.declineBudgetCurrency()
+    XCTAssertEqual(first.savedAmount, .init(amount: 12.3))
+    XCTAssertEqual(first.budgetCurrency, "EUR")
+
+    // It did not: the reload still finds dollars.
+    let unsaved = BudgetStub("USD")
+    unsaved.patchError = URLError(.timedOut)
+    let second = try fields(unsaved)
+    await fill(second, scan())
+    await second.confirmBudgetCurrency()
+    await second.declineBudgetCurrency()
+    XCTAssertEqual(second.amountState, .foreign("EUR"))
+
+    // Nobody knows.
+    let third = try fields(unsaved)
+    await fill(third, scan())
+    unsaved.loadError = URLError(.timedOut)
+    await third.confirmBudgetCurrency()
+    await third.declineBudgetCurrency()
+    XCTAssertEqual(third.currencyNote, .unchecked("EUR"))
+    XCTAssertNil(third.budgetCurrency)
+    XCTAssertNil(third.amountCurrency)
+    XCTAssertEqual(third.amountText, "")
+    XCTAssertNil(third.savedAmount)
+  }
+}
+
+/// Budgets by month, behind the same load and change that the planner uses.
+@MainActor
+private final class BudgetStub: ReceiptBudgetProviding, BudgetSnapshotServicing {
+  nonisolated deinit {}
+
+  var snapshots: [String: BudgetSnapshotResponse] = [:]
+  var loadError: (any Error)?
+  var patchError: (any Error)?
+  /// The change is stored, but the app never hears of it.
+  var losesAnswer = false
+  private(set) var patches: [BudgetSnapshotRequest] = []
+  var hold = false
+  private(set) var held: [CheckedContinuation<Void, Never>] = []
+
+  /// December's budget; none when `currency` is nil.
+  init(_ currency: String?) {
+    if let currency { snapshots["2026-12"] = Self.snapshot("2026-12", currency) }
+  }
+
+  static func snapshot(
+    _ month: String, _ currency: String, salary: Double = 3000, shares: [String: Double] = ["fun": 1]
+  ) -> BudgetSnapshotResponse {
+    BudgetSnapshotResponse(
+      id: "6CC8C5FE-39A5-4E53-94B4-4BE6A7A66A7D", monthStart: "\(month)-01", netSalary: salary, targetShares: shares,
+      currencyCode: currency
+    )
+  }
+
+  /// Until a lookup is held. Fails instead of waiting forever.
+  func waitForLookup() async throws {
+    for _ in 0 ..< 10_000 where held.isEmpty { await Task.yield() }
+    _ = try XCTUnwrap(held.first, "No lookup was made")
+  }
+
+  func release() {
+    held.forEach { $0.resume() }
+    held = []
+  }
+
+  func getSnapshots(year _: Int?, month _: Int?) async throws -> [BudgetSnapshotResponse] {
+    if hold { await withCheckedContinuation { held.append($0) } }
+    if let loadError { throw loadError }
+    return Array(snapshots.values)
+  }
+
+  func updateSnapshot(snapshotId _: String, payload: BudgetSnapshotRequest) async throws -> BudgetSnapshotResponse {
+    patches.append(payload)
+    if let patchError { throw patchError }
+    let changed = Self.snapshot(
+      String(payload.monthStart.prefix(7)), payload.currencyCode ?? "USD", salary: payload.netSalary, shares: payload.targetShares
+    )
+    snapshots[String(payload.monthStart.prefix(7))] = changed
+    if losesAnswer { throw URLError(.networkConnectionLost) }
+    return changed
+  }
+
+  func knownBudgetCurrency(on _: Date) -> String? { nil }
+
+  func lookUpBudgetCurrency(on date: Date, fresh _: Bool) async throws -> String? {
+    try await MonthBudget(service: self).snapshot(on: date)?.currencyCode
+  }
+
+  func changeBudgetCurrency(on date: Date, to currency: String) async throws -> String? {
+    try await MonthBudget(service: self).changeCurrency(on: date, to: currency)?.currencyCode
+  }
+}
