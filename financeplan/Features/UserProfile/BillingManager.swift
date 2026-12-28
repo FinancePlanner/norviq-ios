@@ -308,9 +308,13 @@ final class BillingManager {
       applyUITestBillingContextIfNeeded()
       return
     }
-    await performLoading {
-      let context = try await billingClient(forceRefresh: false).fetchContext()
-      apply(context)
+    isLoading = true
+    errorMessage = nil
+    defer { isLoading = false }
+    do {
+      apply(try await authorized { try await $0.fetchContext() })
+    } catch {
+      errorMessage = error.localizedDescription
     }
   }
 
@@ -502,15 +506,8 @@ final class BillingManager {
     errorMessage = nil
     clearRestoreStatus()
     do {
-      let response = try await billingClient(forceRefresh: false).createManagementURL()
+      let response = try await authorized { try await $0.createManagementURL() }
       subscriptionURLOpener(response.managementURL)
-    } catch let error as BillingHTTPClient.Error where error.isUnauthorized {
-      do {
-        let response = try await billingClient(forceRefresh: true).createManagementURL()
-        subscriptionURLOpener(response.managementURL)
-      } catch {
-        await openAppleSubscriptionManagementOrSetError()
-      }
     } catch {
       await openAppleSubscriptionManagementOrSetError()
     }
@@ -529,8 +526,8 @@ final class BillingManager {
     UserDefaults.standard.removeObject(forKey: Keys.pendingBackendSync)
   }
 
-  private func restoreBackendEntitlement(forceRefresh: Bool = false) async throws -> BillingContextResponse {
-    let context = try await billingClient(forceRefresh: forceRefresh).restorePurchases()
+  private func restoreBackendEntitlement() async throws -> BillingContextResponse {
+    let context = try await authorized { try await $0.restorePurchases() }
     apply(context)
     return context
   }
@@ -655,10 +652,9 @@ final class BillingManager {
       do {
         try await restoreBackendEntitlement()
         return
-      } catch let error as BillingHTTPClient.Error where error.isUnauthorized {
-        let context = try await billingClient(forceRefresh: true).restorePurchases()
-        apply(context)
-        return
+      } catch where error is AuthSessionError || (error as? BillingHTTPClient.Error)?.isUnauthorized == true {
+        // Refused with a new token too, or the session has ended.
+        throw error
       } catch {
         attempt += 1
         if attempt >= maxAttempts { throw error }
@@ -705,30 +701,14 @@ final class BillingManager {
     UserDefaults.standard.set(Date(), forKey: Keys.generatedAt)
   }
 
-  private func performLoading(_ operation: () async throws -> Void) async {
-    isLoading = true
-    errorMessage = nil
-    defer { isLoading = false }
-
-    do {
-      try await operation()
-    } catch let error as BillingHTTPClient.Error where error.isUnauthorized {
-      do {
-        let context = try await billingClient(forceRefresh: true).fetchContext()
-        apply(context)
-      } catch {
-        errorMessage = error.localizedDescription
-      }
-    } catch {
-      errorMessage = error.localizedDescription
+  /// A refusal here does not sign the user out.
+  private func authorized<T: Sendable>(_ operation: (BillingHTTPClient) async throws -> T) async throws -> T {
+    try await authSessionManager.authorized(
+      endsSession: false,
+      isRefused: { ($0 as? BillingHTTPClient.Error)?.isUnauthorized == true }
+    ) { token in
+      try await operation(billingClientFactory(environmentManager.current.apiBaseUrl, token))
     }
-  }
-
-  private func billingClient(forceRefresh: Bool) async throws -> BillingHTTPClient {
-    let token = forceRefresh
-      ? try await authSessionManager.refreshAccessToken()
-      : try await authSessionManager.validAccessToken()
-    return billingClientFactory(environmentManager.current.apiBaseUrl, token)
   }
 
   private func openAppleSubscriptionManagementOrSetError() async {

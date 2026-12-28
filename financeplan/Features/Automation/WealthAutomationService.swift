@@ -194,8 +194,7 @@ final class WealthAutomationService: WealthAutomationServicing {
       method: "GET",
       query: query,
       body: EmptyAutomationBody?.none,
-      response: Response.self,
-      forceRefresh: false
+      response: Response.self
     )
   }
 
@@ -207,11 +206,11 @@ final class WealthAutomationService: WealthAutomationServicing {
   )
     async throws -> Response
   {
-    try await request(path: path, method: method, query: query, body: body, response: Response.self, forceRefresh: false)
+    try await request(path: path, method: method, query: query, body: body, response: Response.self)
   }
 
   private func sendWithoutResponse(_ path: String, method: String) async throws {
-    let token = try await accessToken(forceRefresh: false)
+    guard let token = try await authSessionManager.validAccessToken() else { throw ServiceError.notAuthenticated }
     var request = try makeRequest(path: path, method: method, query: [], token: token)
     request.httpBody = nil
     let (_, response) = try await session.data(for: ClientCapabilities.applied(to: request))
@@ -224,44 +223,25 @@ final class WealthAutomationService: WealthAutomationServicing {
     method: String,
     query: [URLQueryItem],
     body: (some Encodable & Sendable)?,
-    response: Response.Type,
-    forceRefresh: Bool
+    response: Response.Type
   )
     async throws -> Response
   {
-    let token = try await accessToken(forceRefresh: forceRefresh)
-    var urlRequest = try makeRequest(path: path, method: method, query: query, token: token)
-    if let body {
-      urlRequest.httpBody = try encoder.encode(body)
-    }
-    let (data, urlResponse) = try await session.data(for: ClientCapabilities.applied(to: urlRequest))
-    guard let http = urlResponse as? HTTPURLResponse else { throw ServiceError.invalidResponse }
-    if http.statusCode == 401, !forceRefresh {
-      return try await request(
-        path: path,
-        method: method,
-        query: query,
-        body: body,
-        response: response,
-        forceRefresh: true
-      )
-    }
-    guard (200..<300).contains(http.statusCode) else {
-      let message = (try? decoder.decode(APIErrorResponse.self, from: data))?.error
-      if http.statusCode == 401 {
-        await authSessionManager.invalidateSession()
+    try await authSessionManager.authorized(
+      isRefused: { if case ServiceError.requestFailed(401, _) = $0 { true } else { false } }
+    ) { token in
+      var urlRequest = try makeRequest(path: path, method: method, query: query, token: token)
+      if let body {
+        urlRequest.httpBody = try encoder.encode(body)
       }
-      throw ServiceError.requestFailed(http.statusCode, message)
+      let (data, urlResponse) = try await session.data(for: ClientCapabilities.applied(to: urlRequest))
+      guard let http = urlResponse as? HTTPURLResponse else { throw ServiceError.invalidResponse }
+      guard (200..<300).contains(http.statusCode) else {
+        let message = (try? decoder.decode(APIErrorResponse.self, from: data))?.error
+        throw ServiceError.requestFailed(http.statusCode, message)
+      }
+      return try decoder.decode(Response.self, from: data)
     }
-    return try decoder.decode(Response.self, from: data)
-  }
-
-  private func accessToken(forceRefresh: Bool) async throws -> String {
-    let token = forceRefresh
-      ? try await authSessionManager.refreshAccessToken()
-      : try await authSessionManager.validAccessToken()
-    guard let token else { throw ServiceError.notAuthenticated }
-    return token
   }
 
   private func makeRequest(path: String, method: String, query: [URLQueryItem], token: String) throws -> URLRequest {

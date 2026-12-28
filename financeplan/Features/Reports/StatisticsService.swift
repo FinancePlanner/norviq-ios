@@ -44,38 +44,19 @@ final class StatisticsHTTPService: StatisticsServicing, Sendable {
     }
   }
 
-  private func makeClient(forceRefresh: Bool = false) async throws -> MarketDataHTTPClient {
-    let token = forceRefresh
-      ? try await authSessionManager.refreshAccessToken()
-      : try await authSessionManager.validAccessToken()
-
-    guard let token else {
-      throw AuthSessionError.notAuthenticated
-    }
-
-    return MarketDataHTTPClient(
-      baseURL: environmentManager.current.apiBaseUrl,
-      session: URLSession.shared,
-      authTokenProvider: { token }
-    )
-  }
-
   private func performAuthenticated<T: Sendable>(
     _ operation: (MarketDataHTTPClient) async throws -> T
   ) async throws -> T {
-    do {
-      let client = try await makeClient()
-      return try await operation(client)
-    } catch let error as MarketDataHTTPClient.Error where error.isUnauthorized {
-      do {
-        let client = try await makeClient(forceRefresh: true)
-        return try await operation(client)
-      } catch let retryError as MarketDataHTTPClient.Error where retryError.isUnauthorized {
-        await authSessionManager.invalidateSession()
-        throw retryError
-      } catch {
-        throw error
-      }
+    try await authSessionManager.authorized(
+      isRefused: { ($0 as? MarketDataHTTPClient.Error)?.isUnauthorized == true }
+    ) { token in
+      try await operation(
+        MarketDataHTTPClient(
+          baseURL: environmentManager.current.apiBaseUrl,
+          session: URLSession.shared,
+          authTokenProvider: { token }
+        )
+      )
     }
   }
 }
