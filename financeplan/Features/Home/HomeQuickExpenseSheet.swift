@@ -128,31 +128,23 @@ struct HomeQuickExpenseSheet: View {
             .lineLimit(2...5)
             .accessibilityIdentifier("quickExpense.notes")
         }
-
+      }
+      // Above the keyboard, which would hide a row at the end of the form.
+      .safeAreaInset(edge: .bottom) {
         if let errorMessage {
-          Section {
-            Text(errorMessage)
-              .font(.footnote)
-              .foregroundStyle(AppTheme.Colors.danger)
-          }
+          FormErrorBanner(message: errorMessage)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 8)
         }
       }
       .navigationTitle("Quick Add")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
-          if #available(iOS 26, *) {
-            Button("Cancel") {
-              dismiss()
-            }
-            .buttonStyle(.bordered)
+          // As text, it leaves too little room for the title at large text sizes.
+          Button("Cancel", systemImage: "xmark") { dismiss() }
+            .labelStyle(.iconOnly)
             .disabled(isSaving)
-          } else {
-            Button("Cancel") {
-              dismiss()
-            }
-            .disabled(isSaving)
-          }
         }
 
         ToolbarItem(placement: .confirmationAction) {

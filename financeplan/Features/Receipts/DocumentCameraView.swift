@@ -10,10 +10,10 @@ struct DocumentCameraView: UIViewControllerRepresentable {
   /// The camera cannot be used. The user can still choose a photo.
   let onFailure: () -> Void
 
-  /// Asks for permission the first time. False without a camera, as in the
-  /// simulator, and when the user has refused it.
+  /// Asks for permission the first time. False when the user has refused it, and
+  /// without a camera: the simulator has none, and still calls itself supported.
   static func isAllowed() async -> Bool {
-    guard VNDocumentCameraViewController.isSupported else { return false }
+    guard VNDocumentCameraViewController.isSupported, AVCaptureDevice.default(for: .video) != nil else { return false }
     return await AVCaptureDevice.requestAccess(for: .video)
   }
 

@@ -203,7 +203,7 @@ struct ExpensesPlannerScreen: View {
         ToolbarItem(placement: .topBarLeading) {
           financingPlannerButton
         }
-        ToolbarItem(placement: .topBarTrailing) {
+        ToolbarItemGroup(placement: .topBarTrailing) {
           toolbarActions
         }
       }
@@ -284,69 +284,68 @@ struct ExpensesPlannerScreen: View {
     )
   }
 
+  // Separate items, not one stack: from iOS 26 on, a stack is one piece of
+  // glass, in which the button in the middle cannot be seen.
+  @ViewBuilder
   private var toolbarActions: some View {
-    HStack(spacing: 8) {
-      Button(action: presentRecordSpend) {
-        Image(systemName: "plus.circle")
-          .typography(.small, weight: .semibold)
-      }
-      .buttonStyle(.borderedProminent)
-      .tint(AppTheme.Colors.tint(for: colorScheme))
-      .accessibilityLabel("Record spend")
-      .accessibilityIdentifier("expenses.recordSpendButton")
-
-      // No Pro check: a receipt's QR code is read for free.
-      Button(action: presentReceiptScan) {
-        Image(systemName: "doc.text.viewfinder")
-          .typography(.small, weight: .semibold)
-      }
-      .buttonStyle(.bordered)
-      .accessibilityLabel("Scan receipt")
-      .accessibilityIdentifier("expenses.scanReceiptButton")
-
-      Menu {
-        Button("Plan next month", systemImage: "calendar.badge.plus", action: viewModel.createNextMonthPlan)
-        Button("Adjust monthly budget", systemImage: "eurosign.circle", action: presentSalaryEditor)
-        Button("Adjust pillar targets", systemImage: "slider.horizontal.3", action: presentTargetEditor)
-        Button("Add pillar", systemImage: "square.stack.3d.up", action: presentTargetEditor)
-        Button("Record spend", systemImage: "plus.circle", action: presentRecordSpend)
-        Button {
-          if billingManager.isPro {
-            isReceiptBatchPresented = true
-          } else {
-            isPaywallPresented = true
-          }
-        } label: {
-          Label("Scan several receipts", systemImage: "doc.on.doc")
-        }
-        Button {
-          if billingManager.isPro {
-            presentPartnerEditor()
-          } else {
-            isPaywallPresented = true
-          }
-        } label: {
-          Label("Household partner", systemImage: "person.2")
-        }
-        Button {
-          if billingManager.isPro {
-            isSpreadsheetImportPresented = true
-          } else {
-            isPaywallPresented = true
-          }
-        } label: {
-          Label("Import spreadsheet", systemImage: "tablecells")
-        }
-        Divider()
-        Button("Delete this month plan", systemImage: "trash", role: .destructive, action: viewModel.deleteCurrentSnapshot)
-      } label: {
-        Image(systemName: "ellipsis.circle")
-          .typography(.small, weight: .semibold)
-          .accessibilityLabel("More actions")
-      }
-      .buttonStyle(.bordered)
-      .accessibilityLabel("Expense actions")
+    Button(action: presentRecordSpend) {
+      Image(systemName: "plus.circle")
+        .typography(.small, weight: .semibold)
     }
+    .buttonStyle(.borderedProminent)
+    .tint(AppTheme.Colors.tint(for: colorScheme))
+    .accessibilityLabel("Record spend")
+    .accessibilityIdentifier("expenses.recordSpendButton")
+
+    // No Pro check: a receipt's QR code is read for free.
+    Button(action: presentReceiptScan) {
+      Image(systemName: "doc.text.viewfinder")
+        .typography(.small, weight: .semibold)
+    }
+    .accessibilityLabel("Scan receipt")
+    .accessibilityIdentifier("expenses.scanReceiptButton")
+
+    Menu {
+      Button("Plan next month", systemImage: "calendar.badge.plus", action: viewModel.createNextMonthPlan)
+      Button("Adjust monthly budget", systemImage: "eurosign.circle", action: presentSalaryEditor)
+      Button("Adjust pillar targets", systemImage: "slider.horizontal.3", action: presentTargetEditor)
+      Button("Add pillar", systemImage: "square.stack.3d.up", action: presentTargetEditor)
+      Button("Record spend", systemImage: "plus.circle", action: presentRecordSpend)
+      Button {
+        if billingManager.isPro {
+          isReceiptBatchPresented = true
+        } else {
+          isPaywallPresented = true
+        }
+      } label: {
+        Label("Scan several receipts", systemImage: "doc.on.doc")
+      }
+      Button {
+        if billingManager.isPro {
+          presentPartnerEditor()
+        } else {
+          isPaywallPresented = true
+        }
+      } label: {
+        Label("Household partner", systemImage: "person.2")
+      }
+      Button {
+        if billingManager.isPro {
+          isSpreadsheetImportPresented = true
+        } else {
+          isPaywallPresented = true
+        }
+      } label: {
+        Label("Import spreadsheet", systemImage: "tablecells")
+      }
+      Divider()
+      Button("Delete this month plan", systemImage: "trash", role: .destructive, action: viewModel.deleteCurrentSnapshot)
+    } label: {
+      Image(systemName: "ellipsis.circle")
+        .typography(.small, weight: .semibold)
+        .accessibilityLabel("More actions")
+    }
+    .accessibilityLabel("Expense actions")
   }
 
   private var financingPlannerButton: some View {
@@ -1623,6 +1622,7 @@ struct RecordSpendSheet: View {
               Button { isScanning = true } label: {
                 Label("Scan receipt", systemImage: "doc.text.viewfinder")
                   .typography(.label)
+                  .padding(.vertical, 8)
                   .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                   .padding(.horizontal, 16)
                   .contentShape(.rect)
@@ -1698,9 +1698,7 @@ struct RecordSpendSheet: View {
             )
 
             if let basis = fields.suggestionBasis {
-              SuggestedPillarCaption(basis: basis)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 12)
+              FormRowNote { SuggestedPillarCaption(basis: basis) }
             }
 
             if !filteredCategories.isEmpty {

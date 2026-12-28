@@ -67,8 +67,8 @@ struct ExpenseCurrencyRow: View {
         if let note = fields.currencyNote { text(for: note) }
       }
     }
+    // No color for all of it: that would also color the labels of the buttons.
     .typography(.small)
-    .foregroundStyle(AppTheme.Colors.foreground)
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 
@@ -107,6 +107,7 @@ struct ExpenseCurrencyRow: View {
     HStack(spacing: 12) {
       answer("Yes", identifier: "expense.budgetCurrency.yes") { await fields.confirmBudgetCurrency() }
         .buttonStyle(.borderedProminent)
+        .foregroundStyle(AppTheme.Colors.onTint)
       answer("No", identifier: "expense.budgetCurrency.no") { await fields.declineBudgetCurrency() }
         .buttonStyle(.bordered)
       if fields.isAnswering { ProgressView() }

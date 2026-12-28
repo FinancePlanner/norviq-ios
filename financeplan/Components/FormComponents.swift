@@ -162,6 +162,23 @@ struct FormRow<Trailing: View>: View {
   }
 }
 
+/// A note right under a `FormRow`, in line with the row's label.
+struct FormRowNote<Content: View>: View {
+  @ViewBuilder let content: Content
+
+  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+  var body: some View {
+    content
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.leading, dynamicTypeSize.isAccessibilitySize ? 16 : 52)
+      .padding(.trailing, 16)
+      .padding(.bottom, 12)
+      .background(AppTheme.Colors.elevatedCardBackground(for: colorScheme).opacity(0.6))
+  }
+}
+
 /// A form row with a text field as the trailing content.
 struct FormTextField: View {
   let icon: String?

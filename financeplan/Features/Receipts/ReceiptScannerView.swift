@@ -85,7 +85,9 @@ struct ReceiptScannerView: View {
         .padding(.vertical, 12)
     case false?:
       ReceiptScanMessage(title: "Scan receipt", systemImage: "doc.text.viewfinder") {
-        photoPicker.buttonStyle(.borderedProminent)
+        photoPicker
+          .buttonStyle(.borderedProminent)
+          .foregroundStyle(AppTheme.Colors.onTint)
         enterManuallyButton
       }
     }
@@ -152,6 +154,8 @@ struct ReceiptScannerView: View {
       Text(title).frame(maxWidth: .infinity, minHeight: 32)
     }
     .buttonStyle(.borderedProminent)
+    // White, the default, cannot be read on the gold of dark mode.
+    .foregroundStyle(AppTheme.Colors.onTint)
   }
 
   private static func message(for failure: ReceiptScanFailure) -> LocalizedStringKey {
