@@ -202,6 +202,7 @@ struct HomeQuickExpenseSheet: View {
       return
     }
 
+    errorMessage = nil
     isSaving = true
     defer { isSaving = false }
 
