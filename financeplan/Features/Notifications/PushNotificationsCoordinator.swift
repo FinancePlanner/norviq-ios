@@ -733,6 +733,21 @@ final class PushNotificationsCoordinator: ObservableObject {
     }
   }
 
+  /// For a switch that needs push notifications: turns them on, asking for
+  /// permission when needed, and returns whether iOS will show them. The opt-in
+  /// alone does not say so. It is recorded before iOS asks, and a refusal keeps it.
+  func ensureNotificationsAllowed() async -> Bool {
+    await refreshAuthorizationStatus()
+    if !isOptedIn || !canShowNotifications {
+      await setNotificationsEnabled(true)
+    }
+    return isOptedIn && canShowNotifications
+  }
+
+  private var canShowNotifications: Bool {
+    authorizationStatus == .authorized || authorizationStatus == .provisional
+  }
+
   func loadEarningsPreferencesIfPossible() async {
     let userID = await normalized(sessionStore.currentUserID)
     guard !userID.isEmpty else {

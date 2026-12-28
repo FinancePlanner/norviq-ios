@@ -21,7 +21,7 @@ final class MarketBriefAlertsStore {
 
   private let service: any MarketBriefServicing
   /// Turns push notifications on (asking for permission when needed) and
-  /// returns whether the user is now opted in.
+  /// returns whether iOS will show them.
   private let ensurePushOptIn: @MainActor () async -> Bool
 
   init(
@@ -102,10 +102,6 @@ final class MarketBriefAlertsStore {
   }
 
   static func ensurePushOptInWithCoordinator() async -> Bool {
-    let coordinator = Container.shared.pushNotificationsCoordinator()
-    if !coordinator.isOptedIn {
-      await coordinator.setNotificationsEnabled(true)
-    }
-    return coordinator.isOptedIn
+    await Container.shared.pushNotificationsCoordinator().ensureNotificationsAllowed()
   }
 }

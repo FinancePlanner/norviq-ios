@@ -52,6 +52,8 @@ final class PushNotificationsCoordinatorTests: XCTestCase {
   private final class PushPermissionProviderMock: PushPermissionProviding, @unchecked Sendable {
     var status: PushAuthorizationStatus
     var requestAuthorizationCalls = 0
+    /// The status after iOS has asked; nil keeps it as it is.
+    var answer: PushAuthorizationStatus?
 
     init(status: PushAuthorizationStatus) {
       self.status = status
@@ -59,6 +61,7 @@ final class PushNotificationsCoordinatorTests: XCTestCase {
 
     func requestAuthorization() async throws -> Bool {
       requestAuthorizationCalls += 1
+      if let answer { status = answer }
       return true
     }
 
@@ -309,6 +312,71 @@ final class PushNotificationsCoordinatorTests: XCTestCase {
 
     XCTAssertFalse(coordinator.isOptedIn)
     XCTAssertEqual(service.deactivateCalls, 1)
+  }
+
+  // MARK: - Alert switches
+
+  private func makeAlertCoordinator(
+    _ permission: PushPermissionProviderMock,
+    registrar: PushRemoteRegistrarMock
+  ) async -> PushNotificationsCoordinator {
+    let sessionStore = SessionStoreMock()
+    await sessionStore.setCurrentUserID("user-1")
+    return PushNotificationsCoordinator(
+      service: PushNotificationsServiceMock(),
+      permissionProvider: permission,
+      remoteRegistrar: registrar,
+      sessionStore: sessionStore,
+      userDefaults: makeDefaults(),
+      environmentResolver: { .development }
+    )
+  }
+
+  /// The opt-in stays after a refusal, so the second try must not pass on it.
+  func testAnAlertSwitchStaysOffWhenTheUserRefusesNotifications() async {
+    let permission = PushPermissionProviderMock(status: .notDetermined)
+    permission.answer = .denied
+    let registrar = PushRemoteRegistrarMock()
+    let coordinator = await makeAlertCoordinator(permission, registrar: registrar)
+
+    let first = await coordinator.ensureNotificationsAllowed()
+    XCTAssertFalse(first)
+    XCTAssertEqual(permission.requestAuthorizationCalls, 1)
+    XCTAssertEqual(registrar.openSettingsCalls, 0)
+
+    // iOS asks only once: from now on the way there is the Settings app.
+    let second = await coordinator.ensureNotificationsAllowed()
+    XCTAssertFalse(second)
+    XCTAssertEqual(permission.requestAuthorizationCalls, 1)
+    XCTAssertEqual(registrar.openSettingsCalls, 1)
+  }
+
+  func testAnAlertSwitchTurnsOnWhenTheUserAllowsNotifications() async {
+    let permission = PushPermissionProviderMock(status: .notDetermined)
+    permission.answer = .authorized
+    let coordinator = await makeAlertCoordinator(permission, registrar: PushRemoteRegistrarMock())
+
+    let allowed = await coordinator.ensureNotificationsAllowed()
+    XCTAssertTrue(allowed)
+    XCTAssertTrue(coordinator.isOptedIn)
+
+    // Already allowed: nothing to ask.
+    let again = await coordinator.ensureNotificationsAllowed()
+    XCTAssertTrue(again)
+    XCTAssertEqual(permission.requestAuthorizationCalls, 1)
+  }
+
+  /// Turned off in the Settings app after the app had read the permission.
+  func testAnAlertSwitchReadsThePermissionAgain() async {
+    let permission = PushPermissionProviderMock(status: .authorized)
+    let registrar = PushRemoteRegistrarMock()
+    let coordinator = await makeAlertCoordinator(permission, registrar: registrar)
+    await coordinator.setNotificationsEnabled(true)
+    permission.status = .denied
+
+    let allowed = await coordinator.ensureNotificationsAllowed()
+    XCTAssertFalse(allowed)
+    XCTAssertEqual(registrar.openSettingsCalls, 1)
   }
 
   func testHandleIncomingRemoteNotification_OpenPortfolioAction_QueuesPortfolioRoute() async {
