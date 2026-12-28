@@ -25,6 +25,9 @@ struct FormSheetHeader: View {
             .foregroundStyle(.secondary)
         }
       }
+      .multilineTextAlignment(.center)
+      // Clear of the button on both sides, so large text wraps instead of running under it.
+      .padding(.horizontal, 52)
 
       // Dismiss
       HStack {
@@ -73,6 +76,24 @@ struct FormCard<Content: View>: View {
   }
 }
 
+// MARK: - Form Icon
+
+extension View {
+  /// The icon column of a form row: 24 points, or as wide as the icon at the
+  /// largest text sizes, where the icon would cover the text beside it.
+  func formIconFrame() -> some View {
+    modifier(FormIconFrame())
+  }
+}
+
+private struct FormIconFrame: ViewModifier {
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+  func body(content: Content) -> some View {
+    content.frame(width: dynamicTypeSize.isAccessibilitySize ? nil : 24, alignment: .center)
+  }
+}
+
 // MARK: - Form Row
 
 /// A single form row with an optional leading icon, label, and trailing content.
@@ -83,6 +104,7 @@ struct FormRow<Trailing: View>: View {
   @ViewBuilder let trailing: () -> Trailing
 
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   init(
     icon: String? = nil,
@@ -97,23 +119,24 @@ struct FormRow<Trailing: View>: View {
   }
 
   var body: some View {
-    HStack(spacing: 12) {
-      if let icon {
-        Image(systemName: icon)
-          .accessibilityHidden(true)
-          .font(.subheadline.weight(.medium))
-          .foregroundStyle(iconColor ?? .secondary)
-          .frame(width: 24, alignment: .center)
+    Group {
+      // Side by side, a large label and control push the form off the screen.
+      if dynamicTypeSize.isAccessibilitySize {
+        VStack(alignment: .leading, spacing: 8) {
+          HStack(spacing: 12) { iconAndLabel }
+          trailing()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+      } else {
+        HStack(spacing: 12) {
+          iconAndLabel
+
+          Spacer(minLength: 4)
+
+          trailing()
+            .multilineTextAlignment(.trailing)
+        }
       }
-
-      Text(label)
-        .typography(.label)
-        .foregroundStyle(.primary)
-
-      Spacer(minLength: 4)
-
-      trailing()
-        .multilineTextAlignment(.trailing)
     }
     .padding(.horizontal, 16)
     .padding(.vertical, 12)
@@ -121,6 +144,21 @@ struct FormRow<Trailing: View>: View {
       AppTheme.Colors.elevatedCardBackground(for: colorScheme)
         .opacity(0.6)
     )
+  }
+
+  @ViewBuilder
+  private var iconAndLabel: some View {
+    if let icon {
+      Image(systemName: icon)
+        .accessibilityHidden(true)
+        .font(.subheadline.weight(.medium))
+        .foregroundStyle(iconColor ?? .secondary)
+        .formIconFrame()
+    }
+
+    Text(label)
+      .typography(.label)
+      .foregroundStyle(.primary)
   }
 }
 
@@ -165,7 +203,7 @@ struct FormTextField: View {
           .accessibilityHidden(true)
           .font(.subheadline.weight(.medium))
           .foregroundStyle(iconColor ?? .secondary)
-          .frame(width: 24, alignment: .center)
+          .formIconFrame()
       }
 
       TextField(placeholder, text: $text)
@@ -371,9 +409,11 @@ struct SplitModeIndicator: View {
   @Binding var splitMode: ExpenseSplitMode
   @Binding var userSharePercent: Double
 
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
   var body: some View {
     VStack(spacing: 12) {
-      FormRow(icon: "person.2", iconColor: AppTheme.Colors.success, label: "Mode") {
+      FormRow(icon: "person.2", iconColor: AppTheme.Colors.success, label: String(localized: "Mode")) {
         HStack(spacing: 6) {
           Image(systemName: splitMode == .personal ? "person.fill" : "person.2.fill")
             .font(.caption.weight(.semibold))
@@ -382,6 +422,7 @@ struct SplitModeIndicator: View {
             Text("Shared").tag(ExpenseSplitMode.shared)
           }
           .labelsHidden()
+          .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: false)
         }
       }
 
@@ -406,6 +447,8 @@ struct SplitModeIndicator: View {
           .font(.caption)
           .foregroundStyle(.secondary)
         }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 12)
       }
     }
   }

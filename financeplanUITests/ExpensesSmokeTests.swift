@@ -2,8 +2,15 @@ import XCTest
 
 @MainActor
 final class ExpensesSmokeTests: XCTestCase {
+  private var stubAPI: StubAPIServer?
+
   override func setUpWithError() throws {
     continueAfterFailure = false
+  }
+
+  override func tearDownWithError() throws {
+    stubAPI?.stop()
+    stubAPI = nil
   }
 
   // MARK: - Helpers
@@ -97,7 +104,124 @@ final class ExpensesSmokeTests: XCTestCase {
     XCTAssertTrue(recordButton.waitForExistence(timeout: 10), "Should return to expenses screen")
   }
 
+  // MARK: - Spending log
+
+  /// What the planner needs to load, with two expenses in this month's budget.
+  private static var plannerRoutes: [String: Data] {
+    let day = Date.now.formatted(.iso8601.year().month().day())
+    let month = day.prefix(7) + "-01"
+    return [
+      "/v1/budget/snapshots": """
+      [{"id":"6CC8C5FE-39A5-4E53-94B4-4BE6A7A66A7D","month_start":"\(month)","net_salary":3000,\
+      "target_shares":{"fundamentals":0.5,"futureYou":0.2,"fun":0.3},"currency_code":"EUR"}]
+      """,
+      "/v1/budget/items": "[]",
+      "/v1/expenses": """
+      [{"id":"0E0C6B1B-3C52-4E8C-A9A9-0B8F9C6F3D11","title":"Lunch","amount":12.5,"pillar":"fun",\
+      "occurred_on":"\(day)","split_mode":"personal","user_share_percent":100,"notes":"With the team"},\
+      {"id":"1F1D7C2C-4D63-4F9D-BABA-1C90AD704E22","title":"Train ticket","amount":24.9,"pillar":"fundamentals",\
+      "occurred_on":"\(day)","split_mode":"personal","user_share_percent":100}]
+      """,
+      "/v1/expenses/categories": "[]",
+      "/v1/reports/expenses": "[]"
+    ].mapValues { Data($0.utf8) }
+  }
+
+  private func openSpendingLog(in app: XCUIApplication) {
+    app.tapTab(.money)
+    let link = app.buttons["expenses.spendingLogLink"]
+    // A loaded Mac can drop the tap on the tab, so it gets a second one.
+    if !link.waitForExistence(timeout: 15) { app.tapTab(.money) }
+    XCTAssertTrue(link.waitForExistence(timeout: 15), "No spending log link in the planner")
+    var swipes = 0
+    while !link.isHittable, swipes < 6 {
+      app.swipeUp()
+      swipes += 1
+    }
+    link.tap()
+  }
+
+  /// The log's row for `title`; the whole row is one element.
+  private func logRow(_ title: String, in app: XCUIApplication) -> XCUIElement {
+    app.buttons.matching(identifier: "spendingLog.row")
+      .matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+  }
+
+  private func notesField(in app: XCUIApplication) -> XCUIElement {
+    app.descendants(matching: .any)["expenses.expenseNotesField"].firstMatch
+  }
+
+  /// Replaces the text of a field that shows `old`.
+  private func replaceText(_ old: String, with new: String, in field: XCUIElement) {
+    field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+    field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + new)
+  }
+
+  /// Swipes the row and confirms.
+  private func deleteFromLog(_ row: XCUIElement, in app: XCUIApplication) {
+    row.swipeLeft()
+    let delete = app.buttons["spendingLog.delete"]
+    XCTAssertTrue(delete.waitForExistence(timeout: 5), "Swiping a row does not offer Delete")
+    delete.tap()
+    XCTAssertTrue(app.staticTexts["Delete expense?"].waitForExistence(timeout: 5), "Delete did not ask first")
+    XCTAssertTrue(row.exists, "The row left before the confirmation")
+    app.buttons.matching(NSPredicate(format: "label == 'Delete' AND identifier != 'spendingLog.delete'")).firstMatch.tap()
+  }
+
   // MARK: - Tests
+
+  @MainActor
+  func testSpendingLogEditsAndDeletesAnExpense() throws {
+    let stub = try StubAPIServer(routes: Self.plannerRoutes)
+    stubAPI = stub
+    try stub.start()
+    let app = XCUIApplication()
+    app.launchAuthenticatedWithExpenses(userID: "ui-test-spending-log", billingTier: "pro")
+    openSpendingLog(in: app)
+
+    let lunch = logRow("Lunch", in: app)
+    XCTAssertTrue(lunch.waitForExistence(timeout: 10), "The log does not list the expense")
+    lunch.tap()
+
+    let titleField = app.textFields["expenses.expenseTitleField"]
+    XCTAssertTrue(titleField.waitForExistence(timeout: 10), "Tapping a row did not open the form")
+    XCTAssertEqual(titleField.value as? String, "Lunch")
+    replaceText("Lunch", with: "Team Dinner", in: titleField)
+    app.buttons["expenses.expenseSaveButton"].tap()
+
+    XCTAssertTrue(titleField.waitForNonExistence(timeout: 10), "The form did not close")
+    let dinner = logRow("Team Dinner", in: app)
+    XCTAssertTrue(dinner.waitForExistence(timeout: 10), "The new title is not in the list")
+    XCTAssertFalse(lunch.exists, "The old title is still in the list")
+
+    dinner.tap()
+    let notes = notesField(in: app)
+    XCTAssertTrue(notes.waitForExistence(timeout: 10), "The form has no Notes field")
+    XCTAssertEqual(notes.value as? String, "With the team", "Editing the title lost the note")
+    replaceText("With the team", with: "", in: notes)
+    app.buttons["expenses.expenseSaveButton"].tap()
+    XCTAssertTrue(notes.waitForNonExistence(timeout: 10), "The form did not close")
+
+    dinner.tap()
+    XCTAssertTrue(notes.waitForExistence(timeout: 10), "The form did not open again")
+    // An empty field reports its placeholder.
+    XCTAssertTrue(["", "Optional notes"].contains(notes.value as? String), "The cleared note came back")
+    app.buttons["Dismiss"].tap()
+    XCTAssertTrue(notes.waitForNonExistence(timeout: 10), "The form did not close")
+
+    deleteFromLog(dinner, in: app)
+    XCTAssertTrue(dinner.waitForNonExistence(timeout: 10), "The deleted expense is still in the list")
+    let ticket = logRow("Train ticket", in: app)
+    XCTAssertTrue(ticket.exists, "Another expense went with it")
+
+    // With the server gone, the row comes back and the log says why.
+    stub.stop()
+    deleteFromLog(ticket, in: app)
+    let alert = app.alerts["Something went wrong"]
+    XCTAssertTrue(alert.waitForExistence(timeout: 15), "A failed delete said nothing")
+    alert.buttons["OK"].tap()
+    XCTAssertTrue(ticket.waitForExistence(timeout: 5), "A failed delete lost the expense")
+  }
 
   @MainActor
   func testCreateMonthlyPlan() throws {

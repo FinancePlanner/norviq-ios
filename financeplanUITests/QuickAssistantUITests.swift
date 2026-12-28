@@ -342,7 +342,8 @@ final class StubAPIServer: @unchecked Sendable {
     private static let notFound = Data(#"{"error":true,"code":"not_found","reason":"Not Found"}"#.utf8)
 
     private let listener: NWListener
-    private let routes: [String: Data]
+    /// Read and written on `queue` once the listener has started.
+    private var routes: [String: Data]
     private let queue = DispatchQueue(label: "quick-q-ui-test.stub-api")
 
     /// Throws `XCTSkip` when the port is taken, and the error itself for any
@@ -404,30 +405,48 @@ final class StubAPIServer: @unchecked Sendable {
 
     private func serve(_ connection: NWConnection) {
         connection.start(queue: queue)
-        receiveHead(on: connection, buffer: Data())
+        receive(on: connection, buffer: Data())
     }
 
-    /// Reads up to the end of the headers. A body, if any, is never needed.
-    private func receiveHead(on connection: NWConnection, buffer: Data) {
+    /// Reads the headers, then as much body as they announce.
+    private func receive(on connection: NWConnection, buffer: Data) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] data, _, isComplete, error in
             guard let self else { return connection.cancel() }
             var buffer = buffer
             if let data { buffer.append(data) }
-            if buffer.range(of: Data("\r\n\r\n".utf8)) != nil {
-                respond(on: connection, to: buffer)
+            if let request = Request(buffer) {
+                respond(on: connection, to: request)
             } else if isComplete || error != nil {
                 connection.cancel()
             } else {
-                receiveHead(on: connection, buffer: buffer)
+                receive(on: connection, buffer: buffer)
             }
         }
     }
 
-    private func respond(on connection: NWConnection, to request: Data) {
-        let requestLine = (String(bytes: request, encoding: .utf8) ?? "").split(separator: "\r\n").first ?? ""
-        let target = requestLine.split(separator: " ").dropFirst().first ?? ""
-        let path = String(target.split(separator: "?").first ?? "")
-        let body = routes[path]
+    private struct Request {
+        let method: String
+        let path: String
+        let body: Data
+
+        /// Nil until all of it has arrived.
+        init?(_ data: Data) {
+            guard let headEnd = data.range(of: Data("\r\n\r\n".utf8)) else { return nil }
+            let lines = (String(bytes: data[..<headEnd.lowerBound], encoding: .utf8) ?? "").components(separatedBy: "\r\n")
+            let length = lines.lazy
+                .map { $0.split(separator: ":", maxSplits: 1) }
+                .first { $0.first?.lowercased() == "content-length" }
+                .flatMap { $0.last.flatMap { Int($0.trimmingCharacters(in: .whitespaces)) } } ?? 0
+            body = Data(data[headEnd.upperBound...])
+            guard body.count >= length else { return nil }
+            let requestLine = (lines.first ?? "").split(separator: " ")
+            method = String(requestLine.first ?? "")
+            path = String((requestLine.dropFirst().first ?? "").split(separator: "?").first ?? "")
+        }
+    }
+
+    private func respond(on connection: NWConnection, to request: Request) {
+        let body = changeItem(request) ?? routes[request.path]
         let status = body == nil ? "404 Not Found" : "200 OK"
         let payload = body ?? Self.notFound
         var response = Data(
@@ -435,6 +454,29 @@ final class StubAPIServer: @unchecked Sendable {
         )
         response.append(payload)
         connection.send(content: response, completion: .contentProcessed { _ in connection.cancel() })
+    }
+
+    /// `PATCH` and `DELETE` on `<list>/<id>`, where `<list>` is a stubbed JSON
+    /// array holding that id, change the array, so the next `GET` shows it. Like
+    /// the API, a `PATCH` replaces the whole item. Nil for any other request.
+    private func changeItem(_ request: Request) -> Data? {
+        guard ["PATCH", "DELETE"].contains(request.method), let slash = request.path.lastIndex(of: "/") else { return nil }
+        let list = String(request.path[..<slash])
+        let id = String(request.path[request.path.index(after: slash)...])
+        guard let data = routes[list],
+              var items = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
+              let index = items.firstIndex(where: { $0["id"] as? String == id }) else { return nil }
+
+        var changed: [String: Any] = [:]
+        if request.method == "DELETE" {
+            items.remove(at: index)
+        } else {
+            changed = (try? JSONSerialization.jsonObject(with: request.body) as? [String: Any]) ?? [:]
+            changed["id"] = id
+            items[index] = changed
+        }
+        routes[list] = try? JSONSerialization.data(withJSONObject: items)
+        return try? JSONSerialization.data(withJSONObject: changed)
     }
 
     /// Set on the listener's queue, read after the semaphore.
