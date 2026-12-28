@@ -24,12 +24,13 @@ struct DefaultMarketShareService: MarketShareServicing {
   init(
     environmentManager: AppEnvironmentManager,
     session: any HTTPClientSession = URLSession.shared,
-    authTokenProvider: @escaping @Sendable () async -> String?
+    authSessionManager: any AuthSessionManaging
   ) {
     self.client = MarketShareHTTPClient(
       baseURL: environmentManager.current.apiBaseUrl,
       session: session,
-      authTokenProvider: authTokenProvider
+      // Renews a token that ran out while Markets stayed open.
+      authTokenProvider: { try? await authSessionManager.validAccessToken() }
     )
   }
 
@@ -41,11 +42,9 @@ struct DefaultMarketShareService: MarketShareServicing {
 extension Container {
   var marketShareService: Factory<any MarketShareServicing> {
     self { @MainActor in
-      let auth = self.authSessionManager()
-      return DefaultMarketShareService(
+      DefaultMarketShareService(
         environmentManager: self.appEnvironment(),
-        // Renews a token that ran out while Markets stayed open.
-        authTokenProvider: { try? await auth.validAccessToken() }
+        authSessionManager: self.authSessionManager()
       )
     }
   }
@@ -89,9 +88,16 @@ final class MarketShareModel {
   // Not isolated: a synthesised isolated deinit can abort on iOS 18/26.
   nonisolated deinit {}
 
-  func start(_ card: MarketShareCard, title: String, language: String) {
-    guard loading == nil else { return }
-    task = Task { await share(card, title: title, language: language) }
+  /// The share it started, or nil while another one is loading.
+  @discardableResult
+  func start(_ card: MarketShareCard, title: String, language: String) -> Task<Void, Never>? {
+    guard loading == nil else { return nil }
+    // Set here, not in the task: two taps in one turn must not start two.
+    loading = card
+    failure = nil
+    let task = Task { await share(card, title: title, language: language) }
+    self.task = task
+    return task
   }
 
   /// Drops an image on its way, so that nothing opens over another screen.
@@ -101,10 +107,8 @@ final class MarketShareModel {
     loading = nil
   }
 
-  func share(_ card: MarketShareCard, title: String, language: String) async {
-    guard loading == nil else { return }
-    loading = card
-    failure = nil
+  private func share(_ card: MarketShareCard, title: String, language: String) async {
+    guard !Task.isCancelled else { return }
     do {
       let image = try await service.image(card, language: language)
       // After a cancel, `loading` may already be the next share's.

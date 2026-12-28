@@ -1,4 +1,5 @@
 import Foundation
+import os
 import UIKit
 import XCTest
 @testable import financeplan
@@ -9,6 +10,18 @@ private struct MarketShareServiceStub: MarketShareServicing {
   func image(_ card: MarketShareCard, language: String) async throws -> MarketShareFile {
     try await answer(card, language)
   }
+}
+
+private struct AuthSessionManagerStub: AuthSessionManaging {
+  let token: String
+
+  func restoreSessionIfNeeded() async -> Bool { false }
+  func validAccessToken() async throws -> String? { token }
+  func refreshAccessToken() async throws -> String? { nil }
+  func refreshAccessToken(rejected _: String) async throws -> String? { nil }
+  func logout() async {}
+  func invalidateSession() async {}
+  func invalidateSession(rejected _: String) async {}
 }
 
 @MainActor
@@ -54,6 +67,21 @@ final class MarketShareTests: XCTestCase {
     XCTAssertEqual(unsafe.fileName, "norviq-heatmap.png")
   }
 
+  /// The manager renews a token that ran out; the stored one may be dead.
+  func testTheTokenComesFromTheSessionManager() async throws {
+    let service = DefaultMarketShareService(
+      environmentManager: AppEnvironmentManager(),
+      session: SessionStub { request in
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer renewed")
+        let url = try XCTUnwrap(request.url)
+        return (Data([1]), try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
+      },
+      authSessionManager: AuthSessionManagerStub(token: "renewed")
+    )
+    let image = try await service.image(.mood, language: "en")
+    XCTAssertEqual(image.data, Data([1]))
+  }
+
   func testAServerErrorIsAnError() async throws {
     let client = try client(status: 502)
     do {
@@ -72,7 +100,7 @@ final class MarketShareTests: XCTestCase {
       return MarketShareFile(data: data, fileName: "norviq-mood-2026-12-24.png")
     }, folder: folder)
 
-    await model.share(.mood, title: "Mood · Norviq", language: "pt-PT")
+    await model.start(.mood, title: "Mood · Norviq", language: "pt-PT")?.value
 
     let file = try XCTUnwrap(model.ready?.file)
     XCTAssertEqual(file.lastPathComponent, "norviq-mood-2026-12-24.png")
@@ -91,7 +119,7 @@ final class MarketShareTests: XCTestCase {
     ]
     for service in services {
       let model = MarketShareModel(service: service, folder: folder)
-      await model.share(.mood, title: "Mood · Norviq", language: "en")
+      await model.start(.mood, title: "Mood · Norviq", language: "en")?.value
       XCTAssertNotNil(model.failure)
       XCTAssertNil(model.ready)
       XCTAssertNil(model.loading)
@@ -103,31 +131,84 @@ final class MarketShareTests: XCTestCase {
     let model = MarketShareModel(service: MarketShareServiceStub { _, _ in
       try await expired.image(.heatmap, language: "pt-PT")
     }, folder: folder)
-    await model.share(.heatmap, title: "", language: "pt-PT")
+    await model.start(.heatmap, title: "", language: "pt-PT")?.value
     XCTAssertEqual(model.failure, .session)
   }
 
-  /// One sheet, so one share at a time; and one that was left behind opens nothing.
-  func testOneShareAtATimeAndNoneAfterLeaving() async throws {
+  private struct Gated {
+    let model: MarketShareModel
+    /// Lets the mood image arrive.
+    let open: AsyncStream<Void>.Continuation
+    /// How many downloads began.
+    let asked: OSAllocatedUnfairLock<Int>
+  }
+
+  private func gatedModel() throws -> Gated {
     let data = try png()
     let (gate, open) = AsyncStream.makeStream(of: Void.self)
+    let asked = OSAllocatedUnfairLock(initialState: 0)
     let model = MarketShareModel(service: MarketShareServiceStub { card, _ in
-      if card == .mood { for await _ in gate { break } }
+      asked.withLock { $0 += 1 }
+      // Unstructured, so that a cancel does not end the wait: a late answer.
+      if card == .mood { await Task { for await _ in gate { break } }.value }
       return MarketShareFile(data: data, fileName: "norviq-\(card.rawValue).png")
     }, folder: folder)
+    return Gated(model: model, open: open, asked: asked)
+  }
 
-    let left = Task { await model.share(.mood, title: "", language: "en") }
-    while model.loading == nil { await Task.yield() }
-    await model.share(.heatmap, title: "", language: "en")
+  private func waitForDownload(_ asked: OSAllocatedUnfairLock<Int>) async {
+    while asked.withLock({ $0 }) == 0 { await Task.yield() }
+  }
+
+  /// One sheet, so one share at a time, also for two taps in the same turn.
+  func testOneShareAtATime() async throws {
+    let gated = try gatedModel()
+    let (model, open, asked) = (gated.model, gated.open, gated.asked)
+    let first = try XCTUnwrap(model.start(.mood, title: "", language: "en"))
+    XCTAssertNil(model.start(.heatmap, title: "", language: "en"))
     XCTAssertEqual(model.loading, .mood)
-    XCTAssertNil(model.ready)
+    open.yield()
+    await first.value
+    XCTAssertEqual(asked.withLock { $0 }, 1)
+    XCTAssertEqual(model.ready?.file.lastPathComponent, "norviq-mood.png")
+    XCTAssertNil(model.loading)
+  }
 
-    left.cancel()
+  func testNothingOpensAfterLeaving() async throws {
+    let gated = try gatedModel()
+    let (model, open, asked) = (gated.model, gated.open, gated.asked)
+    let left = try XCTUnwrap(model.start(.mood, title: "", language: "en"))
+    await waitForDownload(asked)
     model.cancel()
     XCTAssertNil(model.loading)
-    await model.share(.movers, title: "", language: "en")
     open.yield()
     await left.value
+    XCTAssertNil(model.ready)
+    XCTAssertNil(model.failure)
+  }
+
+  /// Left before the download began: it never does.
+  func testLeavingAtOnceAsksForNothing() async throws {
+    let gated = try gatedModel()
+    let (model, asked) = (gated.model, gated.asked)
+    let left = try XCTUnwrap(model.start(.mood, title: "", language: "en"))
+    model.cancel()
+    gated.open.yield()
+    await left.value
+    XCTAssertEqual(asked.withLock { $0 }, 0)
+    XCTAssertNil(model.failure)
+  }
+
+  func testALateAnswerLeavesTheNextShareAlone() async throws {
+    let gated = try gatedModel()
+    let (model, open, asked) = (gated.model, gated.open, gated.asked)
+    let left = try XCTUnwrap(model.start(.mood, title: "", language: "en"))
+    await waitForDownload(asked)
+    model.cancel()
+    let next = try XCTUnwrap(model.start(.movers, title: "", language: "en"))
+    open.yield()
+    await left.value
+    await next.value
     XCTAssertEqual(model.ready?.file.lastPathComponent, "norviq-movers.png")
     XCTAssertNil(model.failure)
     XCTAssertNil(model.loading)
