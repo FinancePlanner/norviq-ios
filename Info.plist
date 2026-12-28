@@ -74,6 +74,8 @@
 	<string>Norviq checks which of your contacts are on Norviq so you can add them as friends. Email addresses are turned into one-way codes on your iPhone and are never uploaded or stored.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Norviq uses the camera to scan receipt QR codes and photograph receipts for expense entry.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Norviq adds an image to your photos when you choose Save Image.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Norviq uses the microphone so you can ask Q questions by voice.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

@@ -8,6 +8,7 @@ struct MarketsScreen: View {
   @State private var viewModel = MarketsViewModel()
   @State private var newsViewModel = MacroViewModel()
   @State private var moodViewModel = MarketMoodViewModel()
+  @State private var shareModel = MarketShareModel()
 
   var body: some View {
     ScrollView {
@@ -73,6 +74,7 @@ struct MarketsScreen: View {
       }
       .padding()
     }
+    .marketShare(shareModel)
     .vigilScreenBackground()
     .vigilNavigationTitle("Markets")
     .qScope(.markets)

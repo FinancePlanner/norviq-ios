@@ -38,6 +38,8 @@ nonisolated struct MarketShareHTTPClient: Sendable {
   func image(_ card: MarketShareCard, language: String) async throws -> MarketShareFile {
     var request = try await client.makeURLRequest(for: GetMarketShareImageEndpoint(card: card.rawValue, language: language))
     request.timeoutInterval = GetMarketShareImageEndpoint.timeout
+    // The server lets an image be kept for minutes; the card may be newer by now.
+    request.cachePolicy = .reloadRevalidatingCacheData
     let (data, response) = try await client.sendRequestWithResponse(request, errorType: MarketMoodHTTPClient.Error.self)
     return MarketShareFile(
       data: data,
