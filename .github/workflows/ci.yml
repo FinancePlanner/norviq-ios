@@ -274,6 +274,7 @@ jobs:
             -only-testing:financeplanTests/GuidedStartCoordinatorTests \
             -only-testing:financeplanTests/BudgetCurrencyTests \
             -only-testing:financeplanTests/ReceiptCaptureModelTests \
+            -only-testing:financeplanTests/ScanLaunchCoordinatorTests \
             -parallel-testing-enabled NO \
             -quiet
 

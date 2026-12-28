@@ -20013,6 +20013,22 @@
     "Scan a receipt from the quick expense sheet on Home. The ledger fills itself." : {
 
     },
+    "Scan an expense" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan an expense"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digitalizar uma despesa"
+          }
+        }
+      }
+    },
     "Scan another receipt" : {
 
     },
