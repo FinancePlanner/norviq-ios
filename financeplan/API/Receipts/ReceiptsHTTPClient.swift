@@ -14,6 +14,10 @@ nonisolated final class ReceiptsHTTPClient: Sendable {
     case invalidStatus(Int)
     case unauthorized(String?)
     case api(String)
+    /// A refusal that came with a message, which keeps its status.
+    case rejected(status: Int, message: String)
+    /// The backend's Pro gate: a 403 with `code: "upgrade_required"`.
+    case upgradeRequired(String?)
 
     nonisolated var errorDescription: String? {
       switch self {
@@ -23,14 +27,19 @@ nonisolated final class ReceiptsHTTPClient: Sendable {
         return "Request failed (\(code))."
       case let .unauthorized(message):
         return message ?? "Your session expired. Please sign in again."
-      case let .api(message):
+      case let .api(message), let .rejected(_, message):
         return message
+      case let .upgradeRequired(message):
+        return message ?? "Request failed (403)."
       }
     }
 
     nonisolated var statusCode: Int? {
-      if case let .invalidStatus(code) = self { return code }
-      return nil
+      switch self {
+      case let .invalidStatus(code), let .rejected(code, _): return code
+      case .upgradeRequired: return 403
+      default: return nil
+      }
     }
 
     nonisolated static func == (lhs: Error, rhs: Error) -> Bool {
@@ -39,6 +48,8 @@ nonisolated final class ReceiptsHTTPClient: Sendable {
       case let (.invalidStatus(l), .invalidStatus(r)): return l == r
       case let (.unauthorized(l), .unauthorized(r)): return l == r
       case let (.api(l), .api(r)): return l == r
+      case let (.rejected(ls, lm), .rejected(rs, rm)): return ls == rs && lm == rm
+      case let (.upgradeRequired(l), .upgradeRequired(r)): return l == r
       default: return false
       }
     }
@@ -47,6 +58,25 @@ nonisolated final class ReceiptsHTTPClient: Sendable {
     static func makeInvalidStatus(_ code: Int) -> Error { .invalidStatus(code) }
     static func makeUnauthorized(_ message: String?) -> Error { .unauthorized(message) }
     static func makeAPI(_ message: String) -> Error { .api(message) }
+
+    static func makeStatus(_ code: Int, message: String?) -> Error {
+      if let message, !message.isEmpty { return .rejected(status: code, message: message) }
+      return .invalidStatus(code)
+    }
+
+    static func makeStatus(_ code: Int, message: String?, body: Data) -> Error {
+      if code == 403,
+         let billing = try? JSONDecoder().decode(UpgradeRequiredBody.self, from: body),
+         billing.code == "upgrade_required" {
+        return .upgradeRequired(message)
+      }
+      return makeStatus(code, message: message)
+    }
+  }
+
+  /// `{"success":false,"code":"upgrade_required","error":…}`, the field read here.
+  nonisolated private struct UpgradeRequiredBody: Decodable {
+    let code: String?
   }
 
   private let client: BaseHTTPClient
@@ -80,6 +110,20 @@ nonisolated final class ReceiptsHTTPClient: Sendable {
       }
       throw error
     }
+  }
+
+  /// Asks which pillar and category past receipts of this merchant went to. Nil
+  /// when there is nothing to suggest. Free, and no AI is involved. Takes only
+  /// the seller's tax ID and name: the QR text can hold the buyer's tax number.
+  func suggestion(taxId: String?, merchant: String?) async throws -> ReceiptSuggestion? {
+    var request = URLRequest(url: client.baseURL.appendingPathComponent("v1/receipts/suggestion"))
+    request.httpMethod = HTTPMethod.post.rawValue
+    request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    await attachAuthorization(to: &request)
+    request.httpBody = try JSONEncoder().encode(ReceiptSuggestionRequest(taxId: taxId, merchant: merchant))
+
+    let data = try await client.sendRequest(request, errorType: Error.self)
+    return try client.decoder.decode(ReceiptSuggestionResponse.self, from: data).suggestion
   }
 
   /// Mirrors the backend's per-request ceiling on `/v1/receipts/scan`.
@@ -177,3 +221,5 @@ nonisolated final class ReceiptsHTTPClient: Sendable {
     return request
   }
 }
+
+extension ReceiptsHTTPClient: ReceiptReading {}

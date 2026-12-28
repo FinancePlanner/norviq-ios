@@ -5,11 +5,11 @@ extension Container {
   var receiptsHTTPClient: Factory<ReceiptsHTTPClient> {
     self { @MainActor [unowned self] in
       let env = self.appEnvironment()
-      let store = self.authSessionStore()
+      let auth = self.authSessionManager()
       return ReceiptsHTTPClient(
         baseURL: env.current.apiBaseUrl,
         session: URLSession.shared,
-        authTokenProvider: { await store.authToken }
+        authTokenProvider: { try? await auth.validAccessToken() }
       )
     }
   }
