@@ -17,7 +17,6 @@ private struct AuthSessionManagerStub: AuthSessionManaging {
 
   func restoreSessionIfNeeded() async -> Bool { false }
   func validAccessToken() async throws -> String? { token }
-  func refreshAccessToken() async throws -> String? { nil }
   func refreshAccessToken(rejected _: String) async throws -> String? { nil }
   func logout() async {}
   func invalidateSession() async {}
