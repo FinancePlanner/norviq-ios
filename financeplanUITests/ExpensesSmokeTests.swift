@@ -186,6 +186,7 @@ final class ExpensesSmokeTests: XCTestCase {
     let titleField = app.textFields["expenses.expenseTitleField"]
     XCTAssertTrue(titleField.waitForExistence(timeout: 10), "Tapping a row did not open the form")
     XCTAssertEqual(titleField.value as? String, "Lunch")
+    XCTAssertTrue(app.staticTexts["€"].exists, "The amount does not show the budget's currency")
     replaceText("Lunch", with: "Team Dinner", in: titleField)
     app.buttons["expenses.expenseSaveButton"].tap()
 

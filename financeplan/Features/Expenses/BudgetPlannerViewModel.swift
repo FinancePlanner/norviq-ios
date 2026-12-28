@@ -344,6 +344,17 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
         .first
   }
 
+  /// The currency of one month's budget. Nil when it is not known.
+  func knownBudgetCurrency(on date: Date) -> String? {
+    MoneyFormatter.resolvedCode(snapshot(for: date)?.currencyCode)
+  }
+
+  /// An expense is in the currency of its own month's budget, whichever month
+  /// is selected.
+  func currencyCode(for activity: BudgetActivity) -> String? {
+    knownBudgetCurrency(on: activity.occurredOn) ?? budgetCurrencyCode
+  }
+
   /// The command deck lists the month on screen, not every expense ever.
   var commandDeckActivities: [BudgetActivity] {
     selectedMonthActivities
@@ -1033,7 +1044,8 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
       monthStart: createdMonthStart,
       netSalary: created.netSalary,
       targetShares: mapTargetShares(created.targetShares),
-      items: []
+      items: [],
+      currencyCode: created.currencyCode
     )
     monthlySnapshots.append(newSnapshot)
     monthlySnapshots.sort { $0.monthStart < $1.monthStart }

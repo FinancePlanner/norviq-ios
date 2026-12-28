@@ -81,8 +81,10 @@ struct UnifiedActivityFeed: View {
   let financialHealthUnavailable: Bool
   /// The portfolio's base currency, for holding activity.
   var portfolioCurrencyCode: String? = nil
-  /// The budget's currency, for expense activity and recent spend.
+  /// The budget's currency, for expense activity.
   var spendingCurrencyCode: String? = nil
+  /// The currency of one expense in recent spend, which can be of any month.
+  var expenseCurrencyCode: (BudgetActivity) -> String? = { _ in nil }
   /// Rows shown; nil shows every loaded activity (the existing behaviour).
   var limit: Int?
   /// Today's "Recent activity" title, with a "See all" action when this is set.
@@ -265,7 +267,7 @@ struct UnifiedActivityFeed: View {
                   .foregroundStyle(.secondary)
               }
               Spacer()
-              Text(verbatim: MoneyFormatter.signed(-abs(activity.amount), currencyCode: spendingCurrencyCode))
+              Text(verbatim: MoneyFormatter.signed(-abs(activity.amount), currencyCode: expenseCurrencyCode(activity)))
                 .font(.subheadline.weight(.semibold))
             }
             if activity.id != recentExpenses.prefix(3).last?.id {

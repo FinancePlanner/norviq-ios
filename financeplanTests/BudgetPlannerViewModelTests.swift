@@ -326,6 +326,72 @@ final class BudgetPlannerViewModelTests: XCTestCase {
     XCTAssertNotNil(viewModel.errorMessage)
   }
 
+  /// The log lists every month, and each has a budget with its own currency.
+  @MainActor
+  func testAnExpenseIsInTheCurrencyOfItsOwnMonth() {
+    let viewModel = BudgetPlannerViewModel(
+      monthlySnapshots: [
+        MonthlyBudgetSnapshot(monthStart: makeMonth(2026, 4), netSalary: 3000, items: [], currencyCode: "USD"),
+        MonthlyBudgetSnapshot(monthStart: makeMonth(2026, 5), netSalary: 3000, items: [], currencyCode: "EUR")
+      ],
+      activities: []
+    )
+    viewModel.selectMonth(makeMonth(2026, 5))
+    func currency(_ month: Int) -> String? {
+      viewModel.currencyCode(for: BudgetActivity(
+        title: "Lunch", amount: 12, pillar: .fun, occurredOn: makeDate(2026, month, 20)
+      ))
+    }
+    XCTAssertEqual(currency(4), "USD")
+    XCTAssertEqual(currency(5), "EUR")
+    // A month without a budget has nothing better than the selected one.
+    XCTAssertEqual(currency(3), "EUR")
+  }
+
+  // MARK: - Link to plan
+
+  /// Plan items belong to one month's budget.
+  @MainActor
+  func testMovingAnExpenseToAnotherMonthDropsItsPlanLink() {
+    let rent = BudgetPlanItem(title: "Rent", plannedAmount: 900, pillar: .fundamentals)
+    let nextRent = BudgetPlanItem(title: "Rent", plannedAmount: 900, pillar: .fundamentals)
+    let day = makeDate(2026, 4, 20)
+    XCTAssertNil(ExpensePlanLink.itemID(rent.id, movedFrom: day, to: makeDate(2026, 5, 2), items: [nextRent]))
+    XCTAssertNil(ExpensePlanLink.itemID(rent.id, movedFrom: day, to: makeDate(2025, 4, 20), items: []))
+    XCTAssertNil(ExpensePlanLink.itemID(nil, movedFrom: day, to: makeDate(2026, 5, 2), items: [nextRent]))
+    // The list has it, so it can stay.
+    XCTAssertEqual(ExpensePlanLink.itemID(rent.id, movedFrom: day, to: makeDate(2026, 5, 2), items: [nextRent, rent]), rent.id)
+  }
+
+  /// A slip in the date picker must not lose the link.
+  @MainActor
+  func testMovingAnExpenseBackToItsMonthBringsItsPlanLinkBack() {
+    let id = UUID()
+    let link = PlanLinkChoice(itemID: id, date: makeDate(2026, 4, 20))
+    XCTAssertNil(link.itemID(on: makeDate(2026, 5, 2), items: []))
+    XCTAssertEqual(link.itemID(on: makeDate(2026, 4, 3), items: []), id)
+  }
+
+  /// The form only lists the items of the pillar, so another link could not be seen.
+  @MainActor
+  func testChangingThePillarDropsThePlanLinkOfTheOldOne() {
+    let rent = BudgetPlanItem(title: "Rent", plannedAmount: 900, pillar: .fundamentals)
+    XCTAssertNil(ExpensePlanLink.itemID(rent.id, changedTo: .fun, items: [rent]))
+    XCTAssertEqual(ExpensePlanLink.itemID(rent.id, changedTo: .fundamentals, items: [rent]), rent.id)
+    XCTAssertNil(ExpensePlanLink.itemID(rent.id, changedTo: .fun, items: []))
+  }
+
+  /// Also when the month's plan has not been loaded, so its list is empty.
+  @MainActor
+  func testAnExpenseKeepsItsPlanLinkWithinTheMonth() {
+    let id = UUID()
+    for day in [1, 20, 30] {
+      XCTAssertEqual(
+        ExpensePlanLink.itemID(id, movedFrom: makeDate(2026, 4, 20), to: makeDate(2026, 4, day), items: []), id
+      )
+    }
+  }
+
   func testCreateNextMonthPlanCopiesSalaryTargetsAndItems() async {
     await MainActor.run {
       let march = makeMonth(2026, 3)
