@@ -21,8 +21,6 @@ struct ExpensesPlannerScreen: View {
   @State private var presentedPlanItemDraft: BudgetPlanItemDraft?
   @State private var didSavePresentedPlanItemDraft = false
   @State private var itemToDelete: BudgetPlanItem?
-  @State private var activityToEdit: BudgetActivity?
-  @State private var activityToDelete: BudgetActivity?
   @State private var recordSpendInitialPillar: BudgetPillar = .fundamentals
   @State private var destructiveFeedbackTrigger = 0
   @State private var isPaywallPresented = false
@@ -48,13 +46,6 @@ struct ExpensesPlannerScreen: View {
     Binding(
       get: { itemToDelete != nil },
       set: { if !$0 { itemToDelete = nil } }
-    )
-  }
-
-  private var expenseDeleteBinding: Binding<Bool> {
-    Binding(
-      get: { activityToDelete != nil },
-      set: { if !$0 { activityToDelete = nil } }
     )
   }
 
@@ -116,11 +107,22 @@ struct ExpensesPlannerScreen: View {
               .padding(.horizontal, 16)
 
               NavigationLink {
-                ExpenseHistoryScreen(activities: viewModel.activities)
+                ExpenseHistoryScreen(viewModel: viewModel)
               } label: {
-                Label("View searchable spending log", systemImage: "list.bullet.rectangle")
-                  .frame(maxWidth: .infinity, alignment: .leading)
+                Label {
+                  VStack(alignment: .leading, spacing: 2) {
+                    Text("Spending log")
+                    Text("Search, edit or delete")
+                      .typography(.caption)
+                      .foregroundStyle(AppTheme.Colors.secondaryText)
+                  }
+                  .multilineTextAlignment(.leading)
+                } icon: {
+                  Image(systemName: "list.bullet.rectangle")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
               }
+              .accessibilityIdentifier("expenses.spendingLogLink")
               .buttonStyle(.bordered)
               .padding(.horizontal, 16)
             
@@ -218,9 +220,6 @@ struct ExpensesPlannerScreen: View {
           await viewModel.load(force: true)
         }
       }
-      .sheet(item: $activityToEdit) { activity in
-        editActivitySheet(for: activity)
-      }
       .sheet(isPresented: $isPartnerEditorPresented, content: householdPartnerSheet)
       .sheet(isPresented: $isSpreadsheetImportPresented) {
         // force: the imported rows are already on the server, so a cached load
@@ -259,17 +258,6 @@ struct ExpensesPlannerScreen: View {
         }
       } message: { item in
         Text("Remove \(item.title) from the \(item.pillar.title) plan for \(viewModel.selectedMonthDisplayTitle).")
-      }
-      .confirmationDialog(
-        "Delete expense?",
-        isPresented: expenseDeleteBinding,
-        presenting: activityToDelete
-      ) { activity in
-        Button("Delete", role: .destructive) {
-          deleteExpense(activity)
-        }
-      } message: { activity in
-        Text("Remove \(activity.title) from \(viewModel.selectedMonthDisplayTitle).")
       }
     }
     .appSensoryFeedback(destructive: destructiveFeedbackTrigger)
@@ -416,11 +404,6 @@ struct ExpensesPlannerScreen: View {
     viewModel.removePlanItem(item.id)
   }
 
-  private func deleteExpense(_ activity: BudgetActivity) {
-    destructiveFeedbackTrigger += 1
-    viewModel.removeExpense(activity.id)
-  }
-
   private func salaryEditorSheet() -> some View {
     NetSalaryEditorSheet(
       currentValue: viewModel.selectedMonthSnapshot?.netSalary ?? 0,
@@ -460,20 +443,6 @@ struct ExpensesPlannerScreen: View {
       defaultSharePercent: viewModel.seededUserSharePercent
     ) { draft in
       await viewModel.recordExpenseAndWait(draft)
-    }
-  }
-
-  private func editActivitySheet(for activity: BudgetActivity) -> some View {
-    RecordSpendSheet(
-      monthTitle: viewModel.selectedMonthDisplayTitle,
-      selectedMonthStart: viewModel.selectedMonthStart,
-      editingActivity: activity,
-      initialPillar: activity.pillar,
-      availablePillars: viewModel.selectedMonthPillars,
-      availableItems: viewModel.selectedMonthSnapshot?.items ?? [],
-      availableCategories: viewModel.categories
-    ) { draft in
-      await viewModel.updateExpenseAndWait(expenseID: activity.id, draft)
     }
   }
 
@@ -1543,6 +1512,7 @@ struct RecordSpendSheet: View {
   @State private var foreignAmountText = ""
   @State private var foreignCurrencyCode = ""
   @State private var exchangeRateText = ""
+  @State private var notes: String
   @FocusState private var isAmountFocused: Bool
   @State private var isSaving = false
   @State private var saveErrorMessage: String?
@@ -1585,12 +1555,13 @@ struct RecordSpendSheet: View {
     _categoryId = State(initialValue: Self.initialCategoryID(editing: editingActivity, prefill: prefill))
     _splitMode = State(initialValue: editingActivity?.splitMode ?? prefill?.splitMode ?? .personal)
     _userSharePercent = State(initialValue: editingActivity?.userSharePercent ?? prefill?.userSharePercent ?? defaultSharePercent)
+    _notes = State(initialValue: Self.initialNotes(editing: editingActivity, prefill: prefill))
   }
 
   var body: some View {
     VStack(spacing: 0) {
       FormSheetHeader(
-        title: editingActivity == nil ? "Record Spend" : "Edit Spend",
+        title: editingActivity == nil ? String(localized: "Record Spend") : String(localized: "Edit Spend"),
         subtitle: monthTitle,
         onDismiss: { dismiss() }
       )
@@ -1603,11 +1574,11 @@ struct RecordSpendSheet: View {
             Spacer()
           }
 
-          FormCard(title: "Spend") {
+          FormCard(title: String(localized: "Spend")) {
             FormTextField(
               icon: "text.cursor",
               iconColor: AppTheme.Colors.tint(for: colorScheme),
-              placeholder: "Title",
+              placeholder: String(localized: "Title"),
               text: $title,
               autocapitalization: .words,
               disableAutocorrection: true
@@ -1616,59 +1587,40 @@ struct RecordSpendSheet: View {
 
             FormDivider()
 
-            VStack(alignment: .leading, spacing: 8) {
-              HStack(spacing: 12) {
-                Image(systemName: "dollarsign.circle")
-                  .font(.subheadline.weight(.medium))
-                  .foregroundStyle(AppTheme.Colors.secondaryTint(for: colorScheme))
-                  .frame(width: 24, alignment: .center)
+            HStack(spacing: 12) {
+              Image(systemName: "dollarsign.circle")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(AppTheme.Colors.secondaryTint(for: colorScheme))
+                .formIconFrame()
 
-                HStack(spacing: 4) {
-                  Text("$")
-                    .typography(.label)
-                    .foregroundStyle(.secondary)
+              HStack(spacing: 4) {
+                Text("$")
+                  .typography(.label)
+                  .foregroundStyle(.secondary)
 
-                  TextField("Amount", text: $amount)
-                    .typography(.label)
-                    .keyboardType(.decimalPad)
-                    .focused($isAmountFocused)
-                    .onChange(of: amount) { _, newValue in
-                      amount = MoneyInputParser.filtered(newValue)
-                    }
-                }
-              }
-              .padding(.horizontal, 16)
-              .padding(.vertical, 13)
-              .overlay(
-                RoundedRectangle(cornerRadius: 8)
-                  .stroke(
-                    saveErrorMessage == nil ? Color.clear : AppTheme.Colors.danger,
-                    lineWidth: saveErrorMessage == nil ? 0 : 1.5
-                  )
-              )
-
-              if let saveErrorMessage {
-                HStack(spacing: 6) {
-                  Image(systemName: "exclamationmark.circle.fill")
-                    .font(.caption)
-                  Text(saveErrorMessage)
-                    .typography(.small)
-                }
-                .foregroundStyle(AppTheme.Colors.danger)
+                TextField("Amount", text: $amount)
+                  .typography(.label)
+                  .keyboardType(.decimalPad)
+                  .focused($isAmountFocused)
+                  .onChange(of: amount) { _, newValue in
+                    amount = MoneyInputParser.filtered(newValue)
+                  }
               }
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 13)
 
             FormDivider()
 
-            FormRow(icon: "calendar", iconColor: .orange, label: "Date") {
+            FormRow(icon: "calendar", iconColor: .orange, label: String(localized: "Date")) {
               DatePicker("", selection: $occurredOn, displayedComponents: .date)
                 .labelsHidden()
             }
           }
 
-          FormCard(title: "Category") {
+          FormCard(title: String(localized: "Category")) {
             PillarPicker(
-              label: "Pillar",
+              label: String(localized: "Pillar"),
               icon: "square.stack.3d.up",
               iconColor: .purple,
               selectedPillar: $pillar
@@ -1676,7 +1628,7 @@ struct RecordSpendSheet: View {
 
             if !filteredCategories.isEmpty {
               FormDivider()
-              FormRow(icon: "tag", iconColor: .teal, label: "Category") {
+              FormRow(icon: "tag", iconColor: .teal, label: String(localized: "Category")) {
                 Picker("Category", selection: $categoryId) {
                   Text("None").tag(String?.none)
                   ForEach(filteredCategories) { cat in
@@ -1690,7 +1642,7 @@ struct RecordSpendSheet: View {
 
             FormDivider()
 
-            FormRow(icon: "link", iconColor: AppTheme.Colors.tint(for: colorScheme), label: "Link to plan") {
+            FormRow(icon: "link", iconColor: AppTheme.Colors.tint(for: colorScheme), label: String(localized: "Link to plan")) {
               Picker("Link", selection: $linkedPlanItemID) {
                 Text("None").tag(UUID?.none)
                 ForEach(filteredItems) { item in
@@ -1701,11 +1653,28 @@ struct RecordSpendSheet: View {
             }
           }
 
-          FormCard(title: "Split") {
+          FormCard(title: String(localized: "Split")) {
             SplitModeIndicator(
               splitMode: $splitMode,
               userSharePercent: $userSharePercent
             )
+          }
+
+          FormCard(title: String(localized: "Notes")) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+              Image(systemName: "note.text")
+                .accessibilityHidden(true)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.secondary)
+                .formIconFrame()
+
+              TextField("Optional notes", text: $notes, axis: .vertical)
+                .lineLimit(2...5)
+                .typography(.label)
+                .accessibilityIdentifier("expenses.expenseNotesField")
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 13)
           }
 
           Spacer(minLength: 80)
@@ -1715,8 +1684,16 @@ struct RecordSpendSheet: View {
       }
       .scrollDismissesKeyboard(.interactively)
 
+      // Outside the scroll view, so it shows wherever the form is scrolled to.
+      if let saveErrorMessage {
+        FormErrorBanner(message: saveErrorMessage)
+          .fixedSize(horizontal: false, vertical: true)
+          .padding(.horizontal, 20)
+          .padding(.bottom, 8)
+      }
+
       FormActionBar(
-        primaryLabel: editingActivity == nil ? "Save" : "Save changes",
+        primaryLabel: editingActivity == nil ? String(localized: "Save") : String(localized: "Save changes"),
         isLoading: isSaving,
         isDisabled: {
           if isForeignCurrency {
@@ -1763,7 +1740,8 @@ struct RecordSpendSheet: View {
           userSharePercent: splitMode == .personal ? 100 : userSharePercent,
           foreignAmount: foreignAmountVal,
           foreignCurrency: foreignCurrencyVal,
-          exchangeRate: exchangeRateVal
+          exchangeRate: exchangeRateVal,
+          notes: Self.draftNotes(notes, isEditing: editingActivity != nil)
         )
 
         Task { @MainActor in
@@ -1775,7 +1753,7 @@ struct RecordSpendSheet: View {
             successFeedbackTrigger += 1
             dismiss()
           } else {
-            saveErrorMessage = "Could not save expense. Please try again."
+            saveErrorMessage = String(localized: "Could not save expense. Please try again.")
           }
         }
       }
@@ -1793,6 +1771,17 @@ struct RecordSpendSheet: View {
 
   static func initialCategoryID(editing activity: BudgetActivity?, prefill: BudgetActivityDraft?) -> String? {
     activity.map(\.categoryId) ?? prefill?.categoryId
+  }
+
+  static func initialNotes(editing activity: BudgetActivity?, prefill: BudgetActivityDraft?) -> String {
+    (activity.map(\.notes) ?? prefill?.notes) ?? ""
+  }
+
+  /// An edit always sends the field, even empty: `keepingHiddenFields(of:)`
+  /// reads nil as "keep the old note", so a cleared one would come back.
+  static func draftNotes(_ text: String, isEditing: Bool) -> String? {
+    let isBlank = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    return isEditing || !isBlank ? text : nil
   }
 
   private var filteredItems: [BudgetPlanItem] {
