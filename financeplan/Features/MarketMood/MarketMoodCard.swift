@@ -13,15 +13,19 @@ struct MarketMoodCard: View {
   var body: some View {
     GlassCard {
       VStack(alignment: .leading, spacing: AppTheme.Spacing.md) {
-        VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
-          Text("Market mood")
-            .typography(.small, weight: .semibold)
-            .accessibilityAddTraits(.isHeader)
-          if let day = MarketMoodModel.dayLabel(mood.asOf, locale: locale) {
-            Text("Close of \(day)")
-              .typography(.caption)
-              .foregroundStyle(AppTheme.Colors.secondaryText)
+        HStack(alignment: .top, spacing: AppTheme.Spacing.sm) {
+          VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
+            Text("Market mood")
+              .typography(.small, weight: .semibold)
+              .accessibilityAddTraits(.isHeader)
+            if let day = MarketMoodModel.dayLabel(mood.asOf, locale: locale) {
+              Text("Close of \(day)")
+                .typography(.caption)
+                .foregroundStyle(AppTheme.Colors.secondaryText)
+            }
           }
+          Spacer(minLength: 0)
+          MarketShareButton(card: .mood, title: "Market mood")
         }
         HStack(alignment: .firstTextBaseline, spacing: AppTheme.Spacing.sm) {
           Text(verbatim: "\(mood.score)").typography(.metricNumber)
