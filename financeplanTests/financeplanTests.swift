@@ -610,7 +610,7 @@ private final class MockAuthSessionManager: AuthSessionManaging, @unchecked Send
     try validAccessTokenResult.get()
   }
 
-  func refreshAccessToken() async throws -> String? {
+  func refreshAccessToken(rejected _: String) async throws -> String? {
     try refreshAccessTokenResult.get()
   }
 }

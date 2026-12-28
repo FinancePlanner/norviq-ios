@@ -78,41 +78,16 @@ struct PushNotificationsService: PushNotificationsServicing, @unchecked Sendable
   )
     async throws -> T
   {
-    do {
-      let client = try await makeClient(forceRefresh: false)
-      return try await operation(client)
-    } catch let error as PushNotificationsHTTPClient.Error where error.isUnauthorized {
-      let client = try await makeClient(forceRefresh: true)
-      do {
-        return try await operation(client)
-      } catch let retryError as PushNotificationsHTTPClient.Error where retryError.isUnauthorized {
-        await authSessionManager.invalidateSession()
-        throw retryError
-      }
+    try await authSessionManager.authorized(
+      isRefused: { ($0 as? PushNotificationsHTTPClient.Error)?.isUnauthorized == true }
+    ) { token in
+      try await operation(
+        PushNotificationsHTTPClient(
+          baseURL: environmentManager.current.apiBaseUrl,
+          session: session,
+          authTokenProvider: { token }
+        )
+      )
     }
-  }
-
-  private func makeClient(forceRefresh: Bool) async throws -> PushNotificationsHTTPClient {
-    let token = try await resolvedAccessToken(forceRefresh: forceRefresh)
-    return PushNotificationsHTTPClient(
-      baseURL: environmentManager.current.apiBaseUrl,
-      session: session,
-      authTokenProvider: { token }
-    )
-  }
-
-  private func resolvedAccessToken(forceRefresh: Bool) async throws -> String {
-    let token = forceRefresh
-      ? try await authSessionManager.refreshAccessToken()
-      : try await authSessionManager.validAccessToken()
-
-    guard
-      let token,
-      !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    else {
-      throw AuthSessionError.notAuthenticated
-    }
-
-    return token
   }
 }

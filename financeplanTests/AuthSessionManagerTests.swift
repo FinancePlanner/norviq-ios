@@ -258,6 +258,645 @@ final class AuthSessionManagerTests: XCTestCase {
     XCTAssertEqual(store.currentUserID, "")
   }
 
+  // MARK: - A refresh that fails
+
+  /// Every way a refresh can fail without the server refusing the token.
+  private static let temporaryFailures: [(name: String, reply: RefreshReply)] = [
+    ("offline", .failure(URLError(.notConnectedToInternet))),
+    ("timeout", .failure(URLError(.timedOut))),
+    ("connection lost", .failure(URLError(.networkConnectionLost))),
+    ("cancelled request", .failure(URLError(.cancelled))),
+    ("cancelled task", .failure(CancellationError())),
+    ("500 with a message", .status(500, #"{"error":"internal error"}"#)),
+    ("503 without a body", .status(503, "")),
+    ("429", .status(429, #"{"error":"slow down"}"#)),
+    ("a login page instead of JSON", .status(200, "<html></html>"))
+  ]
+
+  private static let rejections: [(name: String, reply: RefreshReply)] = [
+    ("401 with a message", .status(401, #"{"error":"invalid refresh token"}"#)),
+    ("401 without a body", .status(401, "")),
+    ("400 with a message", .status(400, #"{"error":"bad request"}"#)),
+    ("400 without a body", .status(400, ""))
+  ]
+
+  func testExpiredToken_WhenRefreshFailsTemporarily_KeepsTheSession() async {
+    for (name, reply) in Self.temporaryFailures {
+      let scene = makeScene(reply: reply)
+
+      await assertThrows(name) { _ = try await scene.manager.validAccessToken() }
+
+      scene.assertSessionKept(name)
+    }
+  }
+
+  func testForcedRefresh_WhenItFailsTemporarily_KeepsTheSession() async {
+    for (name, reply) in Self.temporaryFailures {
+      let scene = makeScene(reply: reply)
+
+      await assertThrows(name) { _ = try await scene.manager.refreshAccessToken(rejected: scene.store.authToken) }
+
+      scene.assertSessionKept(name)
+    }
+  }
+
+  func testExpiredToken_WhenServerRejectsTheRefreshToken_ClearsTheSession() async {
+    for (name, reply) in Self.rejections {
+      let scene = makeScene(reply: reply)
+
+      await assertThrows(name) { _ = try await scene.manager.validAccessToken() }
+
+      scene.assertSessionCleared(name)
+    }
+  }
+
+  func testForcedRefresh_WhenServerRejectsTheRefreshToken_ClearsTheSession() async {
+    for (name, reply) in Self.rejections {
+      let scene = makeScene(reply: reply)
+
+      await assertThrows(name) { _ = try await scene.manager.refreshAccessToken(rejected: scene.store.authToken) }
+
+      scene.assertSessionCleared(name)
+    }
+  }
+
+  func testForcedRefresh_WithoutAUsableRefreshToken_ClearsTheSession() async {
+    let scene = makeScene(reply: .failure(URLError(.notConnectedToInternet)))
+    scene.store.refreshTokenExpiresAt = scene.now.addingTimeInterval(-5)
+
+    await assertThrows("expired refresh token") { _ = try await scene.manager.refreshAccessToken(rejected: scene.store.authToken) }
+
+    scene.assertSessionCleared("expired refresh token")
+  }
+
+  /// The error reaches the screen, so it must not say the session expired.
+  func testExpiredToken_WhenOffline_ThrowsTheNetworkError() async {
+    let scene = makeScene(reply: .failure(URLError(.notConnectedToInternet)))
+
+    do {
+      _ = try await scene.manager.validAccessToken()
+      XCTFail("Expected the refresh to fail")
+    } catch {
+      XCTAssertEqual((error as? URLError)?.code, .notConnectedToInternet, "\(error)")
+    }
+  }
+
+  func testLaunchOffline_WithAnExpiredToken_StaysSignedIn() async {
+    let scene = makeScene(reply: .failure(URLError(.notConnectedToInternet)))
+
+    let restored = await scene.manager.restoreSessionIfNeeded()
+
+    XCTAssertTrue(restored)
+    scene.assertSessionKept("launch offline")
+  }
+
+  func testLaunch_WhenServerRejectsTheRefreshToken_SignsOut() async {
+    let scene = makeScene(reply: .status(401, #"{"error":"invalid refresh token"}"#))
+
+    let restored = await scene.manager.restoreSessionIfNeeded()
+
+    XCTAssertFalse(restored)
+    scene.assertSessionCleared("launch, rejected")
+  }
+
+  func testLaunch_WithoutASession_IsSignedOut() async {
+    let scene = makeScene(reply: .failure(URLError(.notConnectedToInternet)))
+    await scene.store.clearSession()
+
+    let restored = await scene.manager.restoreSessionIfNeeded()
+
+    XCTAssertFalse(restored)
+  }
+
+  func testAfterAnOfflineFailure_TheNextCallRefreshes() async throws {
+    let scene = makeScene(reply: .failure(URLError(.notConnectedToInternet)))
+    await assertThrows("offline") { _ = try await scene.manager.validAccessToken() }
+
+    let refreshed = AuthResponse(
+      token: makeJWT(userID: UUID(), expiresAt: scene.now.addingTimeInterval(3600)),
+      userId: UUID(),
+      expiresIn: 3600,
+      refreshToken: "refresh-456",
+      refreshExpiresIn: 86_400,
+      username: "valid_user",
+      email: "user@example.com",
+      dateOfBirth: Date(timeIntervalSince1970: 946684800)
+    )
+    scene.network.reply = .status(200, try XCTUnwrap(String(data: JSONEncoder().encode(refreshed), encoding: .utf8)))
+
+    let token = try await scene.manager.validAccessToken()
+
+    XCTAssertEqual(token, refreshed.token)
+    XCTAssertEqual(scene.store.refreshToken, "refresh-456")
+  }
+
+  // MARK: - A session that changes while a refresh is in flight
+
+  func testSignOutDuringARefresh_TheLateReplyDoesNotSignBackIn() async throws {
+    let race = try RefreshRace(lateReply: .success)
+    let refresh = await race.startRefresh()
+
+    await race.manager.logout()
+    race.network.release()
+    let result = await refresh.result
+
+    XCTAssertThrowsError(try result.get())
+    XCTAssertEqual(race.store.authToken, "")
+    XCTAssertEqual(race.store.refreshToken, "")
+    XCTAssertEqual(race.store.currentUserID, "")
+    XCTAssertNil(race.store.authTokenExpiresAt)
+    XCTAssertEqual(race.signOuts.count, 1, "the sign-out itself")
+  }
+
+  func testAccountSwitchDuringARefresh_TheLateReplyIsDropped() async throws {
+    let race = try RefreshRace(lateReply: .success)
+    let refresh = await race.startRefresh()
+
+    await race.switchAccount()
+    race.network.release()
+    let result = await refresh.result
+
+    XCTAssertThrowsError(try result.get(), "the first account's request must not go on as the second")
+    race.assertSecondAccountIsSignedIn()
+  }
+
+  func testAccountSwitchDuringARefresh_ALateRejectionDoesNotSignOutTheNewAccount() async throws {
+    for code in [400, 401] {
+      let race = try RefreshRace(lateReply: .rejected(code))
+      let refresh = await race.startRefresh()
+
+      await race.switchAccount()
+      race.network.release()
+      let result = await refresh.result
+
+      XCTAssertThrowsError(try result.get(), "\(code)")
+      race.assertSecondAccountIsSignedIn("\(code)")
+    }
+  }
+
+  func testSignOutDuringARefresh_ALateRejectionDoesNotSignOutTwice() async throws {
+    let race = try RefreshRace(lateReply: .rejected(401))
+    let refresh = await race.startRefresh()
+
+    await race.manager.logout()
+    race.network.release()
+    _ = await refresh.result
+
+    XCTAssertEqual(race.signOuts.count, 1)
+  }
+
+  /// Calls share one refresh, but not across accounts.
+  func testAccountSwitchDuringARefresh_TheNewAccountRefreshesOnItsOwn() async throws {
+    let race = try RefreshRace(lateReply: .rejected(401))
+    let refresh = await race.startRefresh()
+    await race.switchAccount()
+
+    let second = Task { try await race.manager.refreshAccessToken(rejected: race.store.authToken) }
+    try await Task.sleep(for: .milliseconds(100))
+    race.network.release()
+    _ = await refresh.result
+    let token = try await second.value
+
+    XCTAssertEqual(token, RefreshRace.renewedSecondAccount.token)
+    XCTAssertEqual(race.store.refreshToken, "refresh-b2")
+    XCTAssertEqual(race.signOuts.count, 1, "the switch itself")
+  }
+
+  func testRefreshWithNoChangeMeanwhile_StoresTheReply() async throws {
+    let race = try RefreshRace(lateReply: .success)
+    let refresh = await race.startRefresh()
+
+    race.network.release()
+    let token = try await refresh.value
+
+    XCTAssertEqual(token, RefreshRace.renewedFirstAccount.token)
+    XCTAssertEqual(race.store.authToken, RefreshRace.renewedFirstAccount.token)
+    XCTAssertEqual(race.store.refreshToken, "refresh-a2")
+    XCTAssertEqual(race.signOuts.count, 0)
+  }
+
+  // MARK: - An old request and a new account
+
+  private static let first = UUID()
+  private static let second = UUID()
+
+  private func account(_ userID: UUID, _ name: String, expiresIn: TimeInterval = 3600) -> AuthResponse {
+    AuthResponse(
+      token: makeJWT(userID: userID, expiresAt: Date().addingTimeInterval(expiresIn)),
+      userId: userID,
+      expiresIn: 3600,
+      refreshToken: "refresh-\(name)",
+      refreshExpiresIn: 86_400,
+      username: name,
+      email: "\(name)@example.com",
+      dateOfBirth: Date(timeIntervalSince1970: 946_684_800)
+    )
+  }
+
+  private enum Refused: Error { case unauthorized }
+
+  /// The first account's request gets its 401 after the second signed in.
+  func testARefusedRequestIsNotSentAgainAsTheNextAccount() async throws {
+    let app = try LiveSession(account(Self.first, "first"))
+    let next = account(Self.second, "second")
+    var sentWith: [String] = []
+
+    await assertThrows("retry") {
+      try await app.manager.authorized(isRefused: { $0 is Refused }) { token in
+        sentWith.append(token)
+        if sentWith.count == 1 {
+          app.store.store(authResponse: next)
+          throw Refused.unauthorized
+        }
+      }
+    }
+
+    XCTAssertEqual(sentWith.count, 1, "only the first account's own try")
+    XCTAssertTrue(app.network.refreshes.isEmpty, "\(app.network.refreshes)")
+    XCTAssertEqual(app.store.authToken, next.token)
+    XCTAssertEqual(app.store.refreshToken, "refresh-second")
+    XCTAssertEqual(app.signOuts.count, 0)
+  }
+
+  func testARefusedRequestAfterSignOutChangesNothing() async throws {
+    let app = try LiveSession(account(Self.first, "first"))
+    let refused = app.store.authToken
+    app.store.clearSession()
+
+    do {
+      _ = try await app.manager.refreshAccessToken(rejected: refused)
+      XCTFail("Expected an error")
+    } catch {
+      XCTAssertEqual(error as? AuthSessionError, .notAuthenticated)
+    }
+    XCTAssertTrue(app.network.refreshes.isEmpty)
+    XCTAssertEqual(app.signOuts.count, 0, "nobody was signed in")
+  }
+
+  /// A token whose user cannot be read is only trusted while it is the current one.
+  func testAnUnreadableTokenIsOnlyRenewedWhileItIsCurrent() async throws {
+    let app = try LiveSession(account(Self.second, "second"))
+
+    await assertThrows("stale") { _ = try await app.manager.refreshAccessToken(rejected: "opaque") }
+    XCTAssertTrue(app.network.refreshes.isEmpty)
+    XCTAssertEqual(app.signOuts.count, 0)
+
+    app.store.setAuthToken("opaque")
+    app.network.reply = account(Self.second, "second-2")
+    let token = try await app.manager.refreshAccessToken(rejected: "opaque")
+    XCTAssertEqual(token, app.store.authToken)
+    XCTAssertEqual(app.network.refreshes, ["refresh-second"])
+  }
+
+  /// The second refusal of an old request arrives in the next session.
+  func testALateSecondRefusalDoesNotSignOutTheNextAccount() async throws {
+    let app = try LiveSession(account(Self.first, "first"))
+    app.network.reply = account(Self.first, "first-2", expiresIn: 7200)
+    let next = account(Self.second, "second")
+    var tries = 0
+
+    await assertThrows("both tries") {
+      try await app.manager.authorized(isRefused: { $0 is Refused }) { _ in
+        tries += 1
+        if tries == 2 { app.store.store(authResponse: next) }
+        throw Refused.unauthorized
+      }
+    }
+
+    XCTAssertEqual(tries, 2)
+    XCTAssertEqual(app.store.authToken, next.token)
+    XCTAssertEqual(app.signOuts.count, 0)
+    XCTAssertEqual(app.warnings.count, 0, "it would unregister the new account's push token")
+  }
+
+  func testASecondRefusalSignsOut() async throws {
+    let app = try LiveSession(account(Self.first, "first"))
+    app.network.reply = account(Self.first, "first-2", expiresIn: 7200)
+
+    await assertThrows("both tries") {
+      try await app.manager.authorized(isRefused: { $0 is Refused }) { _ in throw Refused.unauthorized }
+    }
+
+    XCTAssertEqual(app.store.authToken, "")
+    XCTAssertEqual(app.store.refreshToken, "")
+    XCTAssertEqual(app.warnings.count, 1)
+    XCTAssertEqual(app.signOuts.count, 1)
+  }
+
+  // MARK: - One refresh for everyone
+
+  func testCallersOfOneSessionShareOneRefresh() async throws {
+    let app = try LiveSession(account(Self.first, "first"))
+    app.network.reply = account(Self.first, "first-2", expiresIn: 7200)
+    let refused = app.store.authToken
+
+    let callers = (0..<8).map { _ in Task { try await app.manager.refreshAccessToken(rejected: refused) } }
+    var tokens: Set<String?> = []
+    for caller in callers { tokens.insert(try await caller.value) }
+    // Its 401 came in after the others had finished.
+    tokens.insert(try await app.manager.refreshAccessToken(rejected: refused))
+
+    XCTAssertEqual(app.network.refreshes, ["refresh-first"])
+    XCTAssertEqual(tokens, [app.store.authToken])
+  }
+
+  // MARK: - Signing out takes a while
+
+  /// The refresh replaces the refresh token that sign-out is waiting on.
+  func testARefreshReplyDuringSignOutDoesNotKeepTheUserSignedIn() async throws {
+    let app = try LiveSession(account(Self.first, "first"))
+    let refused = app.store.authToken
+    let renewed = account(Self.first, "first-2", expiresIn: 7200)
+    app.network.duringLogout = {
+      app.network.reply = renewed
+      let token = try? await app.manager.refreshAccessToken(rejected: refused)
+      XCTAssertEqual(token, renewed.token, "requests of the ending session still work")
+    }
+
+    await app.manager.logout()
+
+    XCTAssertEqual(app.store.authToken, "")
+    XCTAssertEqual(app.store.refreshToken, "")
+    XCTAssertEqual(app.store.currentUserID, "")
+    XCTAssertEqual(app.signOuts.count, 1)
+    XCTAssertEqual(app.network.logouts, ["refresh-first", "refresh-first-2"], "neither token stays valid")
+  }
+
+  func testASlowSignOutDoesNotSignOutTheNextAccount() async throws {
+    let app = try LiveSession(account(Self.first, "first"))
+    let next = account(Self.second, "second")
+    app.network.duringLogout = { app.store.store(authResponse: next) }
+
+    await app.manager.logout()
+
+    XCTAssertEqual(app.store.authToken, next.token)
+    XCTAssertEqual(app.store.currentUserID, Self.second.uuidString)
+    XCTAssertEqual(app.signOuts.count, 0)
+    XCTAssertEqual(app.network.logouts, ["refresh-first"])
+  }
+
+  /// The real store and auth client, on a network that notes what it is asked.
+  @MainActor
+  private final class LiveSession {
+    let store: UserDefaultsAuthSessionStore
+    let network = RecordingNetwork()
+    let manager: AuthSessionManager
+    let signOuts = SignOutCounter()
+    let warnings = SignOutCounter(.authSessionWillInvalidate)
+
+    init(_ account: AuthResponse) throws {
+      let suite = "AuthSessionManagerTests.live"
+      let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+      defaults.removePersistentDomain(forName: suite)
+      store = UserDefaultsAuthSessionStore(defaults: defaults, secureStore: InMemorySecureStore())
+      store.store(authResponse: account)
+      manager = AuthSessionManager(
+        authService: AuthService(environmentManager: AppEnvironmentManager(), session: network),
+        sessionStore: store
+      )
+    }
+  }
+
+  @MainActor
+  private final class RecordingNetwork: HTTPClientSession {
+    var reply: AuthResponse?
+    var duringLogout: () async -> Void = {}
+    private(set) var refreshes: [String] = []
+    private(set) var logouts: [String] = []
+
+    @MainActor
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+      let url = try XCTUnwrap(request.url)
+      let token = try JSONDecoder().decode(AuthRefreshRequest.self, from: XCTUnwrap(request.httpBody)).refreshToken
+      var body = Data()
+      if url.path.hasSuffix("/refresh") {
+        refreshes.append(token)
+        try await Task.sleep(for: .milliseconds(20))
+        body = try JSONEncoder().encode(XCTUnwrap(reply))
+      } else {
+        logouts.append(token)
+        if logouts.count == 1 { await duringLogout() }
+      }
+      return (body, try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
+    }
+  }
+
+  private enum LateReply {
+    case success
+    case rejected(Int)
+  }
+
+  /// The real session store, with the reply to the first account's refresh
+  /// held back until `network.release()`.
+  @MainActor
+  private final class RefreshRace {
+    static let secondAccount = response(token: "access-b", refreshToken: "refresh-b", username: "second")
+    static let renewedFirstAccount = response(token: "access-a2", refreshToken: "refresh-a2", username: "first")
+    static let renewedSecondAccount = response(token: "access-b2", refreshToken: "refresh-b2", username: "second")
+
+    let store: UserDefaultsAuthSessionStore
+    let network: HeldNetwork
+    let manager: AuthSessionManager
+    let signOuts = SignOutCounter()
+
+    init(lateReply: LateReply) throws {
+      let suite = "AuthSessionManagerTests.race"
+      let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+      defaults.removePersistentDomain(forName: suite)
+      store = UserDefaultsAuthSessionStore(defaults: defaults, secureStore: InMemorySecureStore())
+      store.store(authResponse: Self.response(token: "access-a", refreshToken: "refresh-a", username: "first"))
+      network = HeldNetwork(
+        held: "refresh-a",
+        replies: [
+          "refresh-a": try {
+            switch lateReply {
+            case .success: (200, try JSONEncoder().encode(Self.renewedFirstAccount))
+            case let .rejected(code): (code, Data(#"{"error":"invalid refresh token"}"#.utf8))
+            }
+          }(),
+          "refresh-b": (200, try JSONEncoder().encode(Self.renewedSecondAccount))
+        ]
+      )
+      manager = AuthSessionManager(
+        authService: AuthService(environmentManager: AppEnvironmentManager(), session: network),
+        sessionStore: store
+      )
+    }
+
+    /// Returns once the refresh is waiting for its reply.
+    func startRefresh() async -> Task<String?, Error> {
+      let task = Task { try await manager.refreshAccessToken(rejected: store.authToken) }
+      await network.waitUntilHeld()
+      return task
+    }
+
+    func switchAccount() async {
+      await manager.logout()
+      store.store(authResponse: Self.secondAccount)
+    }
+
+    func assertSecondAccountIsSignedIn(_ message: String = "", line: UInt = #line) {
+      XCTAssertEqual(store.authToken, "access-b", message, line: line)
+      XCTAssertEqual(store.refreshToken, "refresh-b", message, line: line)
+      XCTAssertEqual(store.currentUserID, Self.secondAccount.userId.uuidString, message, line: line)
+      XCTAssertEqual(store.currentUsername, "second", message, line: line)
+      XCTAssertEqual(signOuts.count, 1, "\(message) the switch itself", line: line)
+    }
+
+    private static func response(token: String, refreshToken: String, username: String) -> AuthResponse {
+      AuthResponse(
+        token: token,
+        userId: UUID(),
+        expiresIn: 3600,
+        refreshToken: refreshToken,
+        refreshExpiresIn: 86_400,
+        username: username,
+        email: "\(username)@example.com",
+        dateOfBirth: Date(timeIntervalSince1970: 946_684_800)
+      )
+    }
+  }
+
+  @MainActor
+  private final class HeldNetwork: HTTPClientSession {
+    private let held: String
+    private let replies: [String: (Int, Data)]
+    private var reply: CheckedContinuation<Void, Never>?
+    private var arrival: CheckedContinuation<Void, Never>?
+
+    init(held: String, replies: [String: (Int, Data)]) {
+      self.held = held
+      self.replies = replies
+    }
+
+    func waitUntilHeld() async {
+      guard reply == nil else { return }
+      await withCheckedContinuation { arrival = $0 }
+    }
+
+    func release() {
+      reply?.resume()
+      reply = nil
+    }
+
+    @MainActor
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+      let url = try XCTUnwrap(request.url)
+      guard url.path.hasSuffix("/refresh") else {
+        return (Data(), try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
+      }
+      let sent = try JSONDecoder().decode(AuthRefreshRequest.self, from: XCTUnwrap(request.httpBody)).refreshToken
+      if sent == held {
+        await withCheckedContinuation {
+          reply = $0
+          arrival?.resume()
+          arrival = nil
+        }
+      }
+      let (code, body) = try XCTUnwrap(replies[sent])
+      return (body, try XCTUnwrap(HTTPURLResponse(url: url, statusCode: code, httpVersion: nil, headerFields: nil)))
+    }
+  }
+
+  nonisolated private final class InMemorySecureStore: SecureStringStoring, @unchecked Sendable {
+    private var values: [String: String] = [:]
+
+    func string(for key: String) throws -> String? { values[key] }
+    func setString(_ value: String, for key: String) throws { values[key] = value }
+    func removeValue(for key: String) throws { values.removeValue(forKey: key) }
+  }
+
+  private enum RefreshReply: Sendable {
+    case status(Int, String)
+    case failure(Error)
+  }
+
+  nonisolated private final class NetworkStub: HTTPClientSession, @unchecked Sendable {
+    var reply: RefreshReply
+    init(reply: RefreshReply) { self.reply = reply }
+
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+      switch reply {
+      case let .status(code, body):
+        let url = try XCTUnwrap(request.url)
+        let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: code, httpVersion: nil, headerFields: nil))
+        return (Data(body.utf8), response)
+      case let .failure(error):
+        throw error
+      }
+    }
+  }
+
+  /// Counts the notification that sends the app to the sign-in screen.
+  private final class SignOutCounter: NSObject {
+    private(set) var count = 0
+
+    init(_ name: Notification.Name = .authSessionDidInvalidate) {
+      super.init()
+      NotificationCenter.default.addObserver(
+        self,
+        selector: #selector(signedOut),
+        name: name,
+        object: nil
+      )
+    }
+
+    @objc private func signedOut() { count += 1 }
+  }
+
+  /// A signed-in user whose access token has expired, with the real auth
+  /// client on a stubbed network.
+  private struct Scene {
+    let now: Date
+    let store: SessionStoreMock
+    let network: NetworkStub
+    let manager: AuthSessionManager
+    let signOuts: SignOutCounter
+
+    @MainActor
+    func assertSessionKept(_ name: String, line: UInt = #line) {
+      XCTAssertFalse(store.authToken.isEmpty, "\(name): access token", line: line)
+      XCTAssertEqual(store.refreshToken, "refresh-123", "\(name): refresh token", line: line)
+      XCTAssertEqual(store.currentUserID, "user-123", "\(name): user", line: line)
+      XCTAssertEqual(signOuts.count, 0, "\(name): sign-outs", line: line)
+    }
+
+    @MainActor
+    func assertSessionCleared(_ name: String, line: UInt = #line) {
+      XCTAssertEqual(store.authToken, "", "\(name): access token", line: line)
+      XCTAssertEqual(store.refreshToken, "", "\(name): refresh token", line: line)
+      XCTAssertEqual(signOuts.count, 1, "\(name): sign-outs", line: line)
+    }
+  }
+
+  private func makeScene(reply: RefreshReply) -> Scene {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let store = SessionStoreMock()
+    store.authToken = makeJWT(userID: UUID(), expiresAt: now.addingTimeInterval(-10))
+    store.refreshToken = "refresh-123"
+    store.refreshTokenExpiresAt = now.addingTimeInterval(7200)
+    store.currentUserID = "user-123"
+    let network = NetworkStub(reply: reply)
+    return Scene(
+      now: now,
+      store: store,
+      network: network,
+      manager: AuthSessionManager(
+        authService: AuthService(environmentManager: AppEnvironmentManager(), session: network),
+        sessionStore: store,
+        nowProvider: { now }
+      ),
+      signOuts: SignOutCounter()
+    )
+  }
+
+  private func assertThrows(_ name: String, line: UInt = #line, _ body: () async throws -> Void) async {
+    do {
+      try await body()
+      XCTFail("\(name): expected an error", line: line)
+    } catch {}
+  }
+
   private func makeJWT(userID: UUID, expiresAt: Date) -> String {
     let header = ["alg": "none", "typ": "JWT"]
     let payload: [String: Any] = [
@@ -278,5 +917,36 @@ final class AuthSessionManagerTests: XCTestCase {
       .replacingOccurrences(of: "+", with: "-")
       .replacingOccurrences(of: "/", with: "_")
       .replacingOccurrences(of: "=", with: "")
+  }
+}
+
+/// For the store stubs in this target. The app's own store does the check and
+/// the write in one step.
+extension AuthSessionStoring {
+  func store(authResponse: AuthResponse, replacing refreshToken: String) async -> String? {
+    guard await self.refreshToken == refreshToken else { return nil }
+    await store(authResponse: authResponse)
+    return await authToken
+  }
+
+  func clearSession(ifRefreshTokenIs refreshToken: String) async -> Bool {
+    guard await self.refreshToken == refreshToken else { return false }
+    await clearSession()
+    return true
+  }
+}
+
+extension AuthSessionStoring {
+  func clearSession(ifAccessTokenIs accessToken: String) async -> Bool {
+    guard await authToken == accessToken else { return false }
+    await clearSession()
+    return true
+  }
+}
+
+/// For the session stubs in this target, which count one kind of sign-out.
+extension AuthSessionManaging {
+  func invalidateSession(rejected _: String) async {
+    await invalidateSession()
   }
 }

@@ -34,7 +34,7 @@ final class StockServiceTests: XCTestCase {
       return try validAccessTokenResult.get()
     }
 
-    func refreshAccessToken() async throws -> String? {
+    func refreshAccessToken(rejected _: String) async throws -> String? {
       refreshAccessTokenCalls += 1
       return try refreshAccessTokenResult.get()
     }

@@ -100,27 +100,16 @@ final class RebalancingService: RebalancingServicing, Sendable {
   }
 
   private func authenticated<T: Sendable>(_ operation: (StockHTTPClient) async throws -> T) async throws -> T {
-    do {
-      return try await operation(client())
-    } catch let error as StockHTTPClient.Error where error.isUnauthorized {
-      do {
-        return try await operation(client(forceRefresh: true))
-      } catch let retry as StockHTTPClient.Error where retry.isUnauthorized {
-        await authSessionManager.invalidateSession()
-        throw retry
-      }
+    try await authSessionManager.authorized(
+      isRefused: { ($0 as? StockHTTPClient.Error)?.isUnauthorized == true }
+    ) { token in
+      try await operation(
+        StockHTTPClient(
+          baseURL: environmentManager.current.apiBaseUrl,
+          session: session,
+          authTokenProvider: { token }
+        )
+      )
     }
-  }
-
-  private func client(forceRefresh: Bool = false) async throws -> StockHTTPClient {
-    let token = forceRefresh
-      ? try await authSessionManager.refreshAccessToken()
-      : try await authSessionManager.validAccessToken()
-    guard let token, !token.isEmpty else { throw AuthSessionError.notAuthenticated }
-    return StockHTTPClient(
-      baseURL: environmentManager.current.apiBaseUrl,
-      session: session,
-      authTokenProvider: { token }
-    )
   }
 }

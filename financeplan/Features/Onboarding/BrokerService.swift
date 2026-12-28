@@ -100,42 +100,16 @@ struct BrokerService: BrokerServicing {
   private func performAuthenticated<T: Sendable>(
     _ operation: @Sendable (BrokerHTTPClient) async throws -> T
   ) async throws -> T {
-    do {
-      let client = try await makeClient()
-      return try await operation(client)
-    } catch let error as BrokerHTTPClient.Error where error.isUnauthorized {
-      let refreshedClient = try await makeClient(forceRefresh: true)
-      do {
-        return try await operation(refreshedClient)
-      } catch let retryError as BrokerHTTPClient.Error where retryError.isUnauthorized {
-        await authSessionManager.invalidateSession()
-        throw retryError
-      }
+    try await authSessionManager.authorized(
+      isRefused: { ($0 as? BrokerHTTPClient.Error)?.isUnauthorized == true }
+    ) { token in
+      try await operation(
+        BrokerHTTPClient(
+          baseURL: environmentManager.current.apiBaseUrl,
+          session: session,
+          authTokenProvider: { token }
+        )
+      )
     }
-  }
-
-  private func makeClient(forceRefresh: Bool = false) async throws -> BrokerHTTPClient {
-    let token = try await resolvedAccessToken(forceRefresh: forceRefresh)
-    return BrokerHTTPClient(
-      baseURL: environmentManager.current.apiBaseUrl,
-      session: session,
-      authTokenProvider: { token }
-    )
-  }
-
-  private func resolvedAccessToken(forceRefresh: Bool) async throws -> String {
-    if forceRefresh {
-      guard let token = try await authSessionManager.refreshAccessToken(),
-            !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-        throw AuthSessionError.notAuthenticated
-      }
-      return token
-    }
-
-    guard let token = try await authSessionManager.validAccessToken(),
-          !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-      throw AuthSessionError.notAuthenticated
-    }
-    return token
   }
 }
