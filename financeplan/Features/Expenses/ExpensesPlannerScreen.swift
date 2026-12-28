@@ -1595,6 +1595,10 @@ struct RecordSpendSheet: View {
     .onChange(of: fields.occurredOn) { old, new in
       linkedPlanItemID = ExpensePlanLink.itemID(linkedPlanItemID, movedFrom: old, to: new, items: planItems(new))
     }
+    // A scan leaves the pillar of a linked expense alone, so this is the user.
+    .onChange(of: fields.pillar) { _, new in
+      linkedPlanItemID = ExpensePlanLink.itemID(linkedPlanItemID, changedTo: new, items: planItems(fields.occurredOn))
+    }
   }
 
   private var form: some View {

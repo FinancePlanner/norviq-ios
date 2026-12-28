@@ -330,6 +330,46 @@ final class ReceiptFormFillTests: XCTestCase {
     XCTAssertNil(copied.savedAmount)
   }
 
+  func testAForeignAmountCanBeEnteredInTheBudgetCurrency() async throws {
+    let budget = BudgetStub("EUR")
+    budget.snapshots["2026-11"] = BudgetStub.snapshot("2026-11", "EUR")
+    let form = try fields(budget)
+    await fill(form, scan(total: 10, currency: "USD"))
+    form.exchangeRateText = "0.9"
+    form.enterAmountInBudgetCurrency()
+    XCTAssertEqual([form.amountText, form.exchangeRateText], ["", ""])
+    XCTAssertEqual(form.amountState, .budget)
+    XCTAssertEqual(form.amountCurrency, "EUR")
+    XCTAssertEqual(form.currencyNote, .enterAmount(receipt: "USD", budget: "EUR"))
+    XCTAssertNil(form.savedAmount)
+    // Also when it happens to be the same number as on the receipt.
+    form.amountText = "10"
+    XCTAssertEqual(form.savedAmount, .init(amount: 10))
+    form.occurredOn = try day(2026, 11, 30)
+    await form.checkBudget()
+    XCTAssertEqual(form.savedAmount, .init(amount: 10))
+
+    // The next receipt starts over.
+    form.amountText = ""
+    await fill(form, scan(total: 7, currency: "USD"))
+    XCTAssertEqual(form.amountState, .foreign("USD"))
+    XCTAssertEqual(form.amountText, "7")
+  }
+
+  func testNoBudgetCurrencyIsNamedWhenItIsUnknown() async throws {
+    let budget = BudgetStub("EUR")
+    let form = try fields(budget)
+    await fill(form, scan(total: 10, currency: "USD"))
+    form.amountText = "12"
+    budget.loadError = URLError(.timedOut)
+    await fill(form, scan(total: 10, currency: "USD"))
+    XCTAssertEqual(form.amountState, .foreign("USD"))
+    XCTAssertNil(form.budgetCurrency)
+    form.enterAmountInBudgetCurrency()
+    XCTAssertEqual(form.currencyNote, .unchecked("USD"))
+    XCTAssertNil(form.amountCurrency)
+  }
+
   func testAForeignAmountTypedInTheFormStaysForeign() async throws {
     let form = try fields(BudgetStub("EUR"))
     await fill(form, scan(total: 10, currency: "USD"))

@@ -173,6 +173,8 @@ final class ExpenseFormFields {
   @ObservationIgnored private var receiptTotal = ""
   /// The currency of the text in the amount field, when it is not the budget's.
   @ObservationIgnored private var foreignCurrency: String?
+  /// The user would rather enter the budget's currency than an exchange rate.
+  @ObservationIgnored private var isBudgetCurrencyChosen = false
   /// The two currencies the exchange rate is for.
   @ObservationIgnored private var rateCurrencies = ""
   /// Moves on with every check, so that an answer that comes late is dropped.
@@ -217,6 +219,7 @@ final class ExpenseFormFields {
   /// show is ignored. Without a category list it shows the suggestion's own name.
   func fill(from scan: ReceiptScan, pillars: [BudgetPillar], categories: [ExpenseCategoryResponse]?) async {
     pendingScan = PendingScan(scan: scan, pillars: pillars, categories: categories)
+    isBudgetCurrencyChosen = false
     lockAmount()
     await check()
   }
@@ -358,7 +361,7 @@ final class ExpenseFormFields {
       write("", to: \.amountText, \.amountText)
       amountState = .question(code)
     case let .askBudgetCurrency(code), let .foreign(code):
-      if isAmountTyped, typedForeign == nil, !isReceiptTotal(amountText) {
+      if isBudgetCurrencyChosen || (isAmountTyped && typedForeign == nil && !isReceiptTotal(amountText)) {
         // Typed in the budget's currency, so there is nothing to convert.
         currencyNote = .enterAmount(receipt: code, budget: budgetCode ?? "")
         amountState = .budget
@@ -381,6 +384,19 @@ final class ExpenseFormFields {
     rateCurrencies = currencies
     foreignCurrency = code
     amountState = .foreign(code)
+  }
+
+  /// The way back from an exchange rate: the user enters the amount in the
+  /// budget's currency. Holds until the next receipt.
+  func enterAmountInBudgetCurrency() {
+    guard case let .foreign(code) = amountState else { return }
+    isBudgetCurrencyChosen = true
+    amountText = ""
+    written.amountText = ""
+    exchangeRateText = ""
+    foreignCurrency = nil
+    amountState = .budget
+    currencyNote = budgetCurrency.map { .enterAmount(receipt: code, budget: $0) } ?? .unchecked(code)
   }
 
   private func isReceiptTotal(_ text: String) -> Bool {

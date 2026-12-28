@@ -149,5 +149,15 @@ struct ExpenseCurrencyRow: View {
       Text("Will be saved as \(MoneyFormatter.string(saved.amount, currencyCode: fields.budgetCurrency)).")
         .foregroundStyle(AppTheme.Colors.secondaryText)
     }
+    Button(action: fields.enterAmountInBudgetCurrency) {
+      (fields.budgetCurrency.map { Text("Enter the amount in \($0) instead") }
+        ?? Text("Enter the amount in your budget’s currency instead"))
+        .multilineTextAlignment(.leading)
+        .frame(minHeight: 44)
+        .contentShape(.rect)
+    }
+    // In a list row, a plain style would make the whole row the button.
+    .buttonStyle(.borderless)
+    .accessibilityIdentifier("expense.enterBudgetCurrency")
   }
 }

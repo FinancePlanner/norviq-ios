@@ -889,6 +889,38 @@
         }
       }
     },
+    "Enter the amount in %@ instead" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the amount in %@ instead"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Introduzir o montante em %@"
+          }
+        }
+      }
+    },
+    "Enter the amount in your budget’s currency instead" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the amount in your budget’s currency instead"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Introduzir o montante na moeda do seu orçamento"
+          }
+        }
+      }
+    },
     "Exchange rate" : {
       "localizations" : {
         "en" : {
@@ -19603,7 +19635,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Despesa registada"
+            "value" : "Registar despesa"
           }
         }
       }
@@ -19622,7 +19654,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gasto recorde"
+            "value" : "Registar gasto"
           }
         }
       }

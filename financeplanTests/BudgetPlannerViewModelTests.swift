@@ -353,6 +353,15 @@ final class BudgetPlannerViewModelTests: XCTestCase {
     XCTAssertEqual(ExpensePlanLink.itemID(rent.id, movedFrom: day, to: makeDate(2026, 5, 2), items: [nextRent, rent]), rent.id)
   }
 
+  /// The form only lists the items of the pillar, so another link could not be seen.
+  @MainActor
+  func testChangingThePillarDropsThePlanLinkOfTheOldOne() {
+    let rent = BudgetPlanItem(title: "Rent", plannedAmount: 900, pillar: .fundamentals)
+    XCTAssertNil(ExpensePlanLink.itemID(rent.id, changedTo: .fun, items: [rent]))
+    XCTAssertEqual(ExpensePlanLink.itemID(rent.id, changedTo: .fundamentals, items: [rent]), rent.id)
+    XCTAssertNil(ExpensePlanLink.itemID(rent.id, changedTo: .fun, items: []))
+  }
+
   /// Also when the month's plan has not been loaded, so its list is empty.
   @MainActor
   func testAnExpenseKeepsItsPlanLinkWithinTheMonth() {
