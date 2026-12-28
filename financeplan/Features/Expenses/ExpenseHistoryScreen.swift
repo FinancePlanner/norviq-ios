@@ -78,7 +78,7 @@ struct ExpenseHistoryScreen: View {
         titleLayout {
           Text(activity.title)
             .frame(maxWidth: .infinity, alignment: .leading)
-          Text(verbatim: MoneyFormatter.string(activity.amount, currencyCode: viewModel.budgetCurrencyCode))
+          Text(verbatim: MoneyFormatter.string(activity.amount, currencyCode: viewModel.currencyCode(for: activity)))
             .monospacedDigit()
         }
         .typography(.body)
@@ -131,8 +131,6 @@ struct ExpenseHistoryScreen: View {
     }
   }
 
-  /// The log lists every month, so the form gets the plan of the expense's own
-  /// month rather than of the one selected in the planner.
   private func editSheet(for activity: BudgetActivity) -> some View {
     RecordSpendSheet(
       monthTitle: monthTitle(of: activity),
@@ -140,8 +138,9 @@ struct ExpenseHistoryScreen: View {
       editingActivity: activity,
       initialPillar: activity.pillar,
       availablePillars: viewModel.selectedMonthPillars,
-      availableItems: viewModel.snapshot(for: activity.occurredOn)?.items ?? [],
-      availableCategories: viewModel.categories
+      planItems: { viewModel.snapshot(for: $0)?.items ?? [] },
+      availableCategories: viewModel.categories,
+      budgetCurrency: viewModel.knownBudgetCurrency(on:)
     ) { draft in
       await viewModel.updateExpenseAndWait(expenseID: activity.id, draft)
     }

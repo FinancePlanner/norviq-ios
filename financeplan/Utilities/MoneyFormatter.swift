@@ -99,6 +99,16 @@ nonisolated enum MoneyFormatter {
     return trimmed.uppercased()
   }
 
+  /// The symbol the currency has in `string(_:currencyCode:)`, to stand beside a
+  /// number field: "€", "US$" in Portuguese, or the code when there is none.
+  /// Nil for a missing or blank code.
+  static func symbol(for currencyCode: String?, locale: Locale = defaultLocale) -> String? {
+    resolvedCode(currencyCode).map { code in
+      0.formatted(.currency(code: code).precision(.fractionLength(0)).locale(locale))
+        .filter { !$0.isNumber && !$0.isWhitespace }
+    }
+  }
+
   private static let plainNumber = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(2))
 
   /// -0.0 would otherwise print as "−0.00".

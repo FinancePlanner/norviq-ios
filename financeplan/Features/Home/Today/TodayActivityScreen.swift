@@ -35,6 +35,7 @@ struct TodayActivityScreen: View {
         financialHealthUnavailable: healthFailed,
         portfolioCurrencyCode: portfolioCurrencyCode,
         spendingCurrencyCode: budgetStore.budgetCurrencyCode,
+        expenseCurrencyCode: budgetStore.currencyCode(for:),
         limit: nil
       )
       .padding(.horizontal, 16)

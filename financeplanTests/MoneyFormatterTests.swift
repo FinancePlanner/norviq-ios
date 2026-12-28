@@ -112,4 +112,16 @@ final class MoneyFormatterTests: XCTestCase {
     XCTAssertEqual(MoneyFormatter.locale(for: .english).identifier, "en_US")
     XCTAssertEqual(MoneyFormatter.locale(for: .portuguesePortugal).identifier, "pt_PT")
   }
+
+  func testSymbolIsTheOneInAFormattedAmount() {
+    let english = Locale(identifier: "en_US")
+    let portuguese = Locale(identifier: "pt_PT")
+    XCTAssertEqual(MoneyFormatter.symbol(for: "usd", locale: english), "$")
+    XCTAssertEqual(MoneyFormatter.symbol(for: "USD", locale: portuguese), "US$")
+    XCTAssertEqual(MoneyFormatter.symbol(for: "EUR", locale: english), "€")
+    XCTAssertEqual(MoneyFormatter.symbol(for: "EUR", locale: portuguese), "€")
+    XCTAssertEqual(MoneyFormatter.symbol(for: "CHF", locale: english), "CHF")
+    XCTAssertNil(MoneyFormatter.symbol(for: nil))
+    XCTAssertNil(MoneyFormatter.symbol(for: " "))
+  }
 }
