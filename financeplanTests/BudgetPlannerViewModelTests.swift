@@ -135,13 +135,14 @@ final class BudgetPlannerViewModelTests: XCTestCase {
       foreignCurrency: foreignAmount == nil ? nil : "USD",
       exchangeRate: foreignAmount == nil ? nil : 0.92,
       notes: "Two nights",
-      receiptMetadata: ExpenseReceiptMetadata(source: .qr, merchant: "Hotel", taxIdentifier: "123456789", vatTotal: 5.2)
+      receiptMetadata: ExpenseReceiptMetadata(source: .qr, merchant: "Hotel", taxIdentifier: "500000001", vatTotal: 5.2)
     )
   }
 
   /// Opens the loaded expense the way the form does and saves it with `amount`.
+  /// `typedNotes` replaces what the Notes field opened with.
   private func requestAfterEditing(
-    _ expense: ExpenseResponse, title: String = "Hotel", amount: Double
+    _ expense: ExpenseResponse, title: String = "Hotel", amount: Double, typedNotes: String? = nil
   ) async throws -> ExpenseRequest {
     let mock = BudgetPlannerServiceMock()
     mock.expensesResult = .success([expense])
@@ -159,7 +160,10 @@ final class BudgetPlannerViewModelTests: XCTestCase {
         linkedPlanItemID: activity.linkedPlanItemID,
         categoryId: RecordSpendSheet.initialCategoryID(editing: activity, prefill: nil),
         splitMode: activity.splitMode,
-        userSharePercent: activity.userSharePercent
+        userSharePercent: activity.userSharePercent,
+        notes: RecordSpendSheet.draftNotes(
+          typedNotes ?? RecordSpendSheet.initialNotes(editing: activity, prefill: nil), isEditing: true
+        )
       )
     )
     XCTAssertTrue(saved, viewModel.errorMessage ?? "")
@@ -201,6 +205,109 @@ final class BudgetPlannerViewModelTests: XCTestCase {
     XCTAssertNil(request.foreignCurrency)
     XCTAssertNil(request.exchangeRate)
     XCTAssertEqual(request.categoryId, "category-travel")
+  }
+
+  @MainActor
+  func testEditKeepsNotes() async throws {
+    let activity = BudgetActivity(title: "Hotel", amount: 92, pillar: .fun, occurredOn: makeDate(2026, 4, 2), notes: "Two nights")
+    XCTAssertEqual(RecordSpendSheet.initialNotes(editing: activity, prefill: nil), "Two nights")
+
+    let request = try await requestAfterEditing(makeForeignExpense(), amount: 46)
+    XCTAssertEqual(request.amount, 46)
+    XCTAssertEqual(request.notes, "Two nights")
+  }
+
+  @MainActor
+  func testClearingNotesSendsEmptyText() async throws {
+    let request = try await requestAfterEditing(makeForeignExpense(), amount: 92, typedNotes: "")
+    XCTAssertEqual(request.notes, "")
+  }
+
+  @MainActor
+  func testRecordExpense_ForwardsNotes() async throws {
+    let mock = BudgetPlannerServiceMock()
+    mock.createExpenseResult = .success(makeForeignExpense())
+    let viewModel = BudgetPlannerViewModel(monthlySnapshots: [], activities: [], expensesService: mock)
+    let saved = await viewModel.recordExpenseAndWait(
+      BudgetActivityDraft(
+        title: "Hotel", amount: 92, pillar: .fun, occurredOn: makeDate(2026, 4, 2),
+        notes: RecordSpendSheet.draftNotes("Two nights", isEditing: false)
+      )
+    )
+    XCTAssertTrue(saved, viewModel.errorMessage ?? "")
+    XCTAssertEqual(mock.createExpenseRequests.map(\.notes), ["Two nights"])
+  }
+
+  @MainActor
+  func testANewExpenseWithoutNotesSendsNone() {
+    XCTAssertNil(RecordSpendSheet.draftNotes("", isEditing: false))
+    XCTAssertNil(RecordSpendSheet.draftNotes(" \n", isEditing: false))
+  }
+
+  /// Only creating moves the planner: the log edits any month, and free users
+  /// cannot pick their way back.
+  @MainActor
+  func testEditingAnExpenseOfAnotherMonthKeepsTheSelectedMonth() async throws {
+    let mock = BudgetPlannerServiceMock()
+    mock.snapshotsResult = .success([
+      makeSnapshotResponse("2026-04-01", id: "6CC8C5FE-39A5-4E53-94B4-4BE6A7A66A7D"),
+      makeSnapshotResponse("2026-05-01", id: "7DD9D6EF-4AB6-4F64-A5C5-5CF7B8B77B8E")
+    ])
+    mock.expensesResult = .success([makeForeignExpense()])
+    mock.updateExpenseResult = .success(makeForeignExpense())
+    let viewModel = BudgetPlannerViewModel(monthlySnapshots: [], activities: [], expensesService: mock)
+    await viewModel.load(force: true)
+    viewModel.selectMonth(makeMonth(2026, 5))
+
+    let activity = try XCTUnwrap(viewModel.activities.first)
+    let saved = await viewModel.updateExpenseAndWait(
+      expenseID: activity.id,
+      BudgetActivityDraft(title: "Hotel", amount: 92, pillar: .fun, occurredOn: makeDate(2026, 4, 2))
+    )
+
+    XCTAssertTrue(saved, viewModel.errorMessage ?? "")
+    XCTAssertEqual(viewModel.selectedMonthStart, makeMonth(2026, 5))
+  }
+
+  @MainActor
+  func testAFailedDeleteRestoresTheExpenseAndSaysWhy() async throws {
+    let mock = BudgetPlannerServiceMock()
+    mock.expensesResult = .success([makeForeignExpense()])
+    mock.deleteExpenseError = MockPlannerError.notConfigured
+    let viewModel = BudgetPlannerViewModel(monthlySnapshots: [], activities: [], expensesService: mock)
+    await viewModel.load(force: true)
+    let activity = try XCTUnwrap(viewModel.activities.first)
+
+    let deleted = await viewModel.removeExpense(activity.id)
+
+    XCTAssertFalse(deleted)
+    XCTAssertEqual(viewModel.activities, [activity])
+    XCTAssertEqual(mock.getSnapshotsCallCount, 2, "The planner did not reload")
+    let message = try XCTUnwrap(viewModel.errorMessage, "The reload cleared the message")
+    XCTAssertTrue(message.contains("Not configured."), message)
+  }
+
+  /// Offline the reload fails too, so nothing but the rollback orders the list.
+  @MainActor
+  func testAFailedDeletePutsTheExpenseBackInItsPlace() async throws {
+    let mock = BudgetPlannerServiceMock()
+    mock.expensesResult = .success([
+      ExpenseResponse(id: "11111111-1111-4111-8111-111111111111", title: "Lunch", amount: 6, pillar: .fun, occurredOn: "2026-04-02"),
+      makeForeignExpense()
+    ])
+    let viewModel = BudgetPlannerViewModel(monthlySnapshots: [], activities: [], expensesService: mock)
+    await viewModel.load(force: true)
+    let titles = viewModel.activities.map(\.title)
+    XCTAssertEqual(titles.count, 2)
+    mock.deleteExpenseError = MockPlannerError.notConfigured
+    mock.snapshotsResult = .failure(MockPlannerError.notConfigured)
+    mock.expensesResult = .failure(MockPlannerError.notConfigured)
+
+    let last = try XCTUnwrap(viewModel.activities.last)
+    let deleted = await viewModel.removeExpense(last.id)
+
+    XCTAssertFalse(deleted)
+    XCTAssertEqual(viewModel.activities.map(\.title), titles)
   }
 
   /// Without the loaded expense there is nothing to keep, and the server would
@@ -1617,7 +1724,11 @@ private final class BudgetPlannerServiceMock: ExpensesServicing, @unchecked Send
     return try updateExpenseResult.get()
   }
 
-  func deleteExpense(expenseId _: String) async throws {}
+  var deleteExpenseError: Error?
+
+  func deleteExpense(expenseId _: String) async throws {
+    if let deleteExpenseError { throw deleteExpenseError }
+  }
 
   func getCategories() async throws -> [ExpenseCategoryResponse] {
     try categoriesResult.get()

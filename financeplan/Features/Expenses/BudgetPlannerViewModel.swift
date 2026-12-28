@@ -804,7 +804,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
   }
 
   func recordExpense(_ draft: BudgetActivityDraft) {
-    guard let prepared = prepareExpenseForSave(draft) else { return }
+    guard let prepared = prepareNewExpense(draft) else { return }
     Task {
       _ = await persistExpense(prepared)
     }
@@ -812,7 +812,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
 
   @discardableResult
   func recordExpenseAndWait(_ draft: BudgetActivityDraft) async -> Bool {
-    guard let prepared = prepareExpenseForSave(draft) else { return false }
+    guard let prepared = prepareNewExpense(draft) else { return false }
     return await persistExpense(prepared)
   }
 
@@ -826,23 +826,32 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
     return await persistExpenseUpdate(expenseID: expenseID, prepared: prepared)
   }
 
-  func removeExpense(_ expenseID: UUID) {
-    guard let removedIndex = activities.firstIndex(where: { $0.id == expenseID }) else { return }
-    let removedActivity = activities[removedIndex]
-    activities.remove(at: removedIndex)
-    Task {
-      do {
-        try await expensesService.deleteExpense(expenseId: expenseID.uuidString)
-        await load(force: true)
-        notifyDataDidChange()
-      } catch {
-        activities.removeAll { $0.id == removedActivity.id }
-        activities.insert(removedActivity, at: 0)
-        activities.sort { $0.occurredOn > $1.occurredOn }
-        self.errorMessage = "Could not delete expense: \(error.localizedDescription)"
-        await load(force: true)
-      }
+  /// False when the delete failed: the expense is back and `errorMessage` says why.
+  func removeExpense(_ expenseID: UUID) async -> Bool {
+    guard let removedIndex = activities.firstIndex(where: { $0.id == expenseID }) else { return true }
+    let removedActivity = activities.remove(at: removedIndex)
+    do {
+      try await expensesService.deleteExpense(expenseId: expenseID.uuidString)
+      await load(force: true)
+      notifyDataDidChange()
+      return true
+    } catch {
+      activities.removeAll { $0.id == removedActivity.id }
+      activities.insert(removedActivity, at: min(removedIndex, activities.count))
+      activities.sort { $0.occurredOn > $1.occurredOn }
+      // After the reload, which clears the message.
+      await load(force: true)
+      self.errorMessage = String(localized: "Could not delete expense: \(error.localizedDescription)")
+      return false
     }
+  }
+
+  /// A new expense also takes the planner to its month. An edit does not: the
+  /// log edits any month, and free users cannot pick their way back.
+  private func prepareNewExpense(_ draft: BudgetActivityDraft) -> (title: String, draft: BudgetActivityDraft)? {
+    guard let prepared = prepareExpenseForSave(draft) else { return nil }
+    selectMonth(draft.occurredOn)
+    return prepared
   }
 
   private func prepareExpenseForSave(_ draft: BudgetActivityDraft) -> (title: String, draft: BudgetActivityDraft)? {
@@ -852,8 +861,6 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
       return nil
     }
 
-    let activityMonth = calendar.startOfMonth(for: draft.occurredOn)
-    selectedMonthStart = activityMonth
     return (title: title, draft: draft)
   }
 
@@ -875,6 +882,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
         foreignAmount: prepared.draft.foreignAmount,
         foreignCurrency: prepared.draft.foreignCurrency,
         exchangeRate: prepared.draft.exchangeRate,
+        notes: prepared.draft.notes,
         receiptMetadata: prepared.draft.receiptMetadata
       )
       let created = try await expensesService.createExpense(request: req)
@@ -1057,7 +1065,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
     })
   }
 
-  private func snapshot(for monthStart: Date) -> MonthlyBudgetSnapshot? {
+  func snapshot(for monthStart: Date) -> MonthlyBudgetSnapshot? {
     monthlySnapshots.first {
       calendar.isDate($0.monthStart, equalTo: monthStart, toGranularity: .month)
     }
