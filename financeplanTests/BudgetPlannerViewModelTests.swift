@@ -363,6 +363,15 @@ final class BudgetPlannerViewModelTests: XCTestCase {
     XCTAssertEqual(ExpensePlanLink.itemID(rent.id, movedFrom: day, to: makeDate(2026, 5, 2), items: [nextRent, rent]), rent.id)
   }
 
+  /// A slip in the date picker must not lose the link.
+  @MainActor
+  func testMovingAnExpenseBackToItsMonthBringsItsPlanLinkBack() {
+    let id = UUID()
+    let link = PlanLinkChoice(itemID: id, date: makeDate(2026, 4, 20))
+    XCTAssertNil(link.itemID(on: makeDate(2026, 5, 2), items: []))
+    XCTAssertEqual(link.itemID(on: makeDate(2026, 4, 3), items: []), id)
+  }
+
   /// The form only lists the items of the pillar, so another link could not be seen.
   @MainActor
   func testChangingThePillarDropsThePlanLinkOfTheOldOne() {

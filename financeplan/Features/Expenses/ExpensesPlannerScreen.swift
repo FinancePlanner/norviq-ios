@@ -1516,7 +1516,7 @@ struct RecordSpendSheet: View {
   @State private var amount = ""
   @State private var pillar: BudgetPillar
   @State private var occurredOn: Date
-  @State private var linkedPlanItemID: UUID?
+  @State private var planLink: PlanLinkChoice
   @State private var categoryId: String?
   @State private var splitMode: ExpenseSplitMode = .personal
   @State private var userSharePercent: Double = 100
@@ -1562,10 +1562,9 @@ struct RecordSpendSheet: View {
     _title = State(initialValue: editingActivity?.title ?? prefill?.title ?? "")
     _amount = State(initialValue: Self.amountText(for: editingActivity?.amount ?? prefill?.amount))
     _pillar = State(initialValue: editingActivity?.pillar ?? prefill?.pillar ?? initialPillar)
-    _occurredOn = State(
-      initialValue: editingActivity?.occurredOn ?? prefill?.occurredOn ?? Self.defaultDate(for: selectedMonthStart)
-    )
-    _linkedPlanItemID = State(initialValue: editingActivity?.linkedPlanItemID)
+    let date = editingActivity?.occurredOn ?? prefill?.occurredOn ?? Self.defaultDate(for: selectedMonthStart)
+    _occurredOn = State(initialValue: date)
+    _planLink = State(initialValue: PlanLinkChoice(itemID: editingActivity?.linkedPlanItemID, date: date))
     _categoryId = State(initialValue: Self.initialCategoryID(editing: editingActivity, prefill: prefill))
     _splitMode = State(initialValue: editingActivity?.splitMode ?? prefill?.splitMode ?? .personal)
     _userSharePercent = State(initialValue: editingActivity?.userSharePercent ?? prefill?.userSharePercent ?? defaultSharePercent)
@@ -1660,7 +1659,10 @@ struct RecordSpendSheet: View {
             FormDivider()
 
             FormRow(icon: "link", iconColor: AppTheme.Colors.tint(for: colorScheme), label: String(localized: "Link to plan")) {
-              Picker("Link", selection: $linkedPlanItemID) {
+              Picker("Link", selection: Binding(
+                get: { linkedPlanItemID },
+                set: { planLink = PlanLinkChoice(itemID: $0, date: occurredOn) }
+              )) {
                 Text("None").tag(UUID?.none)
                 ForEach(filteredItems) { item in
                   Text(item.title).tag(Optional(item.id))
@@ -1778,17 +1780,14 @@ struct RecordSpendSheet: View {
     .background(AppTheme.Colors.pageBackground(for: colorScheme).ignoresSafeArea())
     .presentationDragIndicator(.visible)
     .appSensoryFeedback(success: successFeedbackTrigger)
-    .onChange(of: linkedPlanItemID) { _, newValue in
+    .onChange(of: planLink.itemID) { _, newValue in
       guard let newValue, let item = planItems(occurredOn).first(where: { $0.id == newValue }) else { return }
       splitMode = item.splitMode
       userSharePercent = item.userSharePercent
     }
-    .onChange(of: occurredOn) { old, new in
-      linkedPlanItemID = ExpensePlanLink.itemID(linkedPlanItemID, movedFrom: old, to: new, items: planItems(new))
-    }
     .onChange(of: pillar) { _, new in
       categoryId = nil
-      linkedPlanItemID = ExpensePlanLink.itemID(linkedPlanItemID, changedTo: new, items: planItems(occurredOn))
+      planLink.itemID = ExpensePlanLink.itemID(linkedPlanItemID, changedTo: new, items: planItems(occurredOn))
     }
   }
 
@@ -1805,6 +1804,11 @@ struct RecordSpendSheet: View {
   static func draftNotes(_ text: String, isEditing: Bool) -> String? {
     let isBlank = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     return isEditing || !isBlank ? text : nil
+  }
+
+  /// The link that is shown and saved.
+  private var linkedPlanItemID: UUID? {
+    planLink.itemID(on: occurredOn, items: planItems(occurredOn))
   }
 
   private var filteredItems: [BudgetPlanItem] {
