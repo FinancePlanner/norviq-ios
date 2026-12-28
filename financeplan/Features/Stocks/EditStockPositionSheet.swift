@@ -12,8 +12,7 @@ struct EditStockPositionSheet: View {
   let onDelete: @MainActor () async -> Bool
 
   @Environment(\.colorScheme) private var colorScheme
-  @State private var sharesText: String
-  @State private var buyPriceText: String
+  @State private var fields: HoldingNumberFields
   @State private var category: AssetCategory
   @State private var notes: String
   @State private var successFeedbackTrigger = 0
@@ -35,8 +34,7 @@ struct EditStockPositionSheet: View {
     self.onCancel = onCancel
     self.onSave = onSave
     self.onDelete = onDelete
-    _sharesText = State(initialValue: String(stock.shares))
-    _buyPriceText = State(initialValue: String(stock.buyPrice))
+    _fields = State(initialValue: HoldingNumberFields(quantity: stock.shares, price: stock.buyPrice))
     _category = State(initialValue: stock.category)
     _notes = State(initialValue: stock.notes ?? "")
   }
@@ -71,7 +69,7 @@ struct EditStockPositionSheet: View {
             FormTextField(
               icon: "number",
               placeholder: "Shares",
-              text: $sharesText,
+              text: $fields.quantity,
               keyboardType: .decimalPad
             )
 
@@ -81,7 +79,7 @@ struct EditStockPositionSheet: View {
               icon: "dollarsign.circle",
               iconColor: AppTheme.Colors.secondaryTint(for: colorScheme),
               placeholder: "Buy price",
-              text: $buyPriceText,
+              text: $fields.price,
               keyboardType: .decimalPad
             )
           }
@@ -126,7 +124,7 @@ struct EditStockPositionSheet: View {
       FormActionBar(
         primaryLabel: isSaving ? "Saving…" : "Save changes",
         isLoading: isSaving,
-        isDisabled: isSaving || isDeleting
+        isDisabled: isSaving || isDeleting || currentDraft == nil
       ) {
         guard let currentDraft else { return }
         Task {
@@ -157,13 +155,12 @@ struct EditStockPositionSheet: View {
   }
 
   private var currentDraft: StockResponse? {
-    guard let shares = MoneyInputParser.parse(sharesText),
-      let buyPrice = MoneyInputParser.parse(buyPriceText) else { return nil }
+    guard let numbers = fields.parsed() else { return nil }
     return StockResponse(
       id: stock.id,
       symbol: stock.symbol,
-      shares: shares,
-      buyPrice: buyPrice,
+      shares: numbers.quantity,
+      buyPrice: numbers.price,
       buyDate: stock.buyDate,
       notes: notes.isEmpty ? nil : notes,
       category: category,

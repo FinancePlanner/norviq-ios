@@ -27,6 +27,8 @@ nonisolated struct PushNotificationRoute: Equatable, Sendable {
     case boardUpvote = "board_upvote"
     /// A morning or evening market brief went out.
     case marketBrief = "market_brief"
+    /// The market settled into fear or greed.
+    case marketMood = "market_mood"
     /// A message in a group channel, or an invitation to a group. Also
     /// what group links (`/g/<code>`, `financeplan://groups/…`) route as.
     case groupMessage = "group_message"
@@ -70,6 +72,12 @@ nonisolated struct PushNotificationRoute: Equatable, Sendable {
   let marketBriefRef: MarketBriefRef?
   /// Group pushes and links only: what to open.
   let groupLink: GroupDeepLink?
+
+  /// A link that brings in someone new, as opposed to a push to a member.
+  var isInviteLink: Bool {
+    if case .invite = groupLink { return true }
+    return kind == .socialInvite
+  }
 
   nonisolated init(
     kind: Kind,
@@ -162,6 +170,14 @@ enum PushNotificationPayloadParser {
       threadIdentifier: normalize(threadIdentifier) ?? normalize(aps?["thread-id"] as? String)
     ) {
       return marketBriefRoute
+    }
+
+    if isMarketMood(
+      dictionaries: dictionaries,
+      categoryIdentifier: normalize(categoryIdentifier) ?? normalize(aps?["category"] as? String),
+      threadIdentifier: normalize(threadIdentifier) ?? normalize(aps?["thread-id"] as? String)
+    ) {
+      return PushNotificationRoute(kind: .marketMood, symbol: nil)
     }
 
     let rawType = stringValue(for: ["type", "notificationType"], in: dictionaries) ?? PushNotificationRoute.Kind.targetHit.rawValue
@@ -289,6 +305,20 @@ enum PushNotificationPayloadParser {
       date: stringValue(for: ["tradingDate", "trading_date", "date"], in: dictionaries)
     ) ?? link?.ref
     return .marketBrief(ref, deepLink: rawLink)
+  }
+
+  /// Category `MARKET_MOOD`, thread `market-mood`, `type: market_mood` or a
+  /// `financeplan://market/mood` link.
+  private nonisolated static func isMarketMood(
+    dictionaries: [[String: Any]],
+    categoryIdentifier: String?,
+    threadIdentifier: String?
+  ) -> Bool {
+    let rawType = normalize(stringValue(for: ["type", "notificationType"], in: dictionaries))
+    return categoryIdentifier == MarketMoodDeepLink.category
+      || threadIdentifier == MarketMoodDeepLink.threadIdentifier
+      || rawType == MarketMoodDeepLink.payloadType
+      || (rawType == nil && MarketMoodDeepLink.matches(stringValue(for: ["deepLink", "deep_link"], in: dictionaries)))
   }
 
   private nonisolated static func normalizeDictionary(_ dictionary: [AnyHashable: Any]) -> [String: Any] {
@@ -546,13 +576,18 @@ final class PushNotificationsCoordinator: ObservableObject {
     )
   }
 
-  /// Handles `financeplan://assistant/...`, `financeplan://market/brief`, board
-  /// and invite links. Returns false for other URLs so other handlers can take them.
+  /// Handles `financeplan://assistant/...`, `financeplan://market/brief`,
+  /// `financeplan://market/mood`, board and invite links. Returns false for other URLs so other handlers can take them.
   @discardableResult
   func handleDeepLink(_ url: URL) -> Bool {
     if let link = MarketBriefDeepLink.parse(url) {
       Self.logger.info("push.route deep_link destination=market_brief has_brief=\(link.ref != nil, privacy: .public)")
       handleIncomingRoute(.marketBrief(link.ref, deepLink: url.absoluteString))
+      return true
+    }
+    if MarketMoodDeepLink.matches(url) {
+      Self.logger.info("push.route deep_link destination=market_mood")
+      handleIncomingRoute(PushNotificationRoute(kind: .marketMood, symbol: nil))
       return true
     }
     if let link = GroupDeepLink.parse(url) {
@@ -623,6 +658,24 @@ final class PushNotificationsCoordinator: ObservableObject {
       Self.logger.info("push.analytics delivered source=foreground kind=assistant_message action=refresh_thread")
       assistantCommands.send(.refresh(conversationID: id))
       return []
+    }
+  }
+
+  /// The waiting route, unless the app is locked. A push or link can arrive
+  /// before the scene is active, so the lock is decided here first.
+  func nextRoute(lock: AppLockManaging, isAuthenticated: Bool?, isLockEnabled: Bool) -> PushNotificationRoute? {
+    lock.lockIfNeeded(isAuthenticated: isAuthenticated, isEnabled: isLockEnabled)
+    guard isAuthenticated == true, !lock.isLocked else { return nil }
+    return consumePendingNotificationRoute()
+  }
+
+  /// Drops the waiting route: it was for the account that is gone. When that
+  /// account never got in, as with a saved session refused at launch, an
+  /// invite link stays for whoever signs in next.
+  func sessionDidEnd(whileSignedIn: Bool) {
+    guard let route = pendingNotificationRoute else { return }
+    if whileSignedIn || !route.isInviteLink {
+      pendingNotificationRoute = nil
     }
   }
 

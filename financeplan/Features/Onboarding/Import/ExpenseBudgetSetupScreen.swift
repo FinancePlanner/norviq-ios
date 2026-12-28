@@ -436,6 +436,9 @@ final class ExpenseBudgetSetupViewModel: ObservableObject {
   }
 
   func createBudgetSnapshot() async throws {
+    // Read every amount before sending anything: half a budget cannot be resubmitted.
+    let expenseAmounts = try expenses.map { try MoneyInputParser.optional($0.amount, read: Self.parseMonetaryValue) }
+
     // Create budget snapshot
     let calendar = Calendar.current
     let now = Date()
@@ -459,8 +462,8 @@ final class ExpenseBudgetSetupViewModel: ObservableObject {
     _ = try await expensesService.createBudgetSnapshot(request: snapshotRequest)
 
     // Create expenses if any
-    for expense in expenses where !expense.title.isEmpty {
-      guard let amount = Self.parseMonetaryValue(expense.amount), amount > 0 else { continue }
+    for (expense, amount) in zip(expenses, expenseAmounts) where !expense.title.isEmpty {
+      guard let amount, amount > 0 else { continue }
 
       let expenseRequest = ExpenseRequest(
         title: expense.title,

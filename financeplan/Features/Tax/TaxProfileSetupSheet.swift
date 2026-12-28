@@ -16,15 +16,9 @@ struct TaxProfileSetupSheet: View {
   let onSaved: () -> Void
 
   @State private var filingStatus: TaxFilingStatus
-  @State private var estimatedIncome: String
-  @State private var primaryRate: String
-  @State private var shortTermRate: String
-  @State private var longTermRate: String
+  @State private var numbers: TaxProfileNumberFields
   @State private var capitalGainsTaxationMode: TaxCapitalGainsTaxationMode
-  @State private var remainingCapitalIncomeAllowance: String
   @State private var churchTaxRate: Decimal
-  @State private var shortLossCarryover: String
-  @State private var longLossCarryover: String
   @State private var accounts: [AccountDraft]
   @State private var isSaving = false
   @State private var errorMessage: String?
@@ -39,15 +33,9 @@ struct TaxProfileSetupSheet: View {
     self.onSaved = onSaved
     let profile = context.profile?.profile
     _filingStatus = State(initialValue: profile?.filingStatus ?? .single)
-    _estimatedIncome = State(initialValue: Self.decimalText(profile?.estimatedTaxableIncome))
-    _primaryRate = State(initialValue: Self.percentText(profile?.marginalIncomeTaxRate))
-    _shortTermRate = State(initialValue: Self.percentText(profile?.shortTermCapitalGainsRate))
-    _longTermRate = State(initialValue: Self.percentText(profile?.longTermCapitalGainsRate))
+    _numbers = State(initialValue: TaxProfileNumberFields(profile: profile))
     _capitalGainsTaxationMode = State(initialValue: profile?.capitalGainsTaxationMode ?? .jurisdictionDefault)
-    _remainingCapitalIncomeAllowance = State(initialValue: Self.decimalText(profile?.remainingCapitalIncomeAllowance))
     _churchTaxRate = State(initialValue: profile?.churchTaxRate ?? 0)
-    _shortLossCarryover = State(initialValue: Self.decimalText(profile?.priorShortTermLossCarryover))
-    _longLossCarryover = State(initialValue: Self.decimalText(profile?.priorLongTermLossCarryover))
     _accounts = State(initialValue: context.accounts.map {
       AccountDraft(
         id: $0.id,
@@ -70,7 +58,7 @@ struct TaxProfileSetupSheet: View {
               Text(status.displayName).tag(status)
             }
           }
-          TextField("Estimated taxable income", text: $estimatedIncome)
+          TextField("Estimated taxable income", text: $numbers.estimatedIncome)
             .keyboardType(.decimalPad)
           LabeledContent("Reporting currency", value: context.defaultReportingCurrency)
         } header: {
@@ -81,10 +69,10 @@ struct TaxProfileSetupSheet: View {
 
         Section("Tax rates") {
           if context.jurisdiction == .unitedStates {
-            percentageField("Short-term capital gains", text: $shortTermRate)
-            percentageField("Long-term capital gains", text: $longTermRate)
+            percentageField("Short-term capital gains", text: $numbers.shortTermRate)
+            percentageField("Long-term capital gains", text: $numbers.longTermRate)
           } else if context.jurisdiction != .germany {
-            percentageField("Marginal income tax rate", text: $primaryRate)
+            percentageField("Marginal income tax rate", text: $numbers.primaryRate)
           }
           if context.jurisdiction == .portugal {
             Picker("Securities taxation", selection: $capitalGainsTaxationMode) {
@@ -97,7 +85,7 @@ struct TaxProfileSetupSheet: View {
 
         if context.jurisdiction == .germany {
           Section {
-            TextField("Remaining saver allowance", text: $remainingCapitalIncomeAllowance)
+            TextField("Remaining saver allowance", text: $numbers.remainingAllowance)
               .keyboardType(.decimalPad)
             Picker("Church tax", selection: $churchTaxRate) {
               Text("None").tag(Decimal.zero)
@@ -112,8 +100,8 @@ struct TaxProfileSetupSheet: View {
         }
 
         Section("Prior loss carryovers") {
-          TextField("Short-term", text: $shortLossCarryover).keyboardType(.decimalPad)
-          TextField("Long-term", text: $longLossCarryover).keyboardType(.decimalPad)
+          TextField("Short-term", text: $numbers.shortLossCarryover).keyboardType(.decimalPad)
+          TextField("Long-term", text: $numbers.longLossCarryover).keyboardType(.decimalPad)
         }
 
         Section {
@@ -167,22 +155,9 @@ struct TaxProfileSetupSheet: View {
   }
 
   private var canSave: Bool {
-    decimal(estimatedIncome) != nil
+    numbers.values(for: context.jurisdiction) != nil
       && !accounts.isEmpty
       && accounts.allSatisfy { $0.wrapper != .unknown }
-      && validRates
-      && (remainingCapitalIncomeAllowance.isEmpty || decimal(remainingCapitalIncomeAllowance).map { $0 >= 0 } == true)
-  }
-
-  private var validRates: Bool {
-    switch context.jurisdiction {
-    case .unitedStates:
-      return percent(shortTermRate) != nil && percent(longTermRate) != nil
-    case .germany:
-      return true
-    default:
-      return percent(primaryRate) != nil
-    }
   }
 
   private func percentageField(_ title: String, text: Binding<String>) -> some View {
@@ -193,7 +168,7 @@ struct TaxProfileSetupSheet: View {
   }
 
   private func save() async {
-    guard let income = decimal(estimatedIncome) else { return }
+    guard let values = numbers.values(for: context.jurisdiction) else { return }
     isSaving = true
     defer { isSaving = false }
     let existingMembers = context.profile?.profile.members ?? []
@@ -220,17 +195,15 @@ struct TaxProfileSetupSheet: View {
       taxYear: context.taxYear,
       filingStatus: filingStatus,
       reportingCurrency: context.defaultReportingCurrency,
-      estimatedTaxableIncome: income,
-      marginalIncomeTaxRate: context.jurisdiction == .unitedStates ? nil : percent(primaryRate),
-      shortTermCapitalGainsRate: context.jurisdiction == .unitedStates ? percent(shortTermRate) : nil,
-      longTermCapitalGainsRate: context.jurisdiction == .unitedStates ? percent(longTermRate) : nil,
+      estimatedTaxableIncome: values.estimatedIncome,
+      marginalIncomeTaxRate: values.primaryRate,
+      shortTermCapitalGainsRate: values.shortTermRate,
+      longTermCapitalGainsRate: values.longTermRate,
       capitalGainsTaxationMode: context.jurisdiction == .portugal ? capitalGainsTaxationMode : nil,
-      remainingCapitalIncomeAllowance: context.jurisdiction == .germany
-        ? decimal(remainingCapitalIncomeAllowance)
-        : nil,
+      remainingCapitalIncomeAllowance: values.remainingAllowance,
       churchTaxRate: context.jurisdiction == .germany && churchTaxRate > 0 ? churchTaxRate : nil,
-      priorShortTermLossCarryover: decimal(shortLossCarryover) ?? 0,
-      priorLongTermLossCarryover: decimal(longLossCarryover) ?? 0,
+      priorShortTermLossCarryover: values.shortLossCarryover,
+      priorLongTermLossCarryover: values.longLossCarryover,
       members: members,
       accounts: classifications
     )
@@ -241,22 +214,6 @@ struct TaxProfileSetupSheet: View {
     } catch {
       errorMessage = "Check the entered rates and account classifications, then try again."
     }
-  }
-
-  private func decimal(_ text: String) -> Decimal? {
-    Decimal(string: text.replacingOccurrences(of: ",", with: "."))
-  }
-
-  private func percent(_ text: String) -> Decimal? {
-    decimal(text).map { $0 / 100 }
-  }
-
-  private static func decimalText(_ value: Decimal?) -> String {
-    value.map { NSDecimalNumber(decimal: $0).stringValue } ?? ""
-  }
-
-  private static func percentText(_ value: Decimal?) -> String {
-    value.map { NSDecimalNumber(decimal: $0 * 100).stringValue } ?? ""
   }
 }
 

@@ -41,6 +41,8 @@ struct NorviqApp: App {
   init() {
     #if DEBUG
     Self.applyUITestAppearanceOverride()
+    #else
+    UserDefaults.standard.removeLaunchArguments()
     #endif
 
     // Initialize Sentry (never during automated test runs — see SentryStartupPolicy)
@@ -118,11 +120,12 @@ struct NorviqApp: App {
         .onChange(of: appLanguageRawValue) { _, newValue in
           let language = AppLanguage.from(newValue)
           AppLanguage.applyBundleLanguage(language)
-          // Brief pushes are written in the app language; move them with it.
+          // Brief and mood pushes are written in the app language; move them with it.
           // Here because the root view is rebuilt on a language change.
           Task {
             guard await !Container.shared.authSessionStore().authToken.isEmpty else { return }
             await Container.shared.marketBriefAlertsStore().languageChanged(to: language.rawValue)
+            await Container.shared.marketMoodAlertsStore().languageChanged(to: language.rawValue)
           }
         }
     }
@@ -139,6 +142,15 @@ struct NorviqApp: App {
     UserDefaults.standard.set(appearance.rawValue, forKey: AppAppearance.storageKey)
   }
   #endif
+}
+
+extension UserDefaults {
+  /// Launch arguments override the stored settings of any build, so without
+  /// this `-useFaceID NO` starts the app unlocked. Emptied, because
+  /// `removeVolatileDomain` leaves this domain as it is.
+  func removeLaunchArguments() {
+    setVolatileDomain([:], forName: Self.argumentDomain)
+  }
 }
 
 /// Identity of the root view: changing the locale or the API environment

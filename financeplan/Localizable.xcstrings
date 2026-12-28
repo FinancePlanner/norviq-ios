@@ -225,6 +225,22 @@
         }
       }
     },
+    "1 month ago" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 month ago"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Há 1 mês"
+          }
+        }
+      }
+    },
     "1 row left out (options, shorts, dividends or fees)." : {
       "localizations" : {
         "pt-PT" : {
@@ -235,12 +251,44 @@
         }
       }
     },
+    "1 week ago" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 week ago"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Há 1 semana"
+          }
+        }
+      }
+    },
     "1 year" : {
       "localizations" : {
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 ano"
+          }
+        }
+      }
+    },
+    "1 year ago" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 year ago"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Há 1 ano"
           }
         }
       }
@@ -475,6 +523,38 @@
         }
       }
     },
+    "Close of %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close of %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fecho de %@"
+          }
+        }
+      }
+    },
+    "Coins rising today" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coins rising today"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moedas a subir hoje"
+          }
+        }
+      }
+    },
     "Community" : {
       "localizations" : {
         "pt-PT" : {
@@ -505,6 +585,150 @@
         }
       }
     },
+    "Couldn't update market mood alerts." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't update market mood alerts."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível atualizar os alertas do sentimento do mercado."
+          }
+        }
+      }
+    },
+    "Describes the market today. It does not predict it. Not financial advice." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Describes the market today. It does not predict it. Not financial advice."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descreve o mercado de hoje. Não o prevê. Não é aconselhamento financeiro."
+          }
+        }
+      }
+    },
+    "Each input runs from 0, fear, to 100, greed, against its own last three years." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Each input runs from 0, fear, to 100, greed, against its own last three years."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cada componente vai de 0, medo, a 100, ganância, face aos seus últimos três anos."
+          }
+        }
+      }
+    },
+    "Extreme fear" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extreme fear"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Medo extremo"
+          }
+        }
+      }
+    },
+    "Extreme greed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Extreme greed"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ganância extrema"
+          }
+        }
+      }
+    },
+    "Fear" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fear"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Medo"
+          }
+        }
+      }
+    },
+    "Greed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Greed"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ganância"
+          }
+        }
+      }
+    },
+    "Large companies above their average" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Large companies above their average"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grandes empresas acima da sua média"
+          }
+        }
+      }
+    },
+    "Give every selected expense a title and an amount above 0, or deselect it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Give every selected expense a title and an amount above 0, or deselect it."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dê um título e um valor acima de 0 a cada despesa selecionada, ou desmarque-a."
+          }
+        }
+      }
+    },
     "Learn more" : {
       "localizations" : {
         "pt-PT" : {
@@ -525,12 +749,156 @@
         }
       }
     },
+    "Low volatility" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Low volatility"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volatilidade baixa"
+          }
+        }
+      }
+    },
+    "Market mood" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Market mood"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sentimento do mercado"
+          }
+        }
+      }
+    },
+    "Market mood alerts" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Market mood alerts"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alertas do sentimento do mercado"
+          }
+        }
+      }
+    },
+    "mood.neutral" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neutral"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neutro"
+          }
+        }
+      }
+    },
     "Personal access tokens grant scoped, revocable access. Manage them on the web app, under Settings > Connect your AI assistant." : {
       "localizations" : {
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Os tokens de acesso pessoal dão acesso limitado e revogável. Faça a gestão na aplicação web, em Definições > Ligar o seu assistente de IA."
+          }
+        }
+      }
+    },
+    "Previous close" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous close"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fecho anterior"
+          }
+        }
+      }
+    },
+    "Risky bonds ahead of Treasuries" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Risky bonds ahead of Treasuries"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obrigações de risco à frente das do Tesouro dos EUA"
+          }
+        }
+      }
+    },
+    "S&P 500 above its average" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S&P 500 above its average"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S&P 500 acima da sua média"
+          }
+        }
+      }
+    },
+    "Stocks ahead of Treasuries" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stocks ahead of Treasuries"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ações à frente das obrigações do Tesouro dos EUA"
+          }
+        }
+      }
+    },
+    "This plan item could not be found. Refresh and try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This plan item could not be found. Refresh and try again."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível encontrar este item do plano. Atualize e tente novamente."
           }
         }
       }
@@ -1005,6 +1373,22 @@
         }
       }
     },
+    "The metrics did not load, so this threshold can't be checked. Pull down to refresh and try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The metrics did not load, so this threshold can't be checked. Pull down to refresh and try again."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As métricas não carregaram, por isso não é possível verificar este limite. Puxe para baixo para atualizar e tente novamente."
+          }
+        }
+      }
+    },
     "The multiples disagree. Read each one." : {
       "localizations" : {
         "pt-PT" : {
@@ -1071,6 +1455,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "As zonas semanais, trimestrais e anuais estão incluídas no Pro. A zona mensal continua gratuita."
+          }
+        }
+      }
+    },
+    "What goes into it" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What goes into it"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O que entra no cálculo"
           }
         }
       }
@@ -2913,6 +3313,22 @@
         }
       }
     },
+    "This expense could not be found. Refresh and try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This expense could not be found. Refresh and try again."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível encontrar esta despesa. Atualize e tente novamente."
+          }
+        }
+      }
+    },
     "This export isn't available right now." : {
       "localizations" : {
         "en" : {
@@ -4504,6 +4920,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld%% vs o mês passado"
+          }
+        }
+      }
+    },
+    "“%@” is not a number. Check it and try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is not a number. Check it and try again."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” não é um número. Corrija-o e tente novamente."
           }
         }
       }
@@ -6708,7 +7140,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Costas"
+            "value" : "Voltar"
           }
         }
       }
@@ -8479,7 +8911,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Avaliação básica, rentabilidade, balanço e contexto de 52 semanas para %@ ."
+            "value" : "Avaliação básica, rentabilidade, balanço e contexto de 52 semanas para %@."
           }
         }
       }
@@ -10477,7 +10909,21 @@
     },
     "Enter a valid amount, like 2500 or 2500.50." : {
       "comment" : "A validation message displayed when the user enters an invalid salary.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter a valid amount, like 2500 or 2500.50."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Introduza um valor válido, como 2500 ou 2500,50."
+          }
+        }
+      }
     },
     "Enter a valid monthly budget greater than 0" : {
       "comment" : "A warning message displayed when the user tries to create a budget with an invalid value.",
@@ -10551,7 +10997,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Introduza o código de 6 dígitos enviado para %@ ."
+            "value" : "Introduza o código de 6 dígitos enviado para %@."
           }
         }
       }
@@ -10994,24 +11440,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Relação FCF/Lucro Líquido"
-          }
-        }
-      }
-    },
-    "Fear & Greed" : {
-      "comment" : "A label displayed above the market sentiment gauge.",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fear & Greed"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Medo e Ganância"
           }
         }
       }
@@ -13120,7 +13548,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cotação ao vivo para %@ em %@ . Preço atual, movimento da sessão e intervalo de hoje."
+            "value" : "Cotação ao vivo para %@ em %@. Preço atual, movimento da sessão e intervalo de hoje."
           }
         }
       }
@@ -13310,7 +13738,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Carregar o seu espaço de trabalho"
+            "value" : "A carregar o seu espaço de trabalho"
           }
         }
       }
@@ -14023,7 +14451,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O orçamento mensal será definido como %@ . Inclui salário e rendimento adicional. Pode editar isso posteriormente em Despesas."
+            "value" : "O orçamento mensal será definido como %@. Inclua o salário e rendimentos adicionais. Pode alterá-lo mais tarde em Despesas."
           }
         }
       }
@@ -14781,7 +15209,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sem plano orçamental para %@ . Crie um ou selecione um mês diferente no menu do título."
+            "value" : "Sem plano orçamental para %@. Crie um ou selecione um mês diferente no menu do título."
           }
         }
       }
@@ -18665,7 +19093,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remova %@ de %@ ."
+            "value" : "Remova %@ de %@."
           }
         }
       }
@@ -18684,7 +19112,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Remova %@ do plano %@ para %@ ."
+            "value" : "Remova %@ do plano %@ para %@."
           }
         }
       }
@@ -20281,7 +20709,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Conjunto"
+            "value" : "Definir"
           }
         }
       }
@@ -24808,7 +25236,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "bem vindo de volta"
+            "value" : "Bem-vindo de volta"
           }
         }
       }

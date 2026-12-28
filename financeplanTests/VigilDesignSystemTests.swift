@@ -453,7 +453,7 @@ final class VigilDesignSystemTests: XCTestCase {
     // fails nothing and logs nothing; it just quietly costs a sign-in.
     for path in [
       "financeplan/Features/Auth/VaultMFAVerificationView.swift",
-      "financeplan/ContentView.swift",
+      "financeplan/Features/Auth/AppCoverView.swift",
       "financeplan/Features/UserProfile/ProfileViews/SecurityCodeView.swift",
     ] {
       let src = try source(path)

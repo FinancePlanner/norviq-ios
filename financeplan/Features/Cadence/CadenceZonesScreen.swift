@@ -11,6 +11,7 @@ struct CadenceZonesScreen: View {
   @State private var items: [CadenceListItemDTO]?
   @State private var loadError: String?
   @State private var isOff = false
+  @State private var moodViewModel = MarketMoodViewModel()
 
   var body: some View {
     ScrollView {
@@ -33,6 +34,10 @@ struct CadenceZonesScreen: View {
         .pickerStyle(.segmented)
         .accessibilityIdentifier("cadence.scope")
 
+        if let mood = moodViewModel.mood {
+          MarketMoodLine(mood: mood)
+        }
+
         content
 
         Text("Norviq is a planning and organization tool. Not financial advice.")
@@ -54,7 +59,12 @@ struct CadenceZonesScreen: View {
       loadError = nil
     }
     .task(id: "\(scope.rawValue)#\(store.generation)") { await load(refresh: false) }
-    .refreshable { await load(refresh: true) }
+    .task { await moodViewModel.load() }
+    .refreshable {
+      async let mood: Void = moodViewModel.load()
+      await load(refresh: true)
+      await mood
+    }
   }
 
   @ViewBuilder private var content: some View {
