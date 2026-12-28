@@ -46,7 +46,12 @@ struct MarketsScreen: View {
             MarketsHeatmapCard(tiles: overview.heatmap)
           }
           if !overview.gainers.isEmpty || !overview.losers.isEmpty {
-            MarketsMoversCard(gainers: overview.gainers, losers: overview.losers)
+            MarketsMoversCard(
+              gainers: overview.gainers,
+              losers: overview.losers,
+              // The image is drawn from the heat map's prices.
+              canShare: !overview.heatmap.isEmpty
+            )
           }
           if !newsViewModel.news.isEmpty {
             MacroNewsCard(news: newsViewModel.news)
@@ -148,6 +153,45 @@ extension Color {
   }
 }
 
+// MARK: - Card header
+
+/// Title, detail and share button in one row. Where that would break the title
+/// (long translations, large text), the detail goes below.
+private struct MarketsCardHeader<Detail: View>: View {
+  let title: LocalizedStringResource
+  let share: MarketShareCard?
+  @ViewBuilder let detail: Detail
+
+  var body: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack {
+        titleText.fixedSize()
+        Spacer()
+        detail.fixedSize(horizontal: true, vertical: false)
+        shareButton
+      }
+      VStack(alignment: .leading, spacing: 8) {
+        HStack {
+          titleText
+          Spacer()
+          shareButton
+        }
+        detail
+      }
+    }
+  }
+
+  private var titleText: some View {
+    Text(title).font(.headline)
+  }
+
+  @ViewBuilder private var shareButton: some View {
+    if let share {
+      MarketShareButton(card: share, title: title)
+    }
+  }
+}
+
 // MARK: - Heat-map card
 
 struct MarketsHeatmapCard: View {
@@ -160,10 +204,7 @@ struct MarketsHeatmapCard: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
-      HStack {
-        Text("Heat-map")
-          .font(.headline)
-        Spacer()
+      MarketsCardHeader(title: "Heat-map", share: .heatmap) {
         Text("size = cap · color = today")
           .font(.caption2)
           .foregroundStyle(.secondary)
@@ -244,14 +285,12 @@ private struct MarketsHeatTile: View {
 struct MarketsMoversCard: View {
   let gainers: [MarketMover]
   let losers: [MarketMover]
+  let canShare: Bool
   @State private var showingGainers = true
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
-      HStack {
-        Text("Movers")
-          .font(.headline)
-        Spacer()
+      MarketsCardHeader(title: "Movers", share: canShare ? .movers : nil) {
         Picker("Movers", selection: $showingGainers) {
           Text("Gainers").tag(true)
           Text("Losers").tag(false)
@@ -279,6 +318,13 @@ struct MarketsMoversCard: View {
           }
         }
         .padding(.vertical, 3)
+      }
+
+      if canShare {
+        Text("The shared image shows the biggest moves among the 150 largest US companies.")
+          .font(.caption2)
+          .foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
       }
     }
     .padding()
