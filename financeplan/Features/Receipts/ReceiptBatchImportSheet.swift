@@ -302,11 +302,12 @@ private struct ReceiptLineRows: View {
         .focused($focus, equals: .title)
         .foregroundStyle(line.isIncluded ? AppTheme.Colors.foreground : AppTheme.Colors.secondaryText)
         .accessibilityIdentifier("receiptBatch.title")
+        // Not of the whole row: a tap beside the switch is meant for the switch.
+        .background { rowTarget(for: .title) }
       Toggle("Include \(line.title)", isOn: $line.isIncluded)
         .labelsHidden()
         .accessibilityIdentifier("receiptBatch.include")
     }
-    .background { rowTarget(for: .title) }
     .listRowSeparator(line.isIncluded ? .hidden : .automatic, edges: .bottom)
 
     if line.isIncluded {
