@@ -180,6 +180,9 @@ final class ExpenseFormFields {
   @ObservationIgnored private var fieldCurrency: String?
   /// The date the form showed when the amount was entered.
   @ObservationIgnored private var amountDate: Date
+  /// What budgets were in before a "Yes" that failed, after which the planner
+  /// says it does not know. By month.
+  @ObservationIgnored private var currenciesBeforeFailure: [DateComponents: String] = [:]
   /// The user would rather enter the budget's currency than an exchange rate.
   @ObservationIgnored private var isBudgetCurrencyChosen = false
   /// The two currencies the exchange rate is for.
@@ -342,12 +345,17 @@ final class ExpenseFormFields {
   /// next receipt or the next month's budget is in. Typed before the first scan,
   /// that is the budget's of the month the form showed. Nil when unknown.
   private var typedCurrency: String? {
-    isAmountTyped ? fieldCurrency ?? budgetCurrency(on: amountDate) : nil
+    isAmountTyped ? fieldCurrency ?? enteredCurrency(on: amountDate) : nil
   }
 
   /// The amount the form was opened with comes back when a receipt has no total.
   private func startCurrency(ifNoTotalIn total: String) -> String? {
-    total.isEmpty && !Self.isBlank(start.amountText) && !isAmountTyped ? budgetCurrency(on: startDate) : nil
+    total.isEmpty && !Self.isBlank(start.amountText) && !isAmountTyped ? enteredCurrency(on: startDate) : nil
+  }
+
+  /// The currency of an amount entered under the budget of that month.
+  private func enteredCurrency(on date: Date) -> String? {
+    budgetCurrency(on: date) ?? currenciesBeforeFailure[Self.month(of: date)]
   }
 
   private func budgetCurrency(on date: Date) -> String? {
@@ -388,8 +396,12 @@ final class ExpenseFormFields {
       write("", to: \.amountText, \.amountText)
       amountState = .question(code)
     case let .askBudgetCurrency(code), let .foreign(code):
-      if typedForeign == nil, isBudgetCurrencyChosen || (isAmountTyped && !isReceiptTotal(amountText)) {
-        // Typed in the budget's currency, so there is nothing to convert.
+      // Before the first check, the receipt's own total was copied from it.
+      let isCopied = fieldCurrency == nil && isReceiptTotal(amountText)
+      if typedForeign == nil, isBudgetCurrencyChosen || (isAmountTyped && !isCopied) {
+        // Typed in the budget's currency, so there is nothing to convert. What
+        // the form wrote is not: another month can have brought it back.
+        write("", to: \.amountText, \.amountText)
         currencyNote = .enterAmount(receipt: code, budget: budgetCode ?? "")
         fieldCurrency = budgetCode
         amountState = .budget
@@ -445,6 +457,8 @@ final class ExpenseFormFields {
   func confirmBudgetCurrency() async {
     guard case let .question(code) = amountState, !isAnswering else { return }
     let run = run
+    let month = Self.month(of: currentDate)
+    let before = enteredCurrency(on: currentDate)
     isAnswering = true
     didAnswerFail = false
     do {
@@ -453,6 +467,7 @@ final class ExpenseFormFields {
       isAnswering = false
       settle(.known(MoneyFormatter.resolvedCode(now)))
     } catch {
+      currenciesBeforeFailure[month] = before
       guard run == self.run else { return }
       isAnswering = false
       didAnswerFail = true
@@ -473,6 +488,10 @@ final class ExpenseFormFields {
   }
 
   // MARK: - Helpers
+
+  private static func month(of date: Date) -> DateComponents {
+    Calendar(identifier: .gregorian).dateComponents([.year, .month], from: date)
+  }
 
   /// In `Decimal`, because 1.005 × 100 is 100.49999999999999 in `Double`.
   private static func cents(_ amount: Double, times rate: Double) -> Double? {
