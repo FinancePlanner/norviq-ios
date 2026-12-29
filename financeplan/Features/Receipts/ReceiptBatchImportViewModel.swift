@@ -181,6 +181,12 @@ final class ReceiptBatchImportViewModel {
     self.now = now
   }
 
+  /// Closing the sheet now would lose receipts that were scanned, or are being
+  /// scanned.
+  var hasUnsavedReceipts: Bool {
+    !didCommit && (isScanning || !entries.isEmpty)
+  }
+
   var selectedLineCount: Int {
     entries.reduce(0) { $0 + $1.lines.filter(\.isIncluded).count }
   }

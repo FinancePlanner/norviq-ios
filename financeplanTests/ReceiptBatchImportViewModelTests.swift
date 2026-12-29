@@ -776,6 +776,27 @@ final class ReceiptBatchImportViewModelTests: XCTestCase {
     XCTAssertFalse(model.isScanning)
   }
 
+  func testReceiptsAreUnsavedFromTheScanUntilTheyAreAdded() async {
+    let server = ServerStub()
+    let model = ReceiptBatchImportViewModel(client: server, budget: BudgetStub(["2026-12": "EUR"]), locale: english)
+    XCTAssertFalse(model.hasUnsavedReceipts)
+
+    var duringScan: Bool?
+    server.onScan = { duringScan = model.hasUnsavedReceipts }
+    await model.scan([ScreenshotUploadImage(data: Data("photo".utf8))])
+    XCTAssertEqual(duringScan, true)
+    XCTAssertFalse(model.hasUnsavedReceipts, "Nothing was read")
+
+    server.results = [ReceiptDraftResponse(recognized: true, draft: draft())]
+    await model.scan([ScreenshotUploadImage(data: Data("photo".utf8))])
+    await model.checkBudgets()
+    XCTAssertTrue(model.hasUnsavedReceipts)
+
+    await model.commit()
+    XCTAssertTrue(model.didCommit)
+    XCTAssertFalse(model.hasUnsavedReceipts)
+  }
+
   func testCountsAreInTheRightNumber() async {
     let server = ServerStub()
     let model = await model([draft()], budget: BudgetStub(["2026-12": "EUR"]), server: server)
@@ -857,6 +878,7 @@ private final class ServerStub: ReceiptBatchServicing {
 
   var results: [ReceiptDraftResponse] = []
   var answer = ReceiptImportCommitResponse(imported: 1, skipped: 0, failed: 0)
+  var onScan: () -> Void = {}
   private(set) var scannedImages: [Int] = []
   private(set) var commits = 0
   private(set) var sent: [ReceiptImportItem] = []
@@ -866,6 +888,7 @@ private final class ServerStub: ReceiptBatchServicing {
 
   func scanBatch(_ images: [ScreenshotUploadImage]) async throws -> ReceiptBatchScanResponse {
     scannedImages.append(images.count)
+    onScan()
     return ReceiptBatchScanResponse(results: results)
   }
 

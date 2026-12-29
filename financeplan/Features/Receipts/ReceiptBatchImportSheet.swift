@@ -112,6 +112,8 @@ struct ReceiptBatchImportSheet: View {
         .ignoresSafeArea()
       }
     }
+    // Pulling the keyboard down at the top of the list would close it too.
+    .interactiveDismissDisabled(viewModel.hasUnsavedReceipts)
   }
 
   // MARK: - Photos
