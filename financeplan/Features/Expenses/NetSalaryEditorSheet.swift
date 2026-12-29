@@ -105,7 +105,8 @@ struct BudgetProblemBanner: View {
   let problem: MonthlyBudgetEditor.Problem
 
   var body: some View {
-    FormErrorBanner(message: problem.message)
+    // Any larger and it covers the fields that it asks to check.
+    FormErrorBanner(message: problem.message, maximumTextSize: .accessibility1)
       .fixedSize(horizontal: false, vertical: true)
       .padding(.horizontal, 20)
       .padding(.bottom, 8)

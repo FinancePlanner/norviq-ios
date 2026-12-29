@@ -110,6 +110,14 @@ public struct TypographyStyle {
     TypographyFontCache.shared.font(for: self)
   }
 
+  /// `font`, but no larger than at `limit`. `.dynamicTypeSize` is not enough:
+  /// the font follows the device's setting.
+  func font(upTo limit: DynamicTypeSize) -> Font {
+    let limit = UIContentSizeCategory(limit)
+    guard UITraitCollection.current.preferredContentSizeCategory > limit else { return font }
+    return Font(uiFont(compatibleWith: UITraitCollection(preferredContentSizeCategory: limit)))
+  }
+
   /// Builds the font from scratch. Only `TypographyFontCache` should call this.
   fileprivate var uncachedFont: Font {
     Font(uiFont())
