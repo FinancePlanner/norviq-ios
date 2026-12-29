@@ -82,7 +82,7 @@ final class ReceiptScanStringsTests: XCTestCase {
   func testAnUnnamedReceiptHasAPortugueseTitle() {
     let draft = ReceiptDraft(total: 5, taxId: "500000001", confidence: 1, source: .qr)
     let fill = ReceiptFormFill(
-      ReceiptScan(draft: draft, suggestion: nil), budgetCurrency: "EUR", locale: Locale(identifier: "pt_PT")
+      ReceiptScan(draft: draft, suggestion: nil), locale: Locale(identifier: "pt_PT")
     )
     XCTAssertEqual(fill.title, "Recibo · 500000001")
   }

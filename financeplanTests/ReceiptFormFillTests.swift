@@ -51,13 +51,13 @@ final class ReceiptFormFillTests: XCTestCase {
 
   func testTotalRoundTrips() {
     for locale in [portuguese, english] {
-      let fill = ReceiptFormFill(scan(total: 1234.5), budgetCurrency: "EUR", locale: locale)
+      let fill = ReceiptFormFill(scan(total: 1234.5), locale: locale)
       XCTAssertEqual(MoneyInputParser.parse(fill.amountText, locale: locale), 1234.5, "\(fill.amountText) in \(locale.identifier)")
     }
     // Record Spend filters its amount field. A text that this changed would count as typed.
     for total in [1234.5, 0.05, 12.345] {
       for locale in [portuguese, english] {
-        let text = ReceiptFormFill(scan(total: total), budgetCurrency: "EUR", locale: locale).amountText
+        let text = ReceiptFormFill(scan(total: total), locale: locale).amountText
         XCTAssertEqual(MoneyInputParser.filtered(text, locale: locale), text, locale.identifier)
       }
     }
@@ -65,34 +65,23 @@ final class ReceiptFormFillTests: XCTestCase {
 
   func testATotalThatIsNoSpendingFillsNothing() {
     for total in [nil, 0, -5] as [Double?] {
-      XCTAssertEqual(ReceiptFormFill(scan(total: total), budgetCurrency: "EUR", locale: english).amountText, "")
+      XCTAssertEqual(ReceiptFormFill(scan(total: total), locale: english).amountText, "")
     }
-  }
-
-  func testForeignReceipt() {
-    func foreign(_ receipt: String?, _ budget: String?) -> String? {
-      ReceiptFormFill(scan(currency: receipt), budgetCurrency: budget, locale: english).foreignCurrency
-    }
-    XCTAssertEqual(foreign("USD", "EUR"), "USD")
-    XCTAssertEqual(foreign("usd ", "EUR"), "USD")
-    XCTAssertNil(foreign("EUR", "eur"))
-    XCTAssertNil(foreign(nil, "EUR"))
-    XCTAssertNil(foreign("USD", nil))
   }
 
   func testNoMerchantUsesTaxID() {
-    let named = ReceiptFormFill(scan(merchant: nil, taxId: "500000001"), budgetCurrency: "EUR", locale: english)
+    let named = ReceiptFormFill(scan(merchant: nil, taxId: "500000001"), locale: english)
     XCTAssertEqual(named.title, "Receipt · 500000001")
-    XCTAssertEqual(ReceiptFormFill(scan(merchant: " "), budgetCurrency: "EUR", locale: english).title, "Receipt")
+    XCTAssertEqual(ReceiptFormFill(scan(merchant: " "), locale: english).title, "Receipt")
   }
 
   func testSuggestionFills() async throws {
-    let fill = ReceiptFormFill(scan(suggestion: past), budgetCurrency: "EUR", locale: english)
+    let fill = ReceiptFormFill(scan(suggestion: past), locale: english)
     XCTAssertEqual(fill.pillar, .fun)
     XCTAssertEqual(fill.categoryId, "c1")
     XCTAssertEqual(fill.categoryName, "Snacks")
 
-    let plain = ReceiptFormFill(scan(), budgetCurrency: "EUR", locale: english)
+    let plain = ReceiptFormFill(scan(), locale: english)
     XCTAssertNil(plain.pillar)
     XCTAssertNil(plain.categoryId)
     let form = try fields(BudgetStub("EUR"), pillar: .futureYou)
@@ -107,8 +96,8 @@ final class ReceiptFormFillTests: XCTestCase {
       ReceiptLineItem(description: "Bread", amount: 1.2)
     ]
     let scan = scan(items: items)
-    XCTAssertEqual(ReceiptFormFill(scan, budgetCurrency: "EUR", locale: english).notes, "2 × Milk 1.98\nBread 1.20")
-    XCTAssertEqual(ReceiptFormFill(scan, budgetCurrency: "EUR", locale: portuguese).notes, "2 × Milk 1,98\nBread 1,20")
+    XCTAssertEqual(ReceiptFormFill(scan, locale: english).notes, "2 × Milk 1.98\nBread 1.20")
+    XCTAssertEqual(ReceiptFormFill(scan, locale: portuguese).notes, "2 × Milk 1,98\nBread 1,20")
 
     let others = self.scan(items: [
       ReceiptLineItem(description: " Bread ", amount: 1.2, quantity: 1),
@@ -116,18 +105,18 @@ final class ReceiptFormFillTests: XCTestCase {
       ReceiptLineItem(description: "TV", amount: 12_345.6)
     ])
     XCTAssertEqual(
-      ReceiptFormFill(others, budgetCurrency: "EUR", locale: portuguese).notes,
+      ReceiptFormFill(others, locale: portuguese).notes,
       "Bread 1,20\n0,35 × Apples 0,70\nTV 12345,60"
     )
   }
 
   func testNoItemsNoNotes() {
-    XCTAssertNil(ReceiptFormFill(scan(source: .qr), budgetCurrency: "EUR", locale: english).notes)
+    XCTAssertNil(ReceiptFormFill(scan(source: .qr), locale: english).notes)
   }
 
   func testReceiptDateInSaoPaulo() throws {
     let zone = try XCTUnwrap(TimeZone(identifier: "America/Sao_Paulo"))
-    let fill = ReceiptFormFill(scan(date: "2026-12-28"), budgetCurrency: "EUR", locale: english, timeZone: zone)
+    let fill = ReceiptFormFill(scan(date: "2026-12-28"), locale: english, timeZone: zone)
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = zone
     // Noon there: the day is then the same with any clock change.
@@ -138,12 +127,12 @@ final class ReceiptFormFillTests: XCTestCase {
   func testMissingDateIsToday() throws {
     let now = try day(2026, 12, 28)
     for date in [nil, "", "28/12/2026", "2026-02-30", "2026-12"] as [String?] {
-      XCTAssertEqual(ReceiptFormFill(scan(date: date), budgetCurrency: "EUR", locale: english, now: now).occurredOn, now, date ?? "nil")
+      XCTAssertEqual(ReceiptFormFill(scan(date: date), locale: english, now: now).occurredOn, now, date ?? "nil")
     }
   }
 
   func testMetadataKeepsTheReceipt() {
-    let metadata = ReceiptFormFill(scan(taxId: "500000001", source: .qr), budgetCurrency: "EUR", locale: english).metadata
+    let metadata = ReceiptFormFill(scan(taxId: "500000001", source: .qr), locale: english).metadata
     XCTAssertEqual(metadata, ExpenseReceiptMetadata(
       source: .qr, merchant: "Shop", taxIdentifier: "500000001", issuedOn: "2026-12-20", currency: "EUR", total: 12.3
     ))
@@ -256,10 +245,12 @@ final class ReceiptFormFillTests: XCTestCase {
   func testAsksOnlyForUSDBudgets() {
     XCTAssertEqual(ReceiptCurrencyCheck.resolve(receipt: "EUR", budget: "EUR"), .same)
     XCTAssertEqual(ReceiptCurrencyCheck.resolve(receipt: " eur", budget: "EUR"), .same)
+    XCTAssertEqual(ReceiptCurrencyCheck.resolve(receipt: "EUR", budget: "eur"), .same)
     XCTAssertEqual(ReceiptCurrencyCheck.resolve(receipt: nil, budget: "EUR"), .same)
     XCTAssertEqual(ReceiptCurrencyCheck.resolve(receipt: nil, budget: "USD"), .same)
     XCTAssertEqual(ReceiptCurrencyCheck.resolve(receipt: "EUR", budget: "USD"), .askBudgetCurrency("EUR"))
     XCTAssertEqual(ReceiptCurrencyCheck.resolve(receipt: "USD", budget: "EUR"), .foreign("USD"))
+    XCTAssertEqual(ReceiptCurrencyCheck.resolve(receipt: "usd ", budget: "eur"), .foreign("USD"))
     XCTAssertEqual(ReceiptCurrencyCheck.resolve(receipt: "EUR", budget: "GBP"), .foreign("EUR"))
     XCTAssertEqual(ReceiptCurrencyCheck.resolve(receipt: "EUR", budget: nil), .noBudget("EUR"))
     // Not a code the budget could be changed to.
@@ -286,6 +277,19 @@ final class ReceiptFormFillTests: XCTestCase {
     XCTAssertNil(form.savedAmount)
     await fill(form, scan(total: 7))
     XCTAssertEqual(form.savedAmount, .init(amount: 7))
+  }
+
+  /// One yen is less than a cent. The form still says what it would be saved as.
+  func testAnAmountThatConvertsToNothingCannotBeSaved() async throws {
+    let form = try fields(BudgetStub("EUR"))
+    await fill(form, scan(total: 1, currency: "JPY"))
+    XCTAssertFalse(form.canSaveAmount)
+    form.exchangeRateText = "0.001"
+    XCTAssertEqual(form.savedAmount?.amount, 0)
+    XCTAssertFalse(form.canSaveAmount)
+    form.exchangeRateText = "0.006"
+    XCTAssertEqual(form.savedAmount?.amount, 0.01)
+    XCTAssertTrue(form.canSaveAmount)
   }
 
   func testAReceiptWithoutABudgetFillsTheTotal() async throws {

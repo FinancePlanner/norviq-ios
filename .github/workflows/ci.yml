@@ -283,6 +283,7 @@ jobs:
             -only-testing:financeplanTests/ReceiptScanStringsTests \
             -only-testing:financeplanTests/ExpensesHTTPClientTests \
             -only-testing:financeplanTests/BudgetPlannerViewModelTests \
+            -only-testing:financeplanTests/AppCoverControllerTests \
             -parallel-testing-enabled NO \
             -quiet
 

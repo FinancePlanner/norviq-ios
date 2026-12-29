@@ -142,6 +142,13 @@ final class ExpenseFormFields {
     return SavedAmount(amount: converted, foreignAmount: amount, foreignCurrency: code, exchangeRate: rate)
   }
 
+  /// False also for a foreign amount that converts to 0.00, which `savedAmount`
+  /// still has: the form shows it, and so says why it cannot be saved.
+  var canSaveAmount: Bool {
+    guard let savedAmount else { return false }
+    return savedAmount.foreignAmount == nil || savedAmount.amount > 0
+  }
+
   // MARK: - Private state
 
   private enum BudgetAnswer: Equatable {
@@ -271,7 +278,7 @@ final class ExpenseFormFields {
   private func check() async {
     run += 1
     let run = run
-    let fill = pendingScan.map { ReceiptFormFill($0.scan, budgetCurrency: nil, locale: locale) }
+    let fill = pendingScan.map { ReceiptFormFill($0.scan, locale: locale) }
     let date = isDateChosen ? currentDate : fill?.occurredOn ?? currentDate
     let total = fill?.amountText ?? receiptTotal
     let isKnown = await lookUpEnteredCurrency(ifNoTotalIn: total, unlessIn: date)
