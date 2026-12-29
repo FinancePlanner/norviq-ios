@@ -7,6 +7,9 @@ import StockPlanShared
 @Observable @MainActor
 final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimelineStoreProtocol {
   private(set) var monthlySnapshots: [MonthlyBudgetSnapshot] = []
+  /// Budgets whose change of currency failed, and may have been saved even so.
+  /// The last known one is still shown, but a scan asks the server.
+  private var uncertainCurrencies: Set<UUID> = []
   private(set) var activities: [BudgetActivity] = []
   private(set) var monthlySummaries: [BudgetMonthSummary] = []
   private(set) var yearlySummaries: [BudgetYearSummary] = []
@@ -137,6 +140,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
             logger.warning("Recurring templates failed: \(error.localizedDescription)")
             self.recurringTemplates = []
           }
+          self.uncertainCurrencies = []
           self.monthlySnapshots = mapSnapshots(
             snapshots: fetchedSnapshots,
             items: fetchedItems,
@@ -1358,7 +1362,8 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
 
 extension BudgetPlannerViewModel: ReceiptBudgetProviding {
   func knownBudgetCurrency(on date: Date) -> String? {
-    MoneyFormatter.resolvedCode(snapshot(for: date)?.currencyCode)
+    guard let budget = snapshot(for: date), !uncertainCurrencies.contains(budget.id) else { return nil }
+    return MoneyFormatter.resolvedCode(budget.currencyCode)
   }
 
   func lookUpBudgetCurrency(on date: Date, fresh: Bool) async throws -> String? {
@@ -1383,24 +1388,18 @@ extension BudgetPlannerViewModel: ReceiptBudgetProviding {
       }
       return budget?.currencyCode
     } catch {
-      // The change may have been saved even so. What the planner knew is not
-      // certain any more, so the next scan asks the server.
-      if let budget = snapshot(for: date) ?? monthlySnapshots.last { setCurrency(nil, on: budget.monthStart) }
+      if let budget = snapshot(for: date) ?? monthlySnapshots.last { uncertainCurrencies.insert(budget.id) }
       throw error
     }
   }
 
   /// It can be another month's than the one that was asked for.
   private func setCurrency(of budget: BudgetSnapshotResponse) {
-    guard let monthStart = parseDayString(budget.monthStart) else { return }
-    setCurrency(budget.currencyCode, on: monthStart)
-  }
-
-  private func setCurrency(_ code: String?, on date: Date) {
-    guard let index = monthlySnapshots.firstIndex(where: {
-      calendar.isDate($0.monthStart, equalTo: date, toGranularity: .month)
+    guard let monthStart = parseDayString(budget.monthStart), let index = monthlySnapshots.firstIndex(where: {
+      calendar.isDate($0.monthStart, equalTo: monthStart, toGranularity: .month)
     }) else { return }
-    monthlySnapshots[index].currencyCode = code
+    monthlySnapshots[index].currencyCode = budget.currencyCode
+    uncertainCurrencies.remove(monthlySnapshots[index].id)
   }
 }
 
