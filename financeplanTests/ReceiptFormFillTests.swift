@@ -686,6 +686,21 @@ final class ReceiptFormFillTests: XCTestCase {
     }
   }
 
+  /// The amount the form was opened with comes back, and "45.00" is no other number.
+  func testAnOpenedAmountKeepsItsCurrencyInAMonthWithoutABudget() async throws {
+    let budget = BudgetStub(december: "EUR", november: "USD")
+    let form = try fields(budget, amountText: "45")
+    await fill(form, scan(total: nil, currency: "USD"))
+    form.occurredOn = try day(2026, 9, 30)
+    await form.checkBudget()
+    XCTAssertEqual(form.amountText, "45")
+    form.amountText = "45.00"
+    form.occurredOn = try day(2026, 11, 30)
+    await form.checkBudget()
+    XCTAssertEqual(form.amountState, .foreign("EUR"))
+    XCTAssertNil(form.savedAmount)
+  }
+
   func testANewNumberWithoutABudgetOrAReceiptCurrencyIsLeftAlone() async throws {
     // Without a scan nothing is asked.
     let unscanned = try fields(BudgetStub(december: "EUR", november: "GBP"))
@@ -1070,6 +1085,40 @@ final class ReceiptFormFillTests: XCTestCase {
     XCTAssertNil(third.amountCurrency)
     XCTAssertEqual(third.amountText, "")
     XCTAssertNil(third.savedAmount)
+  }
+
+  /// After a failed "Yes" and a failed reload nobody knows what the budget is in.
+  func testAnUnknownBudgetAfterAFailedYesAsksForNoRate() async throws {
+    let budget = BudgetStub(december: "USD", november: "GBP")
+    let form = try fields(budget)
+    form.amountText = "21"
+    await fill(form, scan())
+    budget.patchError = URLError(.timedOut)
+    await form.confirmBudgetCurrency()
+    budget.loadError = URLError(.timedOut)
+    await form.declineBudgetCurrency()
+    XCTAssertEqual(form.amountState, .budget)
+    XCTAssertEqual(form.currencyNote, .unchecked("EUR"))
+    XCTAssertEqual(form.savedAmount, .init(amount: 21))
+    // In another month it is what it was typed in: dollars.
+    budget.loadError = nil
+    form.occurredOn = try day(2026, 11, 30)
+    await form.checkBudget()
+    XCTAssertEqual(form.amountState, .foreign("USD"))
+
+    // Typed after the failure, when the budget was in euros already.
+    let changed = BudgetStub(december: "USD", november: "EUR")
+    let blank = try fields(changed)
+    await fill(blank, scan())
+    changed.losesAnswer = true
+    await blank.confirmBudgetCurrency()
+    changed.loadError = URLError(.timedOut)
+    await blank.declineBudgetCurrency()
+    blank.amountText = "21"
+    changed.loadError = nil
+    blank.occurredOn = try day(2026, 11, 30)
+    await blank.checkBudget()
+    XCTAssertEqual(blank.savedAmount, .init(amount: 21))
   }
 }
 
