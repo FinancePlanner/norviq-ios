@@ -915,7 +915,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
       notifyDataDidChange()
       return true
     } catch {
-      let message = "Could not record spend: \(error.localizedDescription)"
+      let message = String(localized: "Could not record spend: \(error.localizedDescription)")
       self.errorMessage = message
       logger.error("Expense create failed: \(error.localizedDescription, privacy: .public)")
       return false

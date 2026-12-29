@@ -9718,6 +9718,22 @@
     "Could not read" : {
 
     },
+    "Could not record spend: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not record spend: %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível registar a despesa: %@"
+          }
+        }
+      }
+    },
     "Could not save alert policy" : {
 
     },

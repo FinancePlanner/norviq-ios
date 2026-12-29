@@ -41,6 +41,11 @@ final class ReceiptScanStringsTests: XCTestCase {
     for source in Self.sources {
       texts.formUnion(Self.texts(in: try String(contentsOf: repo.appending(path: "financeplan/\(source)"), encoding: .utf8)))
     }
+    // Quick Add shows the planner's own message when saving fails.
+    let planner = repo.appending(path: "financeplan/Features/Expenses/BudgetPlannerViewModel.swift")
+    let message = #"String(localized: "Could not record spend: \("#
+    XCTAssertTrue(try String(contentsOf: planner, encoding: .utf8).contains(message), "The message is not localized")
+    texts.insert("Could not record spend: §")
     // Guards against a reader that silently finds nothing.
     XCTAssertGreaterThan(texts.count, 35)
     XCTAssertTrue(texts.contains("Is your budget in §?"), "Interpolations are not read")
