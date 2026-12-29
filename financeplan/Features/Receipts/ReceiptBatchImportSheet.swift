@@ -289,7 +289,7 @@ private struct ReceiptLineRows: View {
       TextField("Description", text: $line.title, axis: .vertical)
         .lineLimit(1...3)
         .frame(minHeight: 44)
-        .foregroundStyle(line.isIncluded ? Color.primary : AppTheme.Colors.secondaryText)
+        .foregroundStyle(line.isIncluded ? AppTheme.Colors.foreground : AppTheme.Colors.secondaryText)
         .accessibilityIdentifier("receiptBatch.title")
       Toggle("Include \(line.title)", isOn: $line.isIncluded)
         .labelsHidden()

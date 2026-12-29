@@ -1,5 +1,6 @@
 import Foundation
 import StockPlanShared
+import UIKit
 import XCTest
 
 @testable import financeplan
@@ -400,7 +401,7 @@ final class ReceiptBatchImportViewModelTests: XCTestCase {
     let budget = BudgetStub(["2026-12": "USD"])
     let server = ServerStub()
     let model = await model(
-      [draft("No currency", currency: nil), draft("No budget", date: "2026-10-02"), draft("Same", currency: "usd ")],
+      [draft("No currency", currency: nil, date: "2026-09-02"), draft("No budget", date: "2026-10-02"), draft("Same", currency: "usd ")],
       budget: budget, server: server
     )
     XCTAssertNil(model.question)
@@ -472,7 +473,10 @@ final class ReceiptBatchImportViewModelTests: XCTestCase {
     let budget = BudgetStub(["2026-12": "EUR"])
     let model = await model([draft("A"), draft("B"), draft("C")], budget: budget, server: server)
     server.results = [ReceiptDraftResponse(recognized: true, draft: draft("D"))]
-    await model.scanCaptured([Data("bad".utf8), Data("page".utf8), Data("page".utf8)])
+    let page = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).jpegData(withCompressionQuality: 1) { context in
+      context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+    }
+    await model.scanCaptured([Data("bad".utf8), page, page])
     XCTAssertEqual(server.scannedImages.last, 1)
     XCTAssertEqual(model.entries.map(\.merchant), ["A", "B", "C", "D"])
     XCTAssertEqual(model.warnings, [
