@@ -155,6 +155,11 @@ final class ExpensesSmokeTests: XCTestCase {
   private func replaceText(_ old: String, with new: String, in field: XCUIElement) {
     field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
     field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + new)
+    // On a loaded Mac the last keys arrive after `typeText` returns, and Save
+    // would take what is there. An empty field reports its placeholder.
+    let isReplaced = NSPredicate(format: "value == %@ OR (%@ == '' AND value == placeholderValue)", new, new)
+    let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: isReplaced, object: field)], timeout: 20)
+    XCTAssertEqual(result, .completed, "The field shows \(field.value ?? "nothing") instead of \"\(new)\"")
   }
 
   /// Swipes the row and confirms.
