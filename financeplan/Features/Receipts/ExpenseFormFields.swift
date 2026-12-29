@@ -42,7 +42,9 @@ final class ExpenseFormFields {
   // MARK: - Fields
 
   var title: String
-  var amountText: String
+  var amountText: String {
+    didSet { if amountText != oldValue { amountDate = currentDate } }
+  }
   var notes: String
   /// How much one unit of the receipt's currency is in the budget's.
   var exchangeRateText = ""
@@ -105,7 +107,7 @@ final class ExpenseFormFields {
   /// The currency of the budget the expense is saved to. Nil when unknown.
   var budgetCurrency: String? {
     switch budgetAnswer {
-    case nil: MoneyFormatter.resolvedCode(budget.knownBudgetCurrency(on: currentDate))
+    case nil: budgetCurrency(on: currentDate)
     case let .known(code): code
     case .unavailable: nil
     }
@@ -162,6 +164,7 @@ final class ExpenseFormFields {
 
   /// What the form started with: a scan without a value goes back to it.
   @ObservationIgnored private let start: Texts
+  @ObservationIgnored private let startDate: Date
   @ObservationIgnored private let startPillar: BudgetPillar
   @ObservationIgnored private let startCategoryId: String?
   /// What the form or the last scan wrote. A text that differs is the user's.
@@ -173,8 +176,10 @@ final class ExpenseFormFields {
   /// The total of the last receipt, in its own currency.
   @ObservationIgnored private var receiptTotal = ""
   /// The currency of the number in the amount field, as of the last check. Nil
-  /// when unknown, which without a scan means the budget's.
+  /// before the first one, and when it was not found out.
   @ObservationIgnored private var fieldCurrency: String?
+  /// The date the form showed when the amount was entered.
+  @ObservationIgnored private var amountDate: Date
   /// The user would rather enter the budget's currency than an exchange rate.
   @ObservationIgnored private var isBudgetCurrencyChosen = false
   /// The two currencies the exchange rate is for.
@@ -203,6 +208,8 @@ final class ExpenseFormFields {
     currentCategoryId = categoryId
     currentDate = occurredOn
     start = Texts(title: title, amountText: amountText, notes: notes)
+    startDate = occurredOn
+    amountDate = occurredOn
     startPillar = pillar
     startCategoryId = categoryId
     written = start
@@ -254,9 +261,10 @@ final class ExpenseFormFields {
     let run = run
     let fill = pendingScan.map { ReceiptFormFill($0.scan, budgetCurrency: nil, locale: locale) }
     let date = isDateChosen ? currentDate : fill?.occurredOn ?? currentDate
-    let currency = typedCurrency ?? MoneyFormatter.resolvedCode((fill?.metadata ?? receiptMetadata)?.currency)
+    let currency = typedCurrency ?? startCurrency(ifNoTotalIn: fill?.amountText ?? receiptTotal)
+      ?? MoneyFormatter.resolvedCode((fill?.metadata ?? receiptMetadata)?.currency)
 
-    // A receipt that names no currency needs no budget to compare with.
+    // Without any currency there is nothing to compare the budget with.
     let answer: BudgetAnswer? = currency == nil ? nil : await lookUp(on: date, fresh: false)
     guard run == self.run else { return }
     // The form went away or shows the camera again, and calls again when it is back.
@@ -331,9 +339,19 @@ final class ExpenseFormFields {
   }
 
   /// An amount the user typed stays in the currency it was typed in, whatever the
-  /// next receipt or the next month's budget is in.
+  /// next receipt or the next month's budget is in. Typed before the first scan,
+  /// that is the budget's of the month the form showed. Nil when unknown.
   private var typedCurrency: String? {
-    isAmountTyped ? fieldCurrency : nil
+    isAmountTyped ? fieldCurrency ?? budgetCurrency(on: amountDate) : nil
+  }
+
+  /// The amount the form was opened with comes back when a receipt has no total.
+  private func startCurrency(ifNoTotalIn total: String) -> String? {
+    total.isEmpty && !Self.isBlank(start.amountText) && !isAmountTyped ? budgetCurrency(on: startDate) : nil
+  }
+
+  private func budgetCurrency(on date: Date) -> String? {
+    MoneyFormatter.resolvedCode(budget.knownBudgetCurrency(on: date))
   }
 
   private var receiptCurrency: String? {
@@ -386,6 +404,9 @@ final class ExpenseFormFields {
   /// budget, its own.
   private func useBudgetCurrency(_ currency: String?) {
     write(receiptTotal.isEmpty ? start.amountText : receiptTotal, to: \.amountText, \.amountText)
+    if let start = startCurrency(ifNoTotalIn: receiptTotal), budgetAnswer != .known(nil), start != budgetCurrency {
+      return useForeignCurrency(start)
+    }
     fieldCurrency = currency
     amountState = .budget
   }
@@ -401,15 +422,16 @@ final class ExpenseFormFields {
   /// The way back from an exchange rate: the user enters the amount in the
   /// budget's currency. Holds until the next receipt.
   func enterAmountInBudgetCurrency() {
-    guard case let .foreign(code) = amountState else { return }
+    guard case .foreign = amountState else { return }
     isBudgetCurrencyChosen = true
     amountText = ""
     written.amountText = ""
     exchangeRateText = ""
     fieldCurrency = budgetCurrency
     amountState = .budget
-    let receipt = receiptCurrency ?? code
-    currencyNote = budgetCurrency.map { .enterAmount(receipt: receipt, budget: $0) } ?? .unchecked(receipt)
+    currencyNote = receiptCurrency.map { receipt in
+      budgetCurrency.map { .enterAmount(receipt: receipt, budget: $0) } ?? .unchecked(receipt)
+    }
   }
 
   private func isReceiptTotal(_ text: String) -> Bool {

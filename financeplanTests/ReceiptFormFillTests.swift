@@ -553,6 +553,149 @@ final class ReceiptFormFillTests: XCTestCase {
     XCTAssertEqual(form.savedAmount, .init(amount: 2), "The first month's budget was used")
   }
 
+  // MARK: - An amount from before the first scan
+
+  func testAnAmountTypedBeforeAScanKeepsTheCurrencyOfItsMonth() async throws {
+    let form = try fields(BudgetStub(december: "EUR", november: "GBP"))
+    form.amountText = "9.99"
+    await fill(form, scan(total: 11, currency: "GBP", date: "2026-11-03"))
+    XCTAssertEqual(form.amountText, "9.99")
+    XCTAssertEqual(form.amountState, .foreign("EUR"))
+    XCTAssertEqual(form.budgetCurrency, "GBP")
+    XCTAssertNil(form.savedAmount)
+    form.exchangeRateText = "0.5"
+    XCTAssertEqual(form.savedAmount, .init(amount: 5, foreignAmount: 9.99, foreignCurrency: "EUR", exchangeRate: 0.5))
+    // The way out.
+    form.enterAmountInBudgetCurrency()
+    form.amountText = "8"
+    XCTAssertEqual(form.savedAmount, .init(amount: 8))
+  }
+
+  func testAnAmountTypedBeforeAScanWithoutACurrencyKeepsItsOwn() async throws {
+    let form = try fields(BudgetStub(december: "EUR", november: "GBP"))
+    form.amountText = "9.99"
+    await fill(form, scan(currency: nil, date: "2026-11-03"))
+    XCTAssertEqual(form.amountState, .foreign("EUR"))
+    XCTAssertNil(form.savedAmount)
+  }
+
+  /// The user moves the date first, and the scan does not move it back.
+  func testTheMonthInWhichTheAmountWasTypedCounts() async throws {
+    let moved = try fields(BudgetStub(december: "EUR", november: "GBP"))
+    moved.amountText = "9.99"
+    moved.occurredOn = try day(2026, 11, 30)
+    XCTAssertEqual(moved.savedAmount, .init(amount: 9.99))
+    await fill(moved, scan(currency: "GBP"))
+    XCTAssertEqual(moved.amountState, .foreign("EUR"))
+    XCTAssertNil(moved.savedAmount)
+
+    let corrected = try fields(BudgetStub(december: "EUR", november: "GBP"))
+    corrected.amountText = "9.99"
+    corrected.occurredOn = try day(2026, 11, 30)
+    corrected.amountText = "9"
+    await fill(corrected, scan(currency: "GBP"))
+    XCTAssertEqual(corrected.savedAmount, .init(amount: 9))
+  }
+
+  func testALaterDateAsksForTheRateOfAnAmountTypedBeforeTheScan() async throws {
+    let form = try fields(BudgetStub(december: "EUR", november: "GBP"))
+    form.amountText = "9.99"
+    await fill(form, scan())
+    XCTAssertEqual(form.savedAmount, .init(amount: 9.99))
+    form.occurredOn = try day(2026, 11, 30)
+    await form.checkBudget()
+    XCTAssertEqual(form.amountState, .foreign("EUR"))
+    XCTAssertNil(form.savedAmount)
+    form.occurredOn = try day(2026, 12, 28)
+    await form.checkBudget()
+    XCTAssertEqual(form.savedAmount, .init(amount: 9.99))
+  }
+
+  func testAScanInTheSameMonthNeedsNoRateForATypedAmount() async throws {
+    for receipt in ["EUR", "GBP", nil] as [String?] {
+      let form = try fields(BudgetStub(december: "EUR", november: "GBP"))
+      form.amountText = "9.99"
+      await fill(form, scan(total: 11, currency: receipt, date: "2026-12-03"))
+      XCTAssertEqual(form.savedAmount, .init(amount: 9.99), receipt ?? "no currency")
+    }
+    // "Yes" says that the budget was in euros all along, and so was the amount.
+    let form = try fields(BudgetStub(december: "USD", november: nil))
+    form.amountText = "5"
+    await fill(form, scan())
+    XCTAssertEqual(form.amountState, .question("EUR"))
+    await form.confirmBudgetCurrency()
+    XCTAssertEqual(form.savedAmount, .init(amount: 5))
+  }
+
+  /// Nobody knows what the amount was in: it counts as the new month's.
+  func testAnAmountTypedInAMonthWithAnUnknownCurrencyNeedsNoRate() async throws {
+    let noBudget = BudgetStub(december: nil, november: "GBP")
+    let notLoaded = BudgetStub(december: "EUR", november: "GBP")
+    notLoaded.isLoaded = false
+    for (budget, name) in [(noBudget, "no budget"), (notLoaded, "not loaded")] {
+      let same = try fields(budget)
+      same.amountText = "9.99"
+      await fill(same, scan(total: 11, currency: "GBP", date: "2026-11-03"))
+      XCTAssertEqual(same.savedAmount, .init(amount: 9.99), name)
+      XCTAssertNil(same.currencyNote, name)
+
+      let foreign = try fields(budget)
+      foreign.amountText = "9.99"
+      await fill(foreign, scan(total: 11, currency: "USD", date: "2026-11-03"))
+      XCTAssertEqual(foreign.savedAmount, .init(amount: 9.99), name)
+      XCTAssertEqual(foreign.currencyNote, .enterAmount(receipt: "USD", budget: "GBP"), name)
+    }
+  }
+
+  func testAFormWithoutAScanNeverAsksForARate() async throws {
+    let form = try fields(BudgetStub(december: "EUR", november: "GBP"))
+    form.amountText = "9.99"
+    form.occurredOn = try day(2026, 11, 30)
+    XCTAssertEqual(form.budgetCheckID, 0)
+    await form.checkBudget()
+    XCTAssertEqual(form.amountState, .budget)
+    XCTAssertEqual(form.amountCurrency, "GBP")
+    XCTAssertEqual(form.savedAmount, .init(amount: 9.99))
+
+    let opened = try fields(BudgetStub(december: "EUR", november: "GBP"), amountText: "45")
+    opened.occurredOn = try day(2026, 11, 30)
+    await opened.checkBudget()
+    XCTAssertEqual(opened.savedAmount, .init(amount: 45))
+  }
+
+  /// A saved or recurring expense opened in the form, then a scan.
+  func testAnOpenedExpenseKeepsItsCurrencyAfterAScan() async throws {
+    func opened() throws -> ExpenseFormFields {
+      try fields(BudgetStub(december: "EUR", november: "GBP"), title: "Internet", amountText: "45")
+    }
+    // The receipt's total takes the place of the amount.
+    let replaced = try opened()
+    await fill(replaced, scan(total: 31.5, currency: "GBP", date: "2026-11-03"))
+    XCTAssertEqual(replaced.savedAmount, .init(amount: 31.5))
+
+    // A receipt without a total leaves it: those are euros.
+    for receipt in ["GBP", nil] as [String?] {
+      let kept = try opened()
+      await fill(kept, scan(total: nil, currency: receipt, date: "2026-11-03"))
+      XCTAssertEqual(kept.amountText, "45", receipt ?? "no currency")
+      XCTAssertEqual(kept.amountState, .foreign("EUR"), receipt ?? "no currency")
+      XCTAssertNil(kept.savedAmount, receipt ?? "no currency")
+      kept.occurredOn = try day(2026, 12, 3)
+      await kept.checkBudget()
+      if receipt == nil { XCTAssertEqual(kept.savedAmount, .init(amount: 45)) }
+    }
+
+    let sameMonth = try opened()
+    await fill(sameMonth, scan(total: nil))
+    XCTAssertEqual(sameMonth.savedAmount, .init(amount: 45))
+
+    let changed = try opened()
+    changed.amountText = "50"
+    await fill(changed, scan(currency: "GBP", date: "2026-11-03"))
+    XCTAssertEqual(changed.amountState, .foreign("EUR"))
+    XCTAssertNil(changed.savedAmount)
+  }
+
   // MARK: - Is your budget in EUR?
 
   func testAnOpenQuestionBlocksSaving() async throws {
@@ -661,6 +804,8 @@ private final class BudgetStub: ReceiptBudgetProviding, BudgetSnapshotServicing 
   nonisolated deinit {}
 
   var snapshots: [String: BudgetSnapshotResponse] = [:]
+  /// The planner has the budgets, and knows their currencies without asking.
+  var isLoaded = false
   var loadError: (any Error)?
   var patchError: (any Error)?
   /// The change is stored, but the app never hears of it.
@@ -668,6 +813,13 @@ private final class BudgetStub: ReceiptBudgetProviding, BudgetSnapshotServicing 
   private(set) var patches: [BudgetSnapshotRequest] = []
   var hold = false
   private(set) var held: [CheckedContinuation<Void, Never>] = []
+
+  /// December and November, both loaded.
+  convenience init(december: String?, november: String?) {
+    self.init(december)
+    if let november { snapshots["2026-11"] = Self.snapshot("2026-11", november) }
+    isLoaded = true
+  }
 
   /// December's budget; none when `currency` is nil.
   init(_ currency: String?) {
@@ -711,7 +863,11 @@ private final class BudgetStub: ReceiptBudgetProviding, BudgetSnapshotServicing 
     return changed
   }
 
-  func knownBudgetCurrency(on _: Date) -> String? { nil }
+  func knownBudgetCurrency(on date: Date) -> String? {
+    guard isLoaded else { return nil }
+    let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month], from: date)
+    return snapshots[String(format: "%04d-%02d", parts.year ?? 0, parts.month ?? 0)]?.currencyCode
+  }
 
   func lookUpBudgetCurrency(on date: Date, fresh _: Bool) async throws -> String? {
     try await MonthBudget(service: self).snapshot(on: date)?.currencyCode
