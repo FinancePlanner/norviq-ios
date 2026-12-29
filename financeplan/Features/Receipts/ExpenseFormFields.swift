@@ -178,6 +178,9 @@ final class ExpenseFormFields {
   /// The currency of the number in the amount field, as of the last check. Nil
   /// before the first one, and when it was not found out.
   @ObservationIgnored private var fieldCurrency: String?
+  /// Set in a month without a budget, where only the receipt's currency is
+  /// named: a number typed there that differs from this amount is in it.
+  @ObservationIgnored private var withoutBudget: (amountText: String, currency: String)?
   /// The date the form showed when the amount was entered.
   @ObservationIgnored private var amountDate: Date
   /// What budgets were in before a "Yes" that failed, after which the planner
@@ -345,7 +348,12 @@ final class ExpenseFormFields {
   /// next receipt or the next month's budget is in. Typed before the first scan,
   /// that is the budget's of the month the form showed. Nil when unknown.
   private var typedCurrency: String? {
-    isAmountTyped ? fieldCurrency ?? enteredCurrency(on: amountDate) : nil
+    isAmountTyped ? currencyTypedWithoutBudget ?? fieldCurrency ?? enteredCurrency(on: amountDate) : nil
+  }
+
+  private var currencyTypedWithoutBudget: String? {
+    guard let withoutBudget, !isSameNumber(amountText, withoutBudget.amountText) else { return nil }
+    return withoutBudget.currency
   }
 
   /// The amount the form was opened with comes back when a receipt has no total.
@@ -368,6 +376,8 @@ final class ExpenseFormFields {
 
   private func settle(_ answer: BudgetAnswer?, isDeclined: Bool = false) {
     let typed = typedCurrency
+    if currencyTypedWithoutBudget != nil { fieldCurrency = typed }
+    withoutBudget = nil
     budgetAnswer = answer
     currencyNote = nil
     didAnswerFail = false
@@ -391,6 +401,7 @@ final class ExpenseFormFields {
     case let .noBudget(code):
       currencyNote = receiptCurrency.map { .receipt($0) }
       useBudgetCurrency(code)
+      withoutBudget = receiptCurrency.map { (amountText, $0) }
     // The question is about the receipt.
     case let .askBudgetCurrency(code) where !isDeclined && code == receiptCurrency:
       write("", to: \.amountText, \.amountText)
@@ -447,8 +458,12 @@ final class ExpenseFormFields {
   }
 
   private func isReceiptTotal(_ text: String) -> Bool {
-    guard let total = MoneyInputParser.parse(receiptTotal, locale: locale) else { return false }
-    return MoneyInputParser.parse(text, locale: locale) == total
+    isSameNumber(text, receiptTotal)
+  }
+
+  private func isSameNumber(_ text: String, _ other: String) -> Bool {
+    guard let number = MoneyInputParser.parse(text, locale: locale) else { return false }
+    return MoneyInputParser.parse(other, locale: locale) == number
   }
 
   // MARK: - "Is your budget in EUR?"

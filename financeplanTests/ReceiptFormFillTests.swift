@@ -647,6 +647,72 @@ final class ReceiptFormFillTests: XCTestCase {
     }
   }
 
+  /// "This receipt is in GBP." stands under the field, and no other currency.
+  func testANewNumberInAMonthWithoutABudgetIsInTheReceiptsCurrency() async throws {
+    let form = try fields(BudgetStub(december: "EUR", november: "GBP"))
+    form.amountText = "21"
+    await fill(form, scan(total: 11, currency: "GBP"))
+    form.occurredOn = try day(2026, 9, 30)
+    await form.checkBudget()
+    XCTAssertEqual(form.currencyNote, .receipt("GBP"))
+    XCTAssertNil(form.amountCurrency)
+    form.amountText = "22"
+    form.occurredOn = try day(2026, 12, 28)
+    await form.checkBudget()
+    XCTAssertEqual(form.amountState, .foreign("GBP"))
+    XCTAssertEqual(form.amountText, "22")
+    XCTAssertNil(form.savedAmount)
+    form.occurredOn = try day(2026, 11, 30)
+    await form.checkBudget()
+    XCTAssertEqual(form.savedAmount, .init(amount: 22))
+  }
+
+  func testAnUnchangedNumberKeepsItsCurrencyInAMonthWithoutABudget() async throws {
+    for text in ["21", "21.00"] {
+      let form = try fields(BudgetStub(december: "EUR", november: "GBP"))
+      form.amountText = "21"
+      await fill(form, scan(total: 11, currency: "GBP"))
+      form.occurredOn = try day(2026, 9, 30)
+      await form.checkBudget()
+      // Changed, and changed back.
+      form.amountText = "22"
+      form.amountText = text
+      form.occurredOn = try day(2026, 11, 30)
+      await form.checkBudget()
+      XCTAssertEqual(form.amountState, .foreign("EUR"), text)
+      form.occurredOn = try day(2026, 12, 28)
+      await form.checkBudget()
+      XCTAssertEqual(form.savedAmount, .init(amount: 21), text)
+    }
+  }
+
+  func testANewNumberWithoutABudgetOrAReceiptCurrencyIsLeftAlone() async throws {
+    // Without a scan nothing is asked.
+    let unscanned = try fields(BudgetStub(december: "EUR", november: "GBP"))
+    unscanned.amountText = "21"
+    unscanned.occurredOn = try day(2026, 9, 30)
+    unscanned.amountText = "22"
+    unscanned.occurredOn = try day(2026, 11, 30)
+    await unscanned.checkBudget()
+    XCTAssertEqual(unscanned.savedAmount, .init(amount: 22))
+    XCTAssertEqual(unscanned.budgetCheckID, 0)
+
+    // The receipt says nothing, so the number is still a correction of the euros.
+    let form = try fields(BudgetStub(december: "EUR", november: "GBP"))
+    form.amountText = "21"
+    await fill(form, scan(currency: nil))
+    form.occurredOn = try day(2026, 9, 30)
+    await form.checkBudget()
+    XCTAssertNil(form.currencyNote)
+    form.amountText = "22"
+    form.occurredOn = try day(2026, 12, 28)
+    await form.checkBudget()
+    XCTAssertEqual(form.savedAmount, .init(amount: 22))
+    form.occurredOn = try day(2026, 11, 30)
+    await form.checkBudget()
+    XCTAssertEqual(form.amountState, .foreign("EUR"))
+  }
+
   func testAFormWithoutAScanNeverAsksForARate() async throws {
     let form = try fields(BudgetStub(december: "EUR", november: "GBP"))
     form.amountText = "9.99"
@@ -889,6 +955,11 @@ final class ReceiptFormFillTests: XCTestCase {
       // A failed "Yes" made the planner forget what the amount was in.
       (("2026-10", nil), [.type, .scan("EUR"), .failedYes, .month("2026-11")]),
       (("2026-10", 45), [.scan("EUR", hasTotal: false), .failedYes, .month("2026-12")]),
+      // The number typed without a budget is the receipt's, not the euros from before.
+      (("2026-12", nil), [.type, .scan("GBP"), .month("2026-09"), .type, .month("2026-12")]),
+      (("2026-12", nil), [.type, .scan("GBP"), .month("2026-09"), .typeReceiptTotal, .month("2026-12")]),
+      (("2026-12", nil), [.type, .scan("GBP"), .month("2026-09"), .type, .scan("EUR", month: "2026-12"), .month("2026-12")]),
+      (("2026-12", nil), [.type, .scan("GBP"), .month("2026-09"), .type, .month("2026-10"), .no, .month("2026-12")]),
       // Euros that happen to be the receipt's number of dollars.
       (("2026-12", nil), [.type, .scan("USD"), .typeReceiptTotal, .month("2026-08"), .month("2026-10")])
     ]
