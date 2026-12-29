@@ -284,6 +284,7 @@ jobs:
             -only-testing:financeplanTests/ExpensesHTTPClientTests \
             -only-testing:financeplanTests/BudgetPlannerViewModelTests \
             -only-testing:financeplanTests/MonthlyBudgetEditorTests \
+            -only-testing:financeplanTests/UnreadableNumberTests \
             -only-testing:financeplanTests/AppCoverControllerTests \
             -parallel-testing-enabled NO \
             -quiet
