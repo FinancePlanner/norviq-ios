@@ -226,6 +226,20 @@ final class MonthlyBudgetEditorTests: XCTestCase {
     }
   }
 
+  /// The new budget was not stored. Only the latest one, which says what a new
+  /// budget gets, is in that currency by now.
+  func testAMonthWithoutABudgetDoesNotCountAsSaved() async {
+    let store = StubBudgetStore(known: ShownBudget(id: nil, currency: "USD", netSalary: 0))
+    store.outcome = .failure(.notSaved)
+    let editor = makeEditor(store)
+    editor.currency = "EUR"
+    await editor.save()
+    store.outcome = .success(.changedElsewhere(ShownBudget(id: nil, currency: "EUR", netSalary: 0)))
+    await editor.save()
+    XCTAssertFalse(editor.isSaved)
+    XCTAssertEqual(editor.problem, .changedElsewhere)
+  }
+
   func testWithoutALostAnswerTheUserIsAskedToSaveAgain() async {
     let store = StubBudgetStore(known: Self.dollars)
     store.outcome = .success(.changedElsewhere(Self.euros))

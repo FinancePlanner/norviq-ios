@@ -41,7 +41,9 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
   private var lastObservedMonthStart: Date?
   private var hasLoadedOnce = false
   private var pendingForceReload = false
-  /// One write of a month's budget at a time: each also sends what it leaves unchanged.
+  /// Adjust monthly budget and Adjust pillar targets save one at a time: each
+  /// also sends what it leaves unchanged. A "Yes" to the scan's question about
+  /// the currency does not wait for them.
   private var isSavingBudget = false
   /// Goes up when a write of a budget starts and when it ends, so what was read
   /// before can be told from what the server has now.

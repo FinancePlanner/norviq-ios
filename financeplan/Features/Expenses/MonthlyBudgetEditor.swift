@@ -219,7 +219,8 @@ final class MonthlyBudgetEditor {
       switch update {
       case .saved:
         isSaved = true
-      case let .changedElsewhere(budget) where isAnswerLost && budget.netSalary == amount && budget.currency == currency:
+      case let .changedElsewhere(budget)
+        where isAnswerLost && budget.id != nil && budget.netSalary == amount && budget.currency == currency:
         // Not elsewhere, but by the save whose answer was lost.
         isSaved = true
       case let .changedElsewhere(budget):
