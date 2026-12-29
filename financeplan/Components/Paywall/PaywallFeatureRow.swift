@@ -21,11 +21,18 @@ struct PaywallFeatureRow: View {
 
   var body: some View {
     HStack(spacing: 12) {
-      Text(row.title)
-        .font(.body)
-        .foregroundStyle(.primary)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .fixedSize(horizontal: false, vertical: true)
+      VStack(alignment: .leading, spacing: 2) {
+        Text(row.title)
+          .font(.body)
+          .foregroundStyle(.primary)
+        if let amounts = row.amounts {
+          Text(amounts)
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .fixedSize(horizontal: false, vertical: true)
 
       inclusionMark(included: row.includedInFree)
         .frame(width: 44)
@@ -39,6 +46,7 @@ struct PaywallFeatureRow: View {
   }
 
   private var accessibilityLabel: String {
+    if let amounts = row.amounts { return "\(row.title), \(amounts)" }
     let free = row.includedInFree ? "included in Free" : "not in Free"
     let pro = row.includedInPro ? "included in Pro" : "not in Pro"
     return "\(row.title), \(free), \(pro)"

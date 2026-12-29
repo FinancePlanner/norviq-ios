@@ -550,6 +550,26 @@ final class VigilDesignSystemTests: XCTestCase {
     XCTAssertEqual(reports?.includedInPro, true)
   }
 
+  /// The amounts are the backend's `FreeLimits`, its one-goal limit and
+  /// `AI_FREE_MONTHLY_LIMIT`.
+  @MainActor
+  func testPaywallCatalogStatesTheFreeLimits() async {
+    await Task.yield()
+    let limits = PaywallCatalog.rows.filter { $0.amounts != nil }
+    XCTAssertEqual(
+      limits.map { "\($0.id): \($0.amounts ?? "")" },
+      [
+        "portfolio_lists: 1 on Free, 25 on Pro",
+        "holdings: 5 on Free, unlimited on Pro",
+        "watchlist_items: 10 on Free, unlimited on Pro",
+        "csv_imports: 1 a month on Free, unlimited on Pro",
+        "goal_planning: 1 on Free, unlimited on Pro",
+        "q_requests: 5 a month on Free, unlimited on Pro",
+      ]
+    )
+    XCTAssertTrue(limits.allSatisfy { $0.includedInFree && $0.includedInPro })
+  }
+
   func testPaywallScreensNoLongerAdvertiseBannedCopy() async throws {
     await Task.yield()
     for path in [
