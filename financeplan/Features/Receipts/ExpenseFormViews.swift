@@ -148,6 +148,8 @@ struct BudgetCurrencyQuestion: View {
       }
       .disabled(isAnswering)
     }
+    // Text that appears later is cut to one line in a list row otherwise.
+    .fixedSize(horizontal: false, vertical: true)
   }
 
   private func answer(
@@ -170,6 +172,7 @@ struct ExchangeRateField: View {
   let savedAmount: Double?
 
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @FocusState private var isFocused: Bool
 
   var body: some View {
     // The label names both currencies, so that the rate is not entered upside down.
@@ -183,14 +186,19 @@ struct ExchangeRateField: View {
         TextField("Exchange rate", text: $text)
           .keyboardType(.decimalPad)
           .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
+          .focused($isFocused)
           .frame(minHeight: 44)
           .accessibilityLabel(label)
           .accessibilityIdentifier("expense.exchangeRate")
       }
+      // The field itself is only as high as its text.
+      .contentShape(.rect)
+      .onTapGesture { isFocused = true }
       if let savedAmount {
         Text("Will be saved as \(MoneyFormatter.string(savedAmount, currencyCode: budgetCurrency)).")
           .foregroundStyle(AppTheme.Colors.secondaryText)
       }
     }
+    .fixedSize(horizontal: false, vertical: true)
   }
 }

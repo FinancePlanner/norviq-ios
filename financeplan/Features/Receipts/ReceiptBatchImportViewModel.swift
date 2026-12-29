@@ -113,7 +113,10 @@ final class ReceiptBatchImportViewModel {
     didSet { handlePicked(oldValue: oldValue) }
   }
 
-  var entries: [ReceiptBatchEntry] = []
+  var entries: [ReceiptBatchEntry] = [] {
+    // An error is about what was there before, and covers part of the list.
+    didSet { if entries != oldValue { errorMessage = nil } }
+  }
   private(set) var warnings: [String] = []
   private(set) var errorMessage: String?
   private(set) var isScanning = false
@@ -477,6 +480,7 @@ final class ReceiptBatchImportViewModel {
   func confirmBudgetCurrency() async {
     guard let code = question, !isAnswering, !isCommitting else { return }
     isAnswering = true
+    errorMessage = nil
     defer { isAnswering = false }
     if failedCurrency != code { changedMonths = [] }
     failedCurrency = nil
@@ -522,6 +526,7 @@ final class ReceiptBatchImportViewModel {
   func declineBudgetCurrency() async {
     guard let code = question, !isAnswering, !isCommitting else { return }
     isAnswering = true
+    errorMessage = nil
     defer { isAnswering = false }
     if failedCurrency == code { await lookUpBudgets(again: true) }
     failedCurrency = nil

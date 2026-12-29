@@ -178,6 +178,7 @@ struct ReceiptBatchImportSheet: View {
           Text("Already changed to \(currency): \(Self.months(viewModel.changedMonths)).")
         }
       }
+      .fixedSize(horizontal: false, vertical: true)
       .typography(.small)
     }
   }
@@ -285,7 +286,10 @@ private struct ReceiptLineRows: View {
   let pillars: [BudgetPillar]
   let categories: [ExpenseCategoryResponse]
 
+  private enum Field { case title, amount }
+
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @FocusState private var focus: Field?
 
   private var fittingCategories: [ExpenseCategoryResponse] {
     categories.fitting(line.pillar)
@@ -295,14 +299,14 @@ private struct ReceiptLineRows: View {
     HStack(spacing: 12) {
       TextField("Description", text: $line.title, axis: .vertical)
         .lineLimit(1...3)
-        .frame(minHeight: 44)
+        .focused($focus, equals: .title)
         .foregroundStyle(line.isIncluded ? AppTheme.Colors.foreground : AppTheme.Colors.secondaryText)
         .accessibilityIdentifier("receiptBatch.title")
       Toggle("Include \(line.title)", isOn: $line.isIncluded)
         .labelsHidden()
-        .frame(minHeight: 44)
         .accessibilityIdentifier("receiptBatch.include")
     }
+    .background { rowTarget(for: .title) }
     .listRowSeparator(line.isIncluded ? .hidden : .automatic, edges: .bottom)
 
     if line.isIncluded {
@@ -343,9 +347,19 @@ private struct ReceiptLineRows: View {
         .monospacedDigit()
         .keyboardType(.decimalPad)
         .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
-        .frame(minHeight: 44)
+        .focused($focus, equals: .amount)
         .accessibilityLabel(label)
         .accessibilityIdentifier("receiptBatch.amount")
     }
+    .background { rowTarget(for: .amount) }
+  }
+
+  /// A field is only as high as its text, so the row around it takes the tap.
+  private func rowTarget(for field: Field) -> some View {
+    Color.clear
+      .contentShape(.rect)
+      .padding(.vertical, -11)
+      .onTapGesture { focus = field }
+      .accessibilityHidden(true)
   }
 }

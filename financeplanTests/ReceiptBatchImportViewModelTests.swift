@@ -514,6 +514,25 @@ final class ReceiptBatchImportViewModelTests: XCTestCase {
     XCTAssertEqual(expense?.receiptMetadata?.total, 10)
   }
 
+  /// It would cover the amount that is saved.
+  func testAnErrorGoesAwayWhenTheUserActsOnIt() async {
+    let model = await model([draft(currency: "USD")], budget: BudgetStub(["2026-12": "EUR"]))
+    await model.commit()
+    XCTAssertNotNil(model.errorMessage)
+    model.entries[0].exchangeRateText = "0.9"
+    XCTAssertNil(model.errorMessage)
+
+    let asked = await self.model([draft()], budget: BudgetStub(["2026-12": "USD"]))
+    await asked.commit()
+    XCTAssertNotNil(asked.errorMessage)
+    await asked.confirmBudgetCurrency()
+    XCTAssertNil(asked.errorMessage)
+    let declined = await self.model([draft()], budget: BudgetStub(["2026-12": "USD"]))
+    await declined.commit()
+    await declined.declineBudgetCurrency()
+    XCTAssertNil(declined.errorMessage)
+  }
+
   func testEveryLineOfAForeignReceiptIsConverted() async {
     let server = ServerStub()
     let model = await model(
