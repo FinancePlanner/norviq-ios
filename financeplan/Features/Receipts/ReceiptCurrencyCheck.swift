@@ -22,4 +22,16 @@ nonisolated enum ReceiptCurrencyCheck: Equatable {
     let isCode = receipt.wholeMatch(of: /[A-Z]{3}/) != nil
     return budget == "USD" && isCode ? .askBudgetCurrency(receipt) : .foreign(receipt)
   }
+
+  /// An amount in the budget's currency, in cents: `rate` is how much one unit of
+  /// the receipt's currency is in it. In `Decimal`, because 1.005 × 100 is
+  /// 100.49999999999999 in `Double`.
+  static func converted(_ amount: Double, at rate: Double) -> Double? {
+    guard let amount = Decimal(string: amount.description), let rate = Decimal(string: rate.description) else { return nil }
+    var product = amount * rate
+    var rounded = Decimal()
+    NSDecimalRound(&rounded, &product, 2, .plain)
+    // Not `NSDecimalNumber.doubleValue`: it makes 13.53 into 13.530000000000001.
+    return rounded.isFinite ? Double(rounded.description) : nil
+  }
 }

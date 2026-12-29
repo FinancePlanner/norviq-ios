@@ -47,8 +47,6 @@ struct SuggestedCategoryRow: View {
 struct ExpenseCurrencyRow: View {
   @Bindable var fields: ExpenseFormFields
 
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
   /// False when there is nothing to say.
   static func isNeeded(for fields: ExpenseFormFields) -> Bool {
     fields.amountState != .budget || fields.currencyNote != nil
@@ -92,27 +90,64 @@ struct ExpenseCurrencyRow: View {
     }
   }
 
-  // MARK: - "Is your budget in EUR?"
-
   @ViewBuilder
   private func question(_ currency: String) -> some View {
     Text("This receipt is in \(currency).")
-    VStack(alignment: .leading, spacing: 2) {
-      Text("Is your budget in \(currency)?").typography(.small, weight: .semibold)
-      Text("Your budget amounts stay the same.").foregroundStyle(AppTheme.Colors.secondaryText)
+    BudgetCurrencyQuestion(
+      currency: currency, didFail: fields.didAnswerFail, isAnswering: fields.isAnswering,
+      onYes: fields.confirmBudgetCurrency, onNo: fields.declineBudgetCurrency
+    )
+  }
+
+  @ViewBuilder
+  private func exchangeRate(_ currency: String) -> some View {
+    if MoneyFormatter.resolvedCode(fields.receiptMetadata?.currency) == currency {
+      Text("This receipt is in \(currency).")
     }
-    if fields.didAnswerFail {
-      Text("Couldn’t change your budget’s currency. Try again.").foregroundStyle(AppTheme.Colors.danger)
+    ExchangeRateField(
+      currency: currency, budgetCurrency: fields.budgetCurrency, text: $fields.exchangeRateText,
+      savedAmount: fields.savedAmount?.amount
+    )
+    Button(action: fields.enterAmountInBudgetCurrency) {
+      (fields.budgetCurrency.map { Text("Enter the amount in \($0) instead") }
+        ?? Text("Enter the amount in your budget’s currency instead"))
+        .multilineTextAlignment(.leading)
+        .frame(minHeight: 44)
+        .contentShape(.rect)
     }
-    HStack(spacing: 12) {
-      answer("Yes", identifier: "expense.budgetCurrency.yes") { await fields.confirmBudgetCurrency() }
-        .buttonStyle(.borderedProminent)
-        .foregroundStyle(AppTheme.Colors.onTint)
-      answer("No", identifier: "expense.budgetCurrency.no") { await fields.declineBudgetCurrency() }
-        .buttonStyle(.bordered)
-      if fields.isAnswering { ProgressView() }
+    // In a list row, a plain style would make the whole row the button.
+    .buttonStyle(.borderless)
+    .accessibilityIdentifier("expense.enterBudgetCurrency")
+  }
+}
+
+/// "Is your budget in EUR?", with its answers.
+struct BudgetCurrencyQuestion: View {
+  let currency: String
+  let didFail: Bool
+  let isAnswering: Bool
+  let onYes: @MainActor () async -> Void
+  let onNo: @MainActor () async -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      VStack(alignment: .leading, spacing: 2) {
+        Text("Is your budget in \(currency)?").typography(.small, weight: .semibold)
+        Text("Your budget amounts stay the same.").foregroundStyle(AppTheme.Colors.secondaryText)
+      }
+      if didFail {
+        Text("Couldn’t change your budget’s currency. Try again.").foregroundStyle(AppTheme.Colors.danger)
+      }
+      HStack(spacing: 12) {
+        answer("Yes", identifier: "expense.budgetCurrency.yes", action: onYes)
+          .buttonStyle(.borderedProminent)
+          .foregroundStyle(AppTheme.Colors.onTint)
+        answer("No", identifier: "expense.budgetCurrency.no", action: onNo)
+          .buttonStyle(.bordered)
+        if isAnswering { ProgressView() }
+      }
+      .disabled(isAnswering)
     }
-    .disabled(fields.isAnswering)
   }
 
   private func answer(
@@ -124,41 +159,38 @@ struct ExpenseCurrencyRow: View {
     }
     .accessibilityIdentifier(identifier)
   }
+}
 
-  // MARK: - Exchange rate
+/// How much one unit of `currency` is in the budget's, and what is then saved.
+struct ExchangeRateField: View {
+  let currency: String
+  let budgetCurrency: String?
+  @Binding var text: String
+  /// Nil while there is nothing to save.
+  let savedAmount: Double?
 
-  @ViewBuilder
-  private func exchangeRate(_ currency: String) -> some View {
-    if MoneyFormatter.resolvedCode(fields.receiptMetadata?.currency) == currency {
-      Text("This receipt is in \(currency).")
-    }
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+  var body: some View {
     // The label names both currencies, so that the rate is not entered upside down.
-    let label = fields.budgetCurrency.map { Text("1 \(currency) in \($0)") } ?? Text("1 \(currency) in your budget’s currency")
+    let label = budgetCurrency.map { Text("1 \(currency) in \($0)") } ?? Text("1 \(currency) in your budget’s currency")
     let layout = dynamicTypeSize.isAccessibilitySize
       ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
       : AnyLayout(HStackLayout(spacing: 12))
-    layout {
-      label.accessibilityHidden(true)
-      TextField("Exchange rate", text: $fields.exchangeRateText)
-        .keyboardType(.decimalPad)
-        .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
-        .frame(minHeight: 44)
-        .accessibilityLabel(label)
-        .accessibilityIdentifier("expense.exchangeRate")
+    VStack(alignment: .leading, spacing: 10) {
+      layout {
+        label.accessibilityHidden(true)
+        TextField("Exchange rate", text: $text)
+          .keyboardType(.decimalPad)
+          .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
+          .frame(minHeight: 44)
+          .accessibilityLabel(label)
+          .accessibilityIdentifier("expense.exchangeRate")
+      }
+      if let savedAmount {
+        Text("Will be saved as \(MoneyFormatter.string(savedAmount, currencyCode: budgetCurrency)).")
+          .foregroundStyle(AppTheme.Colors.secondaryText)
+      }
     }
-    if let saved = fields.savedAmount {
-      Text("Will be saved as \(MoneyFormatter.string(saved.amount, currencyCode: fields.budgetCurrency)).")
-        .foregroundStyle(AppTheme.Colors.secondaryText)
-    }
-    Button(action: fields.enterAmountInBudgetCurrency) {
-      (fields.budgetCurrency.map { Text("Enter the amount in \($0) instead") }
-        ?? Text("Enter the amount in your budget’s currency instead"))
-        .multilineTextAlignment(.leading)
-        .frame(minHeight: 44)
-        .contentShape(.rect)
-    }
-    // In a list row, a plain style would make the whole row the button.
-    .buttonStyle(.borderless)
-    .accessibilityIdentifier("expense.enterBudgetCurrency")
   }
 }
