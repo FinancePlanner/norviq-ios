@@ -41,6 +41,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
   private var lastObservedMonthStart: Date?
   private var hasLoadedOnce = false
   private var pendingForceReload = false
+  private var isSavingNetSalary = false
   /// Never log what the user typed or scanned. A server error can repeat it.
   private let logger = Logger(
     subsystem: Bundle.main.bundleIdentifier ?? "financeplan",
@@ -602,35 +603,6 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
               await load(force: true)
           }
       }
-  }
-
-  func updateNetSalary(_ amount: Double) {
-    let newAmount = max(amount, 0)
-
-    Task {
-        do {
-            let currentSnapshot = try await ensureSnapshotExistsForSelectedMonth()
-            var stringShares: [String: Double] = [:]
-            for (k, v) in currentSnapshot.targetShares { stringShares[k.rawValue] = v }
-            let req = BudgetSnapshotRequest(
-              monthStart: self.dayString(from: currentSnapshot.monthStart),
-              netSalary: newAmount,
-              targetShares: stringShares
-            )
-            let updated = try await expensesService.updateSnapshot(
-              snapshotId: currentSnapshot.id.uuidString,
-              payload: req
-            )
-
-            let mapped = mapSnapshotResponse(updated, existingItems: currentSnapshot.items)
-            upsertSnapshot(mapped)
-            await load(force: true)
-            notifyDataDidChange()
-        } catch {
-            self.errorMessage = error.localizedDescription
-            await load(force: true)
-        }
-    }
   }
 
   func updateTargetShares(_ shares: [BudgetPillar: Double]) {
@@ -1367,12 +1339,16 @@ extension BudgetPlannerViewModel: ReceiptBudgetProviding {
 
   func lookUpBudgetCurrency(on date: Date, fresh: Bool) async throws -> String? {
     if !fresh, let known = knownBudgetCurrency(on: date) { return known }
+    return try await lookUpBudget(on: date)?.currencyCode
+  }
+
+  private func lookUpBudget(on date: Date) async throws -> BudgetSnapshotResponse? {
     let service = expensesService
     let budget = try await withTimeLimit(.seconds(5)) {
       try await MonthBudget(service: service).snapshot(on: date)
     }
     if let budget { setCurrency(of: budget) }
-    return budget?.currencyCode
+    return budget
   }
 
   func changeBudgetCurrency(on date: Date, to currency: String) async throws -> String? {
@@ -1399,6 +1375,65 @@ extension BudgetPlannerViewModel: ReceiptBudgetProviding {
     }) else { return }
     monthlySnapshots[index].currencyCode = budget.currencyCode
     uncertainCurrencies.remove(monthlySnapshots[index].id)
+  }
+}
+
+extension BudgetPlannerViewModel: MonthlyBudgetStore {
+  func shownBudget(on month: Date) -> ShownBudget? {
+    if let own = snapshot(for: month) {
+      return knownBudgetCurrency(on: month).map {
+        ShownBudget(id: own.id.uuidString.lowercased(), currency: $0, netSalary: own.netSalary)
+      }
+    }
+    guard hasLoadedOnce else { return nil }
+    guard let latest = monthlySnapshots.last else { return ShownBudget(id: nil, currency: "USD", netSalary: 0) }
+    return knownBudgetCurrency(on: latest.monthStart).map { ShownBudget(id: nil, currency: $0, netSalary: 0) }
+  }
+
+  func lookUpShownBudget(on month: Date) async throws -> ShownBudget {
+    ShownBudget(try await lookUpBudget(on: month), on: month)
+  }
+
+  /// Nothing is sent unless the server still has the budget that was `shown`.
+  func updateNetSalary(
+    _ amount: Double, currency: String?, on month: Date, replacing shown: ShownBudget
+  ) async throws -> NetSalaryUpdate {
+    guard !isSavingNetSalary else { throw NetSalaryUpdateError.notSaved }
+    isSavingNetSalary = true
+    defer { isSavingNetSalary = false }
+
+    let budget: BudgetSnapshotResponse?
+    do {
+      budget = try await lookUpBudget(on: month)
+    } catch {
+      throw NetSalaryUpdateError.lookupFailed
+    }
+    let now = ShownBudget(budget, on: month)
+    guard now.isSameBudget(as: shown) else {
+      Task { await load(force: true) }
+      return .changedElsewhere(now)
+    }
+
+    let service = expensesService
+    do {
+      let saved = try await withTimeLimit(.seconds(10)) {
+        try await service.saveBudget(max(amount, 0), currency: currency, on: month, over: budget)
+      }
+      if let currency, MoneyFormatter.resolvedCode(saved.currencyCode) != currency {
+        throw MonthBudget.CurrencyNotChanged()
+      }
+      let mapped = mapSnapshotResponse(saved, existingItems: snapshot(for: month)?.items ?? [])
+      upsertSnapshot(mapped)
+      uncertainCurrencies.remove(mapped.id)
+    } catch {
+      // The answer can have been lost after the change was stored.
+      if currency != nil, let budget = snapshot(for: month) { uncertainCurrencies.insert(budget.id) }
+      throw NetSalaryUpdateError.notSaved
+    }
+    notifyDataDidChange()
+    // The budget is saved, whatever becomes of the rest.
+    Task { await load(force: true) }
+    return .saved
   }
 }
 

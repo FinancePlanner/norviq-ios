@@ -392,7 +392,7 @@ final class UnreadableNumberTests: XCTestCase {
     let template = RecurringTemplateResponse.amount(1_234.565)
     for locale in [portugal, unitedStates] {
       for (name, text, value) in [
-        ("budget", NetSalaryEditorSheet.amountText(for: 0.125, locale: locale), 0.125),
+        ("budget", MonthlyBudgetEditor.amountText(for: 0.125, locale: locale), 0.125),
         ("spend", RecordSpendSheet.amountText(for: 0.000_05, locale: locale), 0.000_05),
         ("recurring", RecurringTemplateEditorSheet.amountText(for: template, locale: locale), 1_234.565)
       ] {

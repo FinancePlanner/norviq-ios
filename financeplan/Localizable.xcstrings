@@ -233,6 +233,22 @@
         }
       }
     },
+    "Amounts stay as they are and are not converted. This also applies to this month’s expenses." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amounts stay as they are and are not converted. This also applies to this month’s expenses."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os montantes mantêm-se como estão e não são convertidos. O mesmo se aplica às despesas deste mês."
+          }
+        }
+      }
+    },
     "Share image: %@" : {
       "localizations" : {
         "en" : {
@@ -1009,6 +1025,22 @@
         }
       }
     },
+    "Couldn’t check this month’s budget, so nothing was saved. Try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t check this month’s budget, so nothing was saved. Try again."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível verificar o orçamento deste mês, por isso nada foi guardado. Tente novamente."
+          }
+        }
+      }
+    },
     "Couldn’t check your budget’s currency, so nothing was added. Try again." : {
       "localizations" : {
         "en" : {
@@ -1041,6 +1073,22 @@
         }
       }
     },
+    "Couldn’t load your budget’s currency." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t load your budget’s currency."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível carregar a moeda do seu orçamento."
+          }
+        }
+      }
+    },
     "Couldn’t read that receipt photo. Try another or enter manually." : {
       "localizations" : {
         "en" : {
@@ -1069,6 +1117,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Não foi possível ler o recibo"
+          }
+        }
+      }
+    },
+    "Couldn’t save your monthly budget. Try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t save your monthly budget. Try again."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível guardar o seu orçamento mensal. Tente novamente."
           }
         }
       }
@@ -2271,6 +2335,22 @@
         }
       }
     },
+    "This month’s budget was changed elsewhere. Check the currency and save again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This month’s budget was changed elsewhere. Check the currency and save again."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O orçamento deste mês foi alterado noutro local. Verifique a moeda e guarde novamente."
+          }
+        }
+      }
+    },
     "This receipt has no QR code" : {
       "localizations" : {
         "en" : {
@@ -3451,6 +3531,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "«Sim» altera o orçamento usado em %@."
+          }
+        }
+      }
+    },
+    "You can change this later in Adjust monthly budget." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can change this later in Adjust monthly budget."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pode alterar isto mais tarde em «Ajustar o orçamento mensal»."
           }
         }
       }

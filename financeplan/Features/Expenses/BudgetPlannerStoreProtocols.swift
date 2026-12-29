@@ -2,7 +2,7 @@ import Foundation
 import StockPlanShared
 
 @MainActor
-protocol BudgetPlannerStoreProtocol: AnyObject {
+protocol BudgetPlannerStoreProtocol: MonthlyBudgetStore {
   var monthlySnapshots: [MonthlyBudgetSnapshot] { get }
   var activities: [BudgetActivity] { get }
   var selectedMonthStart: Date { get set }
@@ -18,7 +18,6 @@ protocol BudgetPlannerStoreProtocol: AnyObject {
   func removePlanItem(_ itemID: UUID)
   func recordExpense(_ draft: BudgetActivityDraft)
   func recordExpenseAndWait(_ draft: BudgetActivityDraft) async -> Bool
-  func updateNetSalary(_ amount: Double)
   func updateTargetShares(_ shares: [BudgetPillar: Double])
 }
 
