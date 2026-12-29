@@ -12,13 +12,9 @@ struct ReceiptFormFill: Equatable {
   var pillar: BudgetPillar?
   var categoryId: String?
   var categoryName: String?
-  /// Set only when it differs from the budget's currency.
-  var foreignCurrency: String?
   var metadata: ExpenseReceiptMetadata
 
-  init(
-    _ scan: ReceiptScan, budgetCurrency: String?, locale: Locale, timeZone: TimeZone = .current, now: Date = .now
-  ) {
+  init(_ scan: ReceiptScan, locale: Locale, timeZone: TimeZone = .current, now: Date = .now) {
     let draft = scan.draft
     title = Self.nonBlank(draft.merchant) ?? Self.unnamedTitle(taxId: Self.nonBlank(draft.taxId), locale: locale)
     // Two decimals, because the field cuts a third one off. It also drops the minus
@@ -30,10 +26,6 @@ struct ReceiptFormFill: Equatable {
     pillar = scan.suggestion?.pillar
     categoryId = scan.suggestion?.categoryId
     categoryName = scan.suggestion?.categoryName
-    switch ReceiptCurrencyCheck.resolve(receipt: draft.currency, budget: budgetCurrency) {
-    case let .askBudgetCurrency(code), let .foreign(code): foreignCurrency = code
-    case .same, .noBudget: foreignCurrency = nil
-    }
     // Never `rawPayload`: the QR text can hold the buyer's tax number.
     metadata = ExpenseReceiptMetadata(
       source: ExpenseReceiptSource(rawValue: draft.source.rawValue) ?? .qr,

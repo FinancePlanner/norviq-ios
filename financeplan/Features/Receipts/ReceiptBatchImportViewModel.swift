@@ -294,7 +294,7 @@ final class ReceiptBatchImportViewModel {
   /// so the receipt falls back to a single expense for the total and says why.
   private func makeEntry(from scan: ReceiptScan) -> ReceiptBatchEntry {
     let draft = scan.draft
-    let fill = ReceiptFormFill(scan, budgetCurrency: nil, locale: locale, timeZone: timeZone, now: now())
+    let fill = ReceiptFormFill(scan, locale: locale, timeZone: timeZone, now: now())
     let suggestion = scan.suggestion.flatMap { pillars.contains($0.pillar) ? $0 : nil }
     let pillar = suggestion?.pillar ?? .fundamentals
     let categoryId = categories.fitting(pillar).first { $0.id == suggestion?.categoryId }?.id

@@ -271,7 +271,7 @@ final class ExpenseFormFields {
   private func check() async {
     run += 1
     let run = run
-    let fill = pendingScan.map { ReceiptFormFill($0.scan, budgetCurrency: nil, locale: locale) }
+    let fill = pendingScan.map { ReceiptFormFill($0.scan, locale: locale) }
     let date = isDateChosen ? currentDate : fill?.occurredOn ?? currentDate
     let total = fill?.amountText ?? receiptTotal
     let isKnown = await lookUpEnteredCurrency(ifNoTotalIn: total, unlessIn: date)
