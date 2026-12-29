@@ -58,7 +58,7 @@ enum PaywallCatalog {
       id: "goal_planning", title: "Active financial goals", watch: .wealth, includedInFree: true, includedInPro: true,
       amounts: "1 on Free, unlimited on Pro"
     ),
-    Row(id: "target_alerts", title: "Price, dividend, and earnings alerts", watch: .wealth, includedInFree: false, includedInPro: true),
+    Row(id: "target_alerts", title: "Price and earnings alerts", watch: .wealth, includedInFree: false, includedInPro: true),
     Row(id: "market_fundamentals", title: "Fundamentals, statements, and research", watch: .wealth, includedInFree: false, includedInPro: true),
     Row(id: "valuation_cases", title: "Chart builder and projections", watch: .wealth, includedInFree: false, includedInPro: true),
     Row(id: "scenario_planning", title: "Scenario planning", watch: .wealth, includedInFree: false, includedInPro: true),
