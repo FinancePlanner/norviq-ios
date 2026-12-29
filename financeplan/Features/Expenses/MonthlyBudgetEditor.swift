@@ -117,6 +117,11 @@ final class MonthlyBudgetEditor {
     case changedElsewhere
     case notSaved
 
+    /// What a failed save of a budget says.
+    init(_ error: any Error) {
+      self = error as? NetSalaryUpdateError == .lookupFailed ? .lookupFailed : .notSaved
+    }
+
     var message: String {
       switch self {
       case .unreadableAmount:
@@ -224,11 +229,9 @@ final class MonthlyBudgetEditor {
         if let choice { currency = choice }
         problem = .changedElsewhere
       }
-    } catch NetSalaryUpdateError.lookupFailed {
-      problem = .lookupFailed
     } catch {
-      isAnswerLost = true
-      problem = .notSaved
+      problem = Problem(error)
+      if problem == .notSaved { isAnswerLost = true }
     }
   }
 

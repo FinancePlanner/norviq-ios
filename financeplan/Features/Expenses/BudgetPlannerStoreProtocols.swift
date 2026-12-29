@@ -18,7 +18,8 @@ protocol BudgetPlannerStoreProtocol: MonthlyBudgetStore {
   func removePlanItem(_ itemID: UUID)
   func recordExpense(_ draft: BudgetActivityDraft)
   func recordExpenseAndWait(_ draft: BudgetActivityDraft) async -> Bool
-  func updateTargetShares(_ shares: [BudgetPillar: Double])
+  /// Throws `NetSalaryUpdateError`.
+  func updateTargetShares(_ shares: [BudgetPillar: Double]) async throws
 }
 
 @MainActor

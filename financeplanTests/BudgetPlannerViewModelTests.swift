@@ -817,21 +817,30 @@ final class BudgetPlannerViewModelTests: XCTestCase {
     let viewModel = await plannerWithAprilInUSD(mock)
     mock.snapshotsResult = .success([makeSnapshot(currency: "EUR", salary: 1800)])
     mock.updateSnapshotResult = .success(makeSnapshot(currency: "EUR", salary: 1800, shares: Self.sentTargets))
-    viewModel.updateTargetShares(Self.targets)
-    await waitUntil { viewModel.selectedMonthSnapshot?.targetShares[.fun] == 0.5 }
+    try await viewModel.updateTargetShares(Self.targets)
+    XCTAssertEqual(viewModel.selectedMonthSnapshot?.targetShares[.fun], 0.5)
     XCTAssertEqual(mock.updateSnapshotRequests, [
       BudgetSnapshotRequest(monthStart: "2026-04-01", netSalary: 1800, targetShares: Self.sentTargets)
     ])
     XCTAssertEqual(viewModel.budgetCurrencyCode, "EUR")
   }
 
-  func testPillarTargetsAreNotSavedWithoutALookup() async throws {
+  /// The sheet stays open and says why.
+  func testPillarTargetsThatWereNotSavedSayWhy() async throws {
     let mock = BudgetPlannerServiceMock()
     let viewModel = await plannerWithAprilInUSD(mock)
+    do {
+      try await viewModel.updateTargetShares(Self.targets)
+      XCTFail("The failure was reported as saved")
+    } catch { XCTAssertEqual(MonthlyBudgetEditor.Problem(error), .notSaved) }
+    XCTAssertEqual(mock.updateSnapshotRequests.count, 1)
+
     mock.snapshotsResult = .failure(MockPlannerError.notConfigured)
-    viewModel.updateTargetShares(Self.targets)
-    await waitUntil { viewModel.errorMessage != nil && !viewModel.isLoading }
-    XCTAssertEqual(mock.updateSnapshotRequests, [])
+    do {
+      try await viewModel.updateTargetShares(Self.targets)
+      XCTFail("Saved without a lookup")
+    } catch { XCTAssertEqual(MonthlyBudgetEditor.Problem(error), .lookupFailed) }
+    XCTAssertEqual(mock.updateSnapshotRequests.count, 1)
     XCTAssertEqual(mock.createBudgetSnapshotRequests, [])
   }
 
@@ -840,8 +849,8 @@ final class BudgetPlannerViewModelTests: XCTestCase {
     let viewModel = await plannerWithoutAMarchBudget(mock)
     viewModel.selectedMonthStart = makeMonth(2026, 3)
     mock.createSnapshotResult = .success(makeSnapshot(currency: "USD", month: "2026-03-01", shares: Self.sentTargets))
-    viewModel.updateTargetShares(Self.targets)
-    await waitUntil { viewModel.snapshot(for: self.makeMonth(2026, 3)) != nil }
+    try await viewModel.updateTargetShares(Self.targets)
+    XCTAssertNotNil(viewModel.snapshot(for: makeMonth(2026, 3)))
     XCTAssertEqual(mock.createBudgetSnapshotRequests, [
       BudgetSnapshotRequest(monthStart: "2026-03-01", netSalary: 3100, targetShares: Self.sentTargets)
     ])
@@ -856,18 +865,21 @@ final class BudgetPlannerViewModelTests: XCTestCase {
       mock.updateSnapshotResult = .success(makeSnapshot(currency: "USD"))
       mock.isHoldingUpdates = true
       if targetsFirst {
-        viewModel.updateTargetShares([.fun: 1])
+        let first = Task { try await viewModel.updateTargetShares(Self.targets) }
         await waitUntil { mock.updateSnapshotRequests.count == 1 }
         do {
           _ = try await save(in: viewModel)
           XCTFail("Two saves at once")
         } catch { XCTAssertEqual(error as? NetSalaryUpdateError, .notSaved) }
         mock.isHoldingUpdates = false
+        try await first.value
       } else {
         let first = Task { try await self.save(in: viewModel) }
         await waitUntil { mock.updateSnapshotRequests.count == 1 }
-        viewModel.updateTargetShares([.fun: 1])
-        await waitUntil { viewModel.errorMessage != nil }
+        do {
+          try await viewModel.updateTargetShares(Self.targets)
+          XCTFail("Two saves at once")
+        } catch { XCTAssertEqual(error as? NetSalaryUpdateError, .notSaved) }
         mock.isHoldingUpdates = false
         let outcome = try await first.value
         XCTAssertEqual(outcome, .saved)
@@ -1391,7 +1403,7 @@ final class BudgetPlannerViewModelTests: XCTestCase {
     XCTAssertEqual(mock.updateSnapshotRequests.first?.monthStart, formattedDayString(month))
   }
 
-  func testUpdateTargetSharesPropagatesToPillarTargetsImmediately() async {
+  func testUpdateTargetSharesPropagatesToPillarTargetsImmediately() async throws {
     let mock = BudgetPlannerServiceMock()
     let month = makeMonth(2026, 4)
     let snapshotID = UUID()
@@ -1421,17 +1433,11 @@ final class BudgetPlannerViewModelTests: XCTestCase {
       BudgetPlannerViewModel(monthlySnapshots: [snapshot], activities: [], expensesService: mock)
     }
 
-    await MainActor.run {
-      viewModel.updateTargetShares([
-        .fundamentals: 0.6,
-        .futureYou: 0.25,
-        .fun: 0.15
-      ])
-    }
-
-    for _ in 0..<60 where mock.updateSnapshotRequests.isEmpty {
-      try? await Task.sleep(for: .milliseconds(20))
-    }
+    try await viewModel.updateTargetShares([
+      .fundamentals: 0.6,
+      .futureYou: 0.25,
+      .fun: 0.15
+    ])
 
     await MainActor.run {
       let summaries = Dictionary(uniqueKeysWithValues: viewModel.selectedMonthSummaries.map { ($0.pillar, $0) })

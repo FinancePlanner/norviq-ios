@@ -1102,9 +1102,12 @@ private struct PillarTargetsEditorSheet: View {
   @Environment(\.dismiss) private var dismiss
 
   let monthTitle: String
-  let onSave: ([BudgetPillar: Double]) -> Void
+  let onSave: ([BudgetPillar: Double]) async throws -> Void
 
   @State private var shares: [BudgetPillar: Double]
+  @State private var isSaving = false
+  /// Why the last save did nothing. Gone with the next change.
+  @State private var problem: MonthlyBudgetEditor.Problem?
   @State private var newPillarName: String = ""
   @State private var validationMessage: String?
   @State private var successFeedbackTrigger = 0
@@ -1112,7 +1115,7 @@ private struct PillarTargetsEditorSheet: View {
   init(
     monthTitle: String,
     currentShares: [BudgetPillar: Double],
-    onSave: @escaping ([BudgetPillar: Double]) -> Void
+    onSave: @escaping ([BudgetPillar: Double]) async throws -> Void
   ) {
     self.monthTitle = monthTitle
     self.onSave = onSave
@@ -1179,28 +1182,47 @@ private struct PillarTargetsEditorSheet: View {
           }
         }
       }
+      .disabled(isSaving)
       .listStyle(.insetGrouped)
+      .safeAreaInset(edge: .bottom) {
+        if let problem { BudgetProblemBanner(problem: problem) }
+      }
       .navigationTitle("Pillar Targets")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
           Button("Cancel") { dismiss() }
+            .disabled(isSaving)
         }
 
         ToolbarItem(placement: .confirmationAction) {
-          Button("Save") {
-            let normalized = Dictionary(uniqueKeysWithValues: shares.map { key, value in
-              (key, max(value, 0) / 100)
-            })
-            onSave(normalized)
-            successFeedbackTrigger += 1
-            dismiss()
+          Button { Task { await save() } } label: {
+            HStack(spacing: 6) {
+              Text("Save")
+              if isSaving { ProgressView() }
+            }
           }
-          .disabled(totalSharePercent != 100 || shares.isEmpty)
+          .disabled(totalSharePercent != 100 || shares.isEmpty || isSaving)
         }
       }
     }
+    .interactiveDismissDisabled(isSaving)
+    .onChange(of: shares) { problem = nil }
     .appSensoryFeedback(success: successFeedbackTrigger)
+  }
+
+  private func save() async {
+    guard !isSaving else { return }
+    isSaving = true
+    defer { isSaving = false }
+    problem = nil
+    do {
+      try await onSave(shares.mapValues { max($0, 0) / 100 })
+      successFeedbackTrigger += 1
+      dismiss()
+    } catch {
+      problem = MonthlyBudgetEditor.Problem(error)
+    }
   }
 
   private func binding(for pillar: BudgetPillar) -> Binding<Double> {

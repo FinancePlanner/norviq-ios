@@ -623,27 +623,24 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
   }
 
   /// The salary goes along as the server has it now, not as the planner shows it.
-  func updateTargetShares(_ shares: [BudgetPillar: Double]) {
+  func updateTargetShares(_ shares: [BudgetPillar: Double]) async throws {
+    guard !isSavingBudget else { throw NetSalaryUpdateError.notSaved }
+    isSavingBudget = true
+    defer { isSavingBudget = false }
+
     let month = selectedMonthStart
     let targetShares = Dictionary(uniqueKeysWithValues: normalizeShares(shares).map { ($0.key.rawValue, $0.value) })
-    guard !isSavingBudget else {
-      errorMessage = MonthlyBudgetEditor.Problem.notSaved.message
-      return
+    let budget: BudgetSnapshotResponse?
+    do {
+      budget = try await lookUpBudget(on: month)
+    } catch {
+      throw NetSalaryUpdateError.lookupFailed
     }
-    isSavingBudget = true
-
-    Task {
-      do {
-        defer { isSavingBudget = false }
-        let budget = try await lookUpBudget(on: month)
-        try await writeBudget(budget?.netSalary ?? 0, shares: targetShares, currency: nil, on: month, over: budget)
-      } catch {
-        await load(force: true)
-        errorMessage = error.localizedDescription
-        return
-      }
-      await load(force: true)
-      notifyDataDidChange()
+    defer { reloadChangedBudget() }
+    do {
+      try await writeBudget(budget?.netSalary ?? 0, shares: targetShares, currency: nil, on: month, over: budget)
+    } catch {
+      throw NetSalaryUpdateError.notSaved
     }
   }
 

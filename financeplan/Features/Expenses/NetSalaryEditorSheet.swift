@@ -40,14 +40,7 @@ struct NetSalaryEditorSheet: View {
       .listStyle(.insetGrouped)
       // In sight wherever the form is scrolled to.
       .safeAreaInset(edge: .bottom) {
-        if let problem = editor.problem, problem != .unreadableAmount {
-          FormErrorBanner(message: problem.message)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 20)
-            .padding(.bottom, 8)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("expenses.salaryError")
-        }
+        if let problem = editor.problem, problem != .unreadableAmount { BudgetProblemBanner(problem: problem) }
       }
       .navigationTitle("Adjust Monthly Budget")
       .navigationBarTitleDisplayMode(.inline)
@@ -87,7 +80,7 @@ struct NetSalaryEditorSheet: View {
     .onChange(of: editor.problem) { _, problem in
       guard let problem else { return }
       problemFeedbackTrigger += 1
-      AccessibilityNotification.Announcement(problem.message).post()
+      if problem == .unreadableAmount { AccessibilityNotification.Announcement(problem.message).post() }
     }
     .appSensoryFeedback(success: successFeedbackTrigger, destructive: problemFeedbackTrigger)
     .animation(.easeOut(duration: 0.2), value: editor.problem)
@@ -104,6 +97,21 @@ struct NetSalaryEditorSheet: View {
         .focused($isValueFocused)
         .accessibilityIdentifier("expenses.salaryAmountField")
     }
+  }
+}
+
+/// Why a budget was not saved, at the bottom of its sheet. VoiceOver reads it at once.
+struct BudgetProblemBanner: View {
+  let problem: MonthlyBudgetEditor.Problem
+
+  var body: some View {
+    FormErrorBanner(message: problem.message)
+      .fixedSize(horizontal: false, vertical: true)
+      .padding(.horizontal, 20)
+      .padding(.bottom, 8)
+      .accessibilityElement(children: .combine)
+      .accessibilityIdentifier("expenses.salaryError")
+      .onChange(of: problem, initial: true) { AccessibilityNotification.Announcement(problem.message).post() }
   }
 }
 
