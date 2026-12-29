@@ -21,6 +21,7 @@ struct HomeQuickExpenseDraft: Equatable {
 
 struct HomeQuickExpenseSheet: View {
   let onSave: @MainActor (HomeQuickExpenseDraft) async -> String?
+  private let defaultSharePercent: Double
 
   @Environment(\.dismiss) private var dismiss
   @State private var fields: ExpenseFormFields
@@ -28,18 +29,21 @@ struct HomeQuickExpenseSheet: View {
   @State private var userSharePercent: Double
   @State private var isSaving = false
   @State private var errorMessage: String?
-  @State private var isScanning = false
+  @State private var page: SpendSheetPage
 
   /// `defaultSharePercent` is the household's for a new shared expense; 100
   /// when none is set.
   init(
     budget: any ReceiptBudgetProviding,
     defaultSharePercent: Double = 100,
+    startsScanning: Bool = false,
     onSave: @escaping @MainActor (HomeQuickExpenseDraft) async -> String?
   ) {
     self.onSave = onSave
+    self.defaultSharePercent = defaultSharePercent
     _fields = State(initialValue: ExpenseFormFields(budget: budget))
     _userSharePercent = State(initialValue: defaultSharePercent)
+    _page = State(initialValue: SpendSheetPage(startsScanning: startsScanning))
   }
 
   private var canSave: Bool {
@@ -50,14 +54,18 @@ struct HomeQuickExpenseSheet: View {
 
   var body: some View {
     Group {
-      if isScanning {
-        ReceiptScannerView(onScan: fill, onCancel: closeScanner, onEnterManually: closeScanner)
+      if page.isScanning {
+        ReceiptScannerView(onScan: fill, onCancel: cancelScan, onEnterManually: { page.showForm() })
       } else {
         form
       }
     }
     // Starts again after the form and the scanner have changed places.
     .task(id: fields.budgetCheckID) { await fields.checkBudget() }
+    // Opened by Siri, the sheet can be up before the household's share has loaded.
+    .onChange(of: defaultSharePercent) { old, new in
+      if userSharePercent == old { userSharePercent = new }
+    }
   }
 
   private var form: some View {
@@ -65,7 +73,7 @@ struct HomeQuickExpenseSheet: View {
       Form {
         Section {
           Button {
-            isScanning = true
+            page.showScanner()
           } label: {
             Label("Scan receipt", systemImage: "doc.text.viewfinder")
           }
@@ -177,12 +185,12 @@ struct HomeQuickExpenseSheet: View {
     }
   }
 
-  private func closeScanner() {
-    isScanning = false
+  private func cancelScan() {
+    if !page.cancelScan() { dismiss() }
   }
 
   private func fill(from scan: ReceiptScan) {
-    isScanning = false
+    page.showForm()
     errorMessage = nil
     Task {
       // This form has no list of the user's own pillars, nor of categories.

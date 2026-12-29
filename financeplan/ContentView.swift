@@ -185,6 +185,9 @@ public struct ContentView: View {
     .onChange(of: appLockManager.isLocked) { _, _ in
       deliverPendingPushNotificationRouteIfPossible()
     }
+    .onChange(of: Container.shared.scanLaunchCoordinator().requestedAt) { _, _ in
+      Container.shared.scanLaunchCoordinator().dropIfSignedOut(appCover.isSignedIn)
+    }
     .onChange(of: launchCompleted) { _, _ in
       deliverPendingPushNotificationRouteIfPossible()
     }
@@ -353,6 +356,7 @@ public struct ContentView: View {
     Container.shared.marketMoodAlertsStore().reset()
     Container.shared.cadenceStore().reset()
     Container.shared.quickAssistantCoordinator().resetForSignOut()
+    Container.shared.scanLaunchCoordinator().dropIfSignedOut(appCover.isSignedIn)
     // Crash reports after sign-out must not carry the previous user's ID.
     SentrySDK.setUser(nil)
   }

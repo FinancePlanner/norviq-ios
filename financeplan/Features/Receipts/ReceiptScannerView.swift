@@ -44,6 +44,8 @@ struct ReceiptScannerView: View {
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(AppTheme.Colors.pageBackground.ignoresSafeArea())
+    .onAppear { Container.shared.scanLaunchCoordinator().setScannerShown(true) }
+    .onDisappear { Container.shared.scanLaunchCoordinator().setScannerShown(false) }
     .task { hasCamera = await DocumentCameraView.isAllowed() }
     .task { await aiConsent.refreshIfStale() }
     .task(id: readID) { await read() }
