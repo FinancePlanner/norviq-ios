@@ -137,7 +137,7 @@ final class ExpenseFormFields {
     guard !isAmountLocked, let amount = MoneyInputParser.parse(amountText, locale: locale) else { return nil }
     guard case let .foreign(code) = amountState else { return SavedAmount(amount: amount) }
     guard let rate = MoneyInputParser.parseRate(exchangeRateText, locale: locale), rate > 0,
-          let converted = Self.cents(amount, times: rate) else { return nil }
+          let converted = ReceiptCurrencyCheck.converted(amount, at: rate) else { return nil }
     return SavedAmount(amount: converted, foreignAmount: amount, foreignCurrency: code, exchangeRate: rate)
   }
 
@@ -517,16 +517,6 @@ final class ExpenseFormFields {
 
   private static func month(of date: Date) -> DateComponents {
     Calendar(identifier: .gregorian).dateComponents([.year, .month], from: date)
-  }
-
-  /// In `Decimal`, because 1.005 × 100 is 100.49999999999999 in `Double`.
-  private static func cents(_ amount: Double, times rate: Double) -> Double? {
-    guard let amount = Decimal(string: amount.description), let rate = Decimal(string: rate.description) else { return nil }
-    var product = amount * rate
-    var rounded = Decimal()
-    NSDecimalRound(&rounded, &product, 2, .plain)
-    // Not `NSDecimalNumber.doubleValue`: it makes 13.53 into 13.530000000000001.
-    return rounded.isFinite ? Double(rounded.description) : nil
   }
 
   private static func isBlank(_ text: String) -> Bool {
