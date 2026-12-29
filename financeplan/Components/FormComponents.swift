@@ -162,6 +162,23 @@ struct FormRow<Trailing: View>: View {
   }
 }
 
+/// A note right under a `FormRow`, in line with the row's label.
+struct FormRowNote<Content: View>: View {
+  @ViewBuilder let content: Content
+
+  @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+  var body: some View {
+    content
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.leading, dynamicTypeSize.isAccessibilitySize ? 16 : 52)
+      .padding(.trailing, 16)
+      .padding(.bottom, 12)
+      .background(AppTheme.Colors.elevatedCardBackground(for: colorScheme).opacity(0.6))
+  }
+}
+
 /// A form row with a text field as the trailing content.
 struct FormTextField: View {
   let icon: String?
@@ -365,6 +382,8 @@ struct PillarPicker: View {
   let label: String
   let icon: String?
   let iconColor: Color?
+  /// A budget can have pillars of the user's own beside the standard ones.
+  var pillars: [BudgetPillar] = BudgetPillar.allCases
   @Binding var selectedPillar: BudgetPillar
 
   @Environment(\.colorScheme) private var colorScheme
@@ -375,7 +394,7 @@ struct PillarPicker: View {
       // zero-width, transparent Picker that could not be tapped, so the pillar could not change.)
       Menu {
         Picker(label, selection: $selectedPillar) {
-          ForEach(BudgetPillar.allCases, id: \.self) { pillar in
+          ForEach(pillars, id: \.self) { pillar in
             Text(pillar.title).tag(pillar)
           }
         }

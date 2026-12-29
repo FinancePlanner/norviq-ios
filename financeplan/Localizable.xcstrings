@@ -1,6 +1,238 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%lld pages were left out. Scan them after you add these receipts." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld page was left out. Scan it after you add these receipts."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld pages were left out. Scan them after you add these receipts."
+                }
+              }
+            }
+          }
+        },
+        "pt-PT" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld página ficou de fora. Digitalize-a depois de adicionar estes recibos."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld páginas ficaram de fora. Digitalize-as depois de adicionar estes recibos."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld photos could not be read and were skipped." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photo could not be read and was skipped."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld photos could not be read and were skipped."
+                }
+              }
+            }
+          }
+        },
+        "pt-PT" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Não foi possível ler %lld fotografia, que foi ignorada."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Não foi possível ler %lld fotografias, que foram ignoradas."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld were already recorded and skipped." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld was already recorded and skipped."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld were already recorded and skipped."
+                }
+              }
+            }
+          }
+        },
+        "pt-PT" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld já estava registada e foi ignorada."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld já estavam registadas e foram ignoradas."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld were skipped, because their receipt was scanned twice." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld was skipped, because its receipt was scanned twice."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld were skipped, because their receipt was scanned twice."
+                }
+              }
+            }
+          }
+        },
+        "pt-PT" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld foi ignorada, porque o recibo foi digitalizado duas vezes."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld foram ignoradas, porque o recibo foi digitalizado duas vezes."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Added %lld expenses." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Added %lld expense."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Added %lld expenses."
+                }
+              }
+            }
+          }
+        },
+        "pt-PT" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld despesa adicionada."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld despesas adicionadas."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Already changed to %@: %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Already changed to %1$@: %2$@."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Já alterado para %1$@: %2$@."
+          }
+        }
+      }
+    },
+    "Amount in %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amount in %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Montante em %@"
+          }
+        }
+      }
+    },
     "Share image: %@" : {
       "localizations" : {
         "en" : {
@@ -275,6 +507,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld linhas deixadas de fora (opções, vendas a descoberto, dividendos ou comissões)."
+          }
+        }
+      }
+    },
+    "1 %@ in %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 %1$@ in %2$@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 %1$@ em %2$@"
+          }
+        }
+      }
+    },
+    "1 %@ in your budget’s currency" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 %@ in your budget’s currency"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 %@ na moeda do seu orçamento"
           }
         }
       }
@@ -587,6 +851,54 @@
         }
       }
     },
+    "Checking your budget’s currency…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking your budget’s currency…"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A verificar a moeda do seu orçamento…"
+          }
+        }
+      }
+    },
+    "Choose a photo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a photo"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolher uma fotografia"
+          }
+        }
+      }
+    },
+    "Choose from library" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose from library"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolher da fototeca"
+          }
+        }
+      }
+    },
     "Close of %@" : {
       "localizations" : {
         "en" : {
@@ -649,6 +961,134 @@
         }
       }
     },
+    "Could not add those expenses. Try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not add those expenses. Try again."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível adicionar essas despesas. Tente novamente."
+          }
+        }
+      }
+    },
+    "Could not read those receipts. Try again, or enter the expense manually." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not read those receipts. Try again, or enter the expense manually."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível ler esses recibos. Tente novamente ou introduza a despesa manualmente."
+          }
+        }
+      }
+    },
+    "Couldn’t change your budget’s currency. Try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t change your budget’s currency. Try again."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível alterar a moeda do seu orçamento. Tente novamente."
+          }
+        }
+      }
+    },
+    "Couldn’t check your budget’s currency, so nothing was added. Try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t check your budget’s currency, so nothing was added. Try again."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível verificar a moeda do seu orçamento, por isso nada foi adicionado. Tente novamente."
+          }
+        }
+      }
+    },
+    "Couldn’t check your budget’s currency. It is checked again when you add the expenses." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t check your budget’s currency. It is checked again when you add the expenses."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível verificar a moeda do seu orçamento. Será verificada de novo quando adicionar as despesas."
+          }
+        }
+      }
+    },
+    "Couldn’t read that receipt photo. Try another or enter manually." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t read that receipt photo. Try another or enter manually."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível ler a fotografia do recibo. Tente outra ou introduza manualmente."
+          }
+        }
+      }
+    },
+    "Couldn’t read the receipt" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t read the receipt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível ler o recibo"
+          }
+        }
+      }
+    },
+    "Couldn’t scan that photo. Try again or enter manually." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t scan that photo. Try again or enter manually."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível digitalizar essa fotografia. Tente novamente ou introduza manualmente."
+          }
+        }
+      }
+    },
     "Couldn't update market mood alerts." : {
       "localizations" : {
         "en" : {
@@ -661,6 +1101,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Não foi possível atualizar os alertas do sentimento do mercado."
+          }
+        }
+      }
+    },
+    "Custom spending category." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Custom spending category."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Categoria de gastos personalizada."
+          }
+        }
+      }
+    },
+    "Daily life and recurring essentials." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Daily life and recurring essentials."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dia a dia e despesas essenciais recorrentes."
           }
         }
       }
@@ -681,6 +1153,22 @@
         }
       }
     },
+    "Description" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Description"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descrição"
+          }
+        }
+      }
+    },
     "Each input runs from 0, fear, to 100, greed, against its own last three years." : {
       "localizations" : {
         "en" : {
@@ -693,6 +1181,102 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cada componente vai de 0, medo, a 100, ganância, face aos seus últimos três anos."
+          }
+        }
+      }
+    },
+    "Enter a valid amount." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter a valid amount."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Introduza um montante válido."
+          }
+        }
+      }
+    },
+    "Enter an exchange rate for every receipt in another currency." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter an exchange rate for every receipt in another currency."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Introduza uma taxa de câmbio para cada recibo noutra moeda."
+          }
+        }
+      }
+    },
+    "Enter manually" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter manually"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Introduzir manualmente"
+          }
+        }
+      }
+    },
+    "Enter the amount in %@ instead" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the amount in %@ instead"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Introduzir o montante em %@"
+          }
+        }
+      }
+    },
+    "Enter the amount in your budget’s currency instead" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the amount in your budget’s currency instead"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Introduzir o montante na moeda do seu orçamento"
+          }
+        }
+      }
+    },
+    "Exchange rate" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exchange rate"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taxa de câmbio"
           }
         }
       }
@@ -745,6 +1329,54 @@
         }
       }
     },
+    "First answer the question about your budget’s currency." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "First answer the question about your budget’s currency."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Responda primeiro à pergunta sobre a moeda do seu orçamento."
+          }
+        }
+      }
+    },
+    "Fun" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fun"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lazer"
+          }
+        }
+      }
+    },
+    "Future You" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Future You"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eu do futuro"
+          }
+        }
+      }
+    },
     "Greed" : {
       "localizations" : {
         "en" : {
@@ -793,6 +1425,54 @@
         }
       }
     },
+    "Include %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Include %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incluir %@"
+          }
+        }
+      }
+    },
+    "Investments and long-term goals." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Investments and long-term goals."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Investimentos e objetivos de longo prazo."
+          }
+        }
+      }
+    },
+    "Is your budget in %@?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Is your budget in %@?"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O seu orçamento está em %@?"
+          }
+        }
+      }
+    },
     "Learn more" : {
       "localizations" : {
         "pt-PT" : {
@@ -809,6 +1489,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Deixe o seu assistente tratar da ligação"
+          }
+        }
+      }
+    },
+    "Lifestyle, travel, and discretionary spending." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lifestyle, travel, and discretionary spending."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estilo de vida, viagens e despesas não essenciais."
           }
         }
       }
@@ -877,12 +1573,60 @@
         }
       }
     },
+    "No" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não"
+          }
+        }
+      }
+    },
+    "None of those photos could be read." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "None of those photos could be read."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível ler nenhuma dessas fotografias."
+          }
+        }
+      }
+    },
     "Personal access tokens grant scoped, revocable access. Manage them on the web app, under Settings > Connect your AI assistant." : {
       "localizations" : {
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Os tokens de acesso pessoal dão acesso limitado e revogável. Faça a gestão na aplicação web, em Definições > Ligar o seu assistente de IA."
+          }
+        }
+      }
+    },
+    "pillar.fundamentals" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fundamentals"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fundamentais"
           }
         }
       }
@@ -899,6 +1643,134 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fecho anterior"
+          }
+        }
+      }
+    },
+    "Read as one expense." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read as one expense."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lido como uma só despesa."
+          }
+        }
+      }
+    },
+    "Reading photos is a Pro feature. QR codes are free." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading photos is a Pro feature. QR codes are free."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ler fotografias é uma funcionalidade Pro. Os códigos QR são gratuitos."
+          }
+        }
+      }
+    },
+    "Reading receipt photos needs your permission to use AI. Allow it, then try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading receipt photos needs your permission to use AI. Allow it, then try again."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para ler fotografias de recibos, precisamos da sua autorização para usar IA. Autorize e tente novamente."
+          }
+        }
+      }
+    },
+    "Reading receipt…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading receipt…"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A ler o recibo…"
+          }
+        }
+      }
+    },
+    "Reading your receipts…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading your receipts…"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A ler os seus recibos…"
+          }
+        }
+      }
+    },
+    "Receipt" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Receipt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recibo"
+          }
+        }
+      }
+    },
+    "Receipts" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Receipts"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recibos"
+          }
+        }
+      }
+    },
+    "Remove category" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove category"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remover categoria"
           }
         }
       }
@@ -931,6 +1803,134 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "S&P 500 acima da sua média"
+          }
+        }
+      }
+    },
+    "Scan another receipt" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan another receipt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digitalizar outro recibo"
+          }
+        }
+      }
+    },
+    "Scan receipt" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan receipt"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digitalizar recibo"
+          }
+        }
+      }
+    },
+    "Scan receipts" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan receipts"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digitalizar recibos"
+          }
+        }
+      }
+    },
+    "Scan several receipts" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan several receipts"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digitalizar vários recibos"
+          }
+        }
+      }
+    },
+    "Scan with the camera" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan with the camera"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digitalizar com a câmara"
+          }
+        }
+      }
+    },
+    "Select at least one expense to add." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select at least one expense to add."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selecione pelo menos uma despesa para adicionar."
+          }
+        }
+      }
+    },
+    "Selected: %lld of %lld items · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selected: %1$lld of %2$lld items · %3$@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selecionados: %1$lld de %2$lld artigos · %3$@"
+          }
+        }
+      }
+    },
+    "Spend entry needs a title." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spend entry needs a title."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A despesa precisa de um título."
           }
         }
       }
@@ -1203,6 +2203,166 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Partilhar cartão Cadence"
+          }
+        }
+      }
+    },
+    "Suggested" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suggested"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sugerido"
+          }
+        }
+      }
+    },
+    "Suggested from your last spending here" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suggested from your last spending here"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sugerido a partir da sua última despesa aqui"
+          }
+        }
+      }
+    },
+    "The camera can’t be used. Allow it in Settings, or choose photos." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The camera can’t be used. Allow it in Settings, or choose photos."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não é possível usar a câmara. Autorize-a nas Definições ou escolha fotografias."
+          }
+        }
+      }
+    },
+    "The items add up to %@, but the receipt says %@, so they were not split. Check the total." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The items add up to %1$@, but the receipt says %2$@, so they were not split. Check the total."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os artigos somam %1$@, mas o recibo indica %2$@, por isso não foram separados. Verifique o total."
+          }
+        }
+      }
+    },
+    "This receipt has no QR code" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This receipt has no QR code"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este recibo não tem código QR"
+          }
+        }
+      }
+    },
+    "This receipt is in %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This receipt is in %@."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este recibo está em %@."
+          }
+        }
+      }
+    },
+    "This receipt is in %@. Enter the amount in %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This receipt is in %1$@. Enter the amount in %2$@."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este recibo está em %1$@. Introduza o montante em %2$@."
+          }
+        }
+      }
+    },
+    "This receipt is in %@. We couldn’t check your budget’s currency, so enter the amount yourself." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This receipt is in %@. We couldn’t check your budget’s currency, so enter the amount yourself."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este recibo está em %@. Não foi possível verificar a moeda do seu orçamento, por isso introduza o montante manualmente."
+          }
+        }
+      }
+    },
+    "This receipt was scanned twice. What the first one already has is skipped." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This receipt was scanned twice. What the first one already has is skipped."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este recibo foi digitalizado duas vezes. O que já está no primeiro é ignorado."
+          }
+        }
+      }
+    },
+    "Up to %lld receipts, one per page. Itemised receipts become one expense per item. Photos are read and discarded. They are never stored." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Up to %lld receipts, one per page. Itemised receipts become one expense per item. Photos are read and discarded. They are never stored."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Até %lld recibos, um por página. Os recibos com artigos discriminados dão origem a uma despesa por artigo. As fotografias são lidas e eliminadas. Nunca são guardadas."
           }
         }
       }
@@ -1499,6 +2659,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "À espera de uma leitura"
+          }
+        }
+      }
+    },
+    "We couldn’t check your budget’s currency, so enter the amount yourself." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We couldn’t check your budget’s currency, so enter the amount yourself."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível verificar a moeda do seu orçamento, por isso introduza o montante manualmente."
           }
         }
       }
@@ -2227,6 +3403,102 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Muito esticado"
+          }
+        }
+      }
+    },
+    "Will be saved as %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Will be saved as %@."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Será guardado como %@."
+          }
+        }
+      }
+    },
+    "Yes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yes"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sim"
+          }
+        }
+      }
+    },
+    "Yes changes the budget used for %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yes changes the budget used for %@."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Sim» altera o orçamento usado em %@."
+          }
+        }
+      }
+    },
+    "You can scan up to %lld receipts at a time." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can scan up to %lld receipts at a time."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pode digitalizar até %lld recibos de cada vez."
+          }
+        }
+      }
+    },
+    "You’re offline. Check your connection and try again, or enter manually." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’re offline. Check your connection and try again, or enter manually."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Está sem ligação. Verifique a ligação e tente novamente, ou introduza manualmente."
+          }
+        }
+      }
+    },
+    "Your budget amounts stay the same." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your budget amounts stay the same."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os valores do seu orçamento mantêm-se iguais."
           }
         }
       }
@@ -3642,6 +4914,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O seu futuro"
+          }
+        }
+      }
+    },
+    "Your receipts include amounts in %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your receipts include amounts in %@."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os seus recibos incluem montantes em %@."
           }
         }
       }
@@ -7904,7 +9192,15 @@
     },
     "Capture expense" : {
       "comment" : "A button that opens a sheet for capturing a new expense.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registar despesa"
+          }
+        }
+      }
     },
     "Carried tax losses" : {
       "comment" : "A title for a sheet that displays the user's tax loss carryforward.",
@@ -8199,9 +9495,6 @@
     "Choose file" : {
       "comment" : "A button that lets the user choose a file.",
       "isCommentAutoGenerated" : true
-    },
-    "Choose from library" : {
-
     },
     "Choose holding" : {
 
@@ -9069,6 +10362,22 @@
     },
     "Could not read" : {
 
+    },
+    "Could not record spend: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not record spend: %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível registar a despesa: %@"
+          }
+        }
+      }
     },
     "Could not save alert policy" : {
 
@@ -10008,9 +11317,6 @@
     "Deposit" : {
       "comment" : "A label for the amount of money paid upfront for a purchase.",
       "isCommentAutoGenerated" : true
-    },
-    "Description" : {
-
     },
     "Detailed financials aren't available for this stock right now." : {
 
@@ -12935,9 +14241,6 @@
 
     },
     "Inappropriate content" : {
-
-    },
-    "Include" : {
 
     },
     "Include a header row. Required: symbol or ticker. note, notes, memo, or comment is optional." : {
@@ -18827,15 +20130,9 @@
       "comment" : "A label that describes the likelihood of a retirement plan's financial readiness.",
       "isCommentAutoGenerated" : true
     },
-    "Reading receipt…" : {
-
-    },
     "Reading trading pressure…" : {
       "comment" : "A placeholder text that appears when the pressure is being loaded.",
       "isCommentAutoGenerated" : true
-    },
-    "Reading your receipts…" : {
-
     },
     "Reading your screenshots…" : {
 
@@ -18912,9 +20209,6 @@
           }
         }
       }
-    },
-    "Receipts" : {
-
     },
     "Recent disclosures" : {
 
@@ -18998,7 +20292,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Despesa registada"
+            "value" : "Registar despesa"
           }
         }
       }
@@ -19017,7 +20311,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gasto recorde"
+            "value" : "Registar gasto"
           }
         }
       }
@@ -20225,25 +21519,24 @@
     "Scam or pump-and-dump" : {
 
     },
-    "Scan a photo instead" : {
-      "comment" : "A button label that lets the user scan a photo of a",
-      "isCommentAutoGenerated" : true
-    },
     "Scan a receipt from the quick expense sheet on Home. The ledger fills itself." : {
 
     },
-    "Scan another receipt" : {
-
-    },
-    "Scan Receipt" : {
-      "comment" : "A button that opens a view for scanning a receipt.",
-      "isCommentAutoGenerated" : true
-    },
-    "Scan receipts" : {
-
-    },
-    "Scanning Unavailable" : {
-
+    "Scan an expense" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan an expense"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digitalizar uma despesa"
+          }
+        }
+      }
     },
     "Scenario" : {
       "comment" : "A screen that shows the tax implications of taking action on a tax opportunity.",
@@ -22840,9 +24133,6 @@
     "Tags" : {
 
     },
-    "Take a photo" : {
-
-    },
     "Tap a month above to switch context, then adjust salary, pillars, and planned items." : {
       "comment" : "A description of the functionality of the selected month planner.",
       "extractionState" : "stale",
@@ -23637,10 +24927,6 @@
           }
         }
       }
-    },
-    "This device can't scan receipts. Enter the expense manually." : {
-      "comment" : "A description of the unavailable scanner.",
-      "isCommentAutoGenerated" : true
     },
     "This Facebook account is already connected to another Norviq account." : {
 
@@ -24785,9 +26071,6 @@
       }
     },
     "Up to %@" : {
-
-    },
-    "Up to %lld receipts. Itemised receipts become one expense per article. Photos are read and discarded — they are never stored." : {
 
     },
     "Up to %lld screenshots of your broker's holdings or trade history. Everything read from them is shown for you to check before anything is saved. Images are read and discarded — they are never stored." : {

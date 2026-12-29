@@ -101,18 +101,6 @@ final class MoneyFormatterTests: XCTestCase {
     )
   }
 
-  func testNormaliseReplacesNarrowSpacesAndHyphens() {
-    XCTAssertEqual(
-      MoneyFormatter.normalise("-1\u{202F}234\u{2009}€"),
-      "\u{2212}1\u{00A0}234\u{00A0}€"
-    )
-  }
-
-  func testDefaultLocaleFollowsTheAppLanguageNotTheRegion() {
-    XCTAssertEqual(MoneyFormatter.locale(for: .english).identifier, "en_US")
-    XCTAssertEqual(MoneyFormatter.locale(for: .portuguesePortugal).identifier, "pt_PT")
-  }
-
   func testSymbolIsTheOneInAFormattedAmount() {
     let english = Locale(identifier: "en_US")
     let portuguese = Locale(identifier: "pt_PT")
@@ -123,5 +111,17 @@ final class MoneyFormatterTests: XCTestCase {
     XCTAssertEqual(MoneyFormatter.symbol(for: "CHF", locale: english), "CHF")
     XCTAssertNil(MoneyFormatter.symbol(for: nil))
     XCTAssertNil(MoneyFormatter.symbol(for: " "))
+  }
+
+  func testNormaliseReplacesNarrowSpacesAndHyphens() {
+    XCTAssertEqual(
+      MoneyFormatter.normalise("-1\u{202F}234\u{2009}€"),
+      "\u{2212}1\u{00A0}234\u{00A0}€"
+    )
+  }
+
+  func testDefaultLocaleFollowsTheAppLanguageNotTheRegion() {
+    XCTAssertEqual(MoneyFormatter.locale(for: .english).identifier, "en_US")
+    XCTAssertEqual(MoneyFormatter.locale(for: .portuguesePortugal).identifier, "pt_PT")
   }
 }

@@ -11,7 +11,7 @@ struct ExpensesPlannerScreen: View {
   @InjectedObservable(\Container.billingManager) private var billingManager
   @State private var isSalaryEditorPresented = false
   @State private var isTargetEditorPresented = false
-  @State private var isActivitySheetPresented = false
+  @State private var recordSpendEntry: RecordSpendEntry?
   @State private var isReceiptBatchPresented = false
   @State private var isPartnerEditorPresented = false
   @State private var isRecurringManagerPresented = false
@@ -203,7 +203,7 @@ struct ExpensesPlannerScreen: View {
         ToolbarItem(placement: .topBarLeading) {
           financingPlannerButton
         }
-        ToolbarItem(placement: .topBarTrailing) {
+        ToolbarItemGroup(placement: .topBarTrailing) {
           toolbarActions
         }
       }
@@ -212,9 +212,11 @@ struct ExpensesPlannerScreen: View {
       .sheet(item: $itemDraft, onDismiss: handlePlanItemDismiss) { draft in
         planItemEditorSheet(for: draft)
       }
-      .sheet(isPresented: $isActivitySheetPresented, onDismiss: resetRecordSpendInitialPillar, content: recordSpendSheet)
+      .sheet(item: $recordSpendEntry, onDismiss: resetRecordSpendInitialPillar, content: recordSpendSheet)
       .sheet(isPresented: $isReceiptBatchPresented) {
-        ReceiptBatchImportSheet {
+        ReceiptBatchImportSheet(
+          budget: viewModel, pillars: viewModel.selectedMonthPillars, categories: viewModel.categories
+        ) {
           // force: the expenses were written server-side by the import
           // endpoint, so a cached month would not show them.
           await viewModel.load(force: true)
@@ -284,63 +286,66 @@ struct ExpensesPlannerScreen: View {
     )
   }
 
+  // Separate items, not one stack: from iOS 26 on, a stack is one piece of
+  // glass, in which the button in the middle cannot be seen.
+  // The icons have no font: the bar cuts off those that grow with the text size.
+  @ViewBuilder
   private var toolbarActions: some View {
-    HStack(spacing: 8) {
-      Button(action: presentRecordSpend) {
-        Image(systemName: "plus.circle")
-          .typography(.small, weight: .semibold)
-      }
-      .buttonStyle(.borderedProminent)
-      .tint(AppTheme.Colors.tint(for: colorScheme))
-      .accessibilityLabel("Record spend")
-      .accessibilityIdentifier("expenses.recordSpendButton")
-
-      Menu {
-        Button("Plan next month", systemImage: "calendar.badge.plus", action: viewModel.createNextMonthPlan)
-        Button("Adjust monthly budget", systemImage: "eurosign.circle", action: presentSalaryEditor)
-        Button("Adjust pillar targets", systemImage: "slider.horizontal.3", action: presentTargetEditor)
-        Button("Add pillar", systemImage: "square.stack.3d.up", action: presentTargetEditor)
-        Button("Record spend", systemImage: "plus.circle", action: presentRecordSpend)
-        // Receipt scanning was only reachable from the Home quick-add sheet,
-        // which is the wrong place to look for it when you are already in the
-        // expenses planner.
-        Button {
-          if billingManager.isPro {
-            isReceiptBatchPresented = true
-          } else {
-            isPaywallPresented = true
-          }
-        } label: {
-          Label("Scan receipts", systemImage: "doc.text.viewfinder")
-        }
-        Button {
-          if billingManager.isPro {
-            presentPartnerEditor()
-          } else {
-            isPaywallPresented = true
-          }
-        } label: {
-          Label("Household partner", systemImage: "person.2")
-        }
-        Button {
-          if billingManager.isPro {
-            isSpreadsheetImportPresented = true
-          } else {
-            isPaywallPresented = true
-          }
-        } label: {
-          Label("Import spreadsheet", systemImage: "tablecells")
-        }
-        Divider()
-        Button("Delete this month plan", systemImage: "trash", role: .destructive, action: viewModel.deleteCurrentSnapshot)
-      } label: {
-        Image(systemName: "ellipsis.circle")
-          .typography(.small, weight: .semibold)
-          .accessibilityLabel("More actions")
-      }
-      .buttonStyle(.bordered)
-      .accessibilityLabel("Expense actions")
+    Button(action: presentRecordSpend) {
+      Image(systemName: "plus.circle")
     }
+    .buttonStyle(.borderedProminent)
+    .tint(AppTheme.Colors.tint(for: colorScheme))
+    .accessibilityLabel("Record spend")
+    .accessibilityIdentifier("expenses.recordSpendButton")
+
+    // No Pro check: a receipt's QR code is read for free.
+    Button(action: presentReceiptScan) {
+      Image(systemName: "doc.text.viewfinder")
+    }
+    .accessibilityLabel("Scan receipt")
+    .accessibilityIdentifier("expenses.scanReceiptButton")
+
+    Menu {
+      Button("Plan next month", systemImage: "calendar.badge.plus", action: viewModel.createNextMonthPlan)
+      Button("Adjust monthly budget", systemImage: "eurosign.circle", action: presentSalaryEditor)
+      Button("Adjust pillar targets", systemImage: "slider.horizontal.3", action: presentTargetEditor)
+      Button("Add pillar", systemImage: "square.stack.3d.up", action: presentTargetEditor)
+      Button("Record spend", systemImage: "plus.circle", action: presentRecordSpend)
+      Button {
+        if billingManager.isPro {
+          isReceiptBatchPresented = true
+        } else {
+          isPaywallPresented = true
+        }
+      } label: {
+        Label("Scan several receipts", systemImage: "doc.on.doc")
+      }
+      Button {
+        if billingManager.isPro {
+          presentPartnerEditor()
+        } else {
+          isPaywallPresented = true
+        }
+      } label: {
+        Label("Household partner", systemImage: "person.2")
+      }
+      Button {
+        if billingManager.isPro {
+          isSpreadsheetImportPresented = true
+        } else {
+          isPaywallPresented = true
+        }
+      } label: {
+        Label("Import spreadsheet", systemImage: "tablecells")
+      }
+      Divider()
+      Button("Delete this month plan", systemImage: "trash", role: .destructive, action: viewModel.deleteCurrentSnapshot)
+    } label: {
+      Image(systemName: "ellipsis.circle")
+        .accessibilityLabel("More actions")
+    }
+    .accessibilityLabel("Expense actions")
   }
 
   private var financingPlannerButton: some View {
@@ -384,7 +389,12 @@ struct ExpensesPlannerScreen: View {
 
   private func presentRecordSpend() {
     recordSpendInitialPillar = viewModel.preferredInitialPillar
-    isActivitySheetPresented = true
+    recordSpendEntry = .form
+  }
+
+  private func presentReceiptScan() {
+    recordSpendInitialPillar = viewModel.preferredInitialPillar
+    recordSpendEntry = .scan
   }
 
   private func resetRecordSpendInitialPillar() {
@@ -432,7 +442,7 @@ struct ExpensesPlannerScreen: View {
     }
   }
 
-  private func recordSpendSheet() -> some View {
+  private func recordSpendSheet(for entry: RecordSpendEntry) -> some View {
     RecordSpendSheet(
       monthTitle: viewModel.selectedMonthDisplayTitle,
       selectedMonthStart: viewModel.selectedMonthStart,
@@ -441,8 +451,9 @@ struct ExpensesPlannerScreen: View {
       availablePillars: viewModel.selectedMonthPillars,
       planItems: { viewModel.snapshot(for: $0)?.items ?? [] },
       availableCategories: viewModel.categories,
-      budgetCurrency: viewModel.knownBudgetCurrency(on:),
-      defaultSharePercent: viewModel.seededUserSharePercent
+      budget: viewModel,
+      defaultSharePercent: viewModel.seededUserSharePercent,
+      startsScanning: entry == .scan
     ) { draft in
       await viewModel.recordExpenseAndWait(draft)
     }
@@ -467,7 +478,7 @@ struct ExpensesPlannerScreen: View {
       availablePillars: viewModel.selectedMonthPillars,
       planItems: { viewModel.snapshot(for: $0)?.items ?? [] },
       availableCategories: viewModel.categories,
-      budgetCurrency: viewModel.knownBudgetCurrency(on:),
+      budget: viewModel,
       prefillDraft: draft,
       defaultSharePercent: viewModel.seededUserSharePercent
     ) { saveDraft in
@@ -1497,6 +1508,13 @@ private struct PlanItemEditorSheet: View {
   }
 }
 
+/// How Record Spend was opened. The camera and the form are one sheet.
+enum RecordSpendEntry: Identifiable {
+  case form, scan
+
+  var id: Self { self }
+}
+
 struct RecordSpendSheet: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.colorScheme) private var colorScheme
@@ -1508,30 +1526,19 @@ struct RecordSpendSheet: View {
   /// The plan of the month that the expense's date is in.
   let planItems: (Date) -> [BudgetPlanItem]
   let availableCategories: [ExpenseCategoryResponse]
-  /// The currency of that month's budget. Nil when unknown.
-  let budgetCurrency: (Date) -> String?
   let onSave: @MainActor (BudgetActivityDraft) async -> Bool
 
-  @State private var title = ""
-  @State private var amount = ""
-  @State private var pillar: BudgetPillar
-  @State private var occurredOn: Date
+  @State private var fields: ExpenseFormFields
   @State private var planLink: PlanLinkChoice
-  @State private var categoryId: String?
   @State private var splitMode: ExpenseSplitMode = .personal
   @State private var userSharePercent: Double = 100
-  @State private var isForeignCurrency = false
-  @State private var foreignAmountText = ""
-  @State private var foreignCurrencyCode = ""
-  @State private var exchangeRateText = ""
-  @State private var notes: String
-  @FocusState private var isAmountFocused: Bool
+  @State private var page: SpendSheetPage
   @State private var isSaving = false
   @State private var saveErrorMessage: String?
   @State private var successFeedbackTrigger = 0
 
   private var filteredCategories: [ExpenseCategoryResponse] {
-    availableCategories.filter { $0.pillar == nil || $0.pillar == pillar }
+    availableCategories.filter { $0.pillar == nil || $0.pillar == fields.pillar }
   }
 
   init(
@@ -1542,36 +1549,55 @@ struct RecordSpendSheet: View {
     availablePillars: [BudgetPillar],
     planItems: @escaping (Date) -> [BudgetPlanItem],
     availableCategories: [ExpenseCategoryResponse] = [],
-    budgetCurrency: @escaping (Date) -> String?,
+    budget: any ReceiptBudgetProviding,
     prefillDraft: BudgetActivityDraft? = nil,
     /// Household default share for a new shared expense; 100 when none is set.
     defaultSharePercent: Double = 100,
+    startsScanning: Bool = false,
     onSave: @escaping @MainActor (BudgetActivityDraft) async -> Bool
   ) {
     self.monthTitle = monthTitle
     self.editingActivity = editingActivity
     self.initialPillar = initialPillar
-    self.availablePillars = availablePillars.isEmpty
-      ? BudgetPillar.standardPillars
-      : BudgetPillar.sortedForDisplay(availablePillars)
+    let prefill = prefillDraft
+    let pillar = editingActivity?.pillar ?? prefill?.pillar ?? initialPillar
+    let date = editingActivity?.occurredOn ?? prefill?.occurredOn ?? Self.defaultDate(for: selectedMonthStart)
+    // With the expense's own, which can be a pillar of another month's budget.
+    self.availablePillars = BudgetPillar.sortedForDisplay(
+      (availablePillars.isEmpty ? BudgetPillar.standardPillars : availablePillars) + [pillar]
+    )
     self.planItems = planItems
     self.availableCategories = availableCategories
-    self.budgetCurrency = budgetCurrency
     self.onSave = onSave
-    let prefill = prefillDraft
-    _title = State(initialValue: editingActivity?.title ?? prefill?.title ?? "")
-    _amount = State(initialValue: Self.amountText(for: editingActivity?.amount ?? prefill?.amount))
-    _pillar = State(initialValue: editingActivity?.pillar ?? prefill?.pillar ?? initialPillar)
-    let date = editingActivity?.occurredOn ?? prefill?.occurredOn ?? Self.defaultDate(for: selectedMonthStart)
-    _occurredOn = State(initialValue: date)
-    _planLink = State(initialValue: PlanLinkChoice(itemID: editingActivity?.linkedPlanItemID, date: date))
-    _categoryId = State(initialValue: Self.initialCategoryID(editing: editingActivity, prefill: prefill))
+    _fields = State(initialValue: ExpenseFormFields(
+      title: editingActivity?.title ?? prefill?.title ?? "",
+      amountText: Self.amountText(for: editingActivity?.amount ?? prefill?.amount),
+      occurredOn: date,
+      notes: Self.initialNotes(editing: editingActivity, prefill: prefill),
+      pillar: pillar,
+      categoryId: Self.initialCategoryID(editing: editingActivity, prefill: prefill),
+      budget: budget
+    ))
+    _planLink = State(initialValue: PlanLinkChoice(itemID: editingActivity?.linkedPlanItemID, date: date, pillar: pillar))
+    _page = State(initialValue: SpendSheetPage(startsScanning: startsScanning))
     _splitMode = State(initialValue: editingActivity?.splitMode ?? prefill?.splitMode ?? .personal)
     _userSharePercent = State(initialValue: editingActivity?.userSharePercent ?? prefill?.userSharePercent ?? defaultSharePercent)
-    _notes = State(initialValue: Self.initialNotes(editing: editingActivity, prefill: prefill))
   }
 
   var body: some View {
+    Group {
+      if page.isScanning {
+        ReceiptScannerView(onScan: fill, onCancel: cancelScan, onEnterManually: { page.showForm() })
+      } else {
+        form
+      }
+    }
+    .presentationDragIndicator(.visible)
+    // Starts again after the form and the scanner have changed places.
+    .task(id: fields.budgetCheckID) { await fields.checkBudget() }
+  }
+
+  private var form: some View {
     VStack(spacing: 0) {
       FormSheetHeader(
         title: editingActivity == nil ? String(localized: "Record Spend") : String(localized: "Edit Spend"),
@@ -1587,12 +1613,30 @@ struct RecordSpendSheet: View {
             Spacer()
           }
 
+          // An expense that is edited keeps the receipt it was saved with.
+          if editingActivity == nil {
+            FormCard {
+              Button { page.showScanner() } label: {
+                Label("Scan receipt", systemImage: "doc.text.viewfinder")
+                  .typography(.label)
+                  .padding(.vertical, 8)
+                  .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                  .padding(.horizontal, 16)
+                  .contentShape(.rect)
+              }
+              .buttonStyle(.plain)
+              .foregroundStyle(AppTheme.Colors.tint)
+              .disabled(isSaving)
+              .accessibilityIdentifier("expenses.scanReceipt")
+            }
+          }
+
           FormCard(title: String(localized: "Spend")) {
             FormTextField(
               icon: "text.cursor",
               iconColor: AppTheme.Colors.tint(for: colorScheme),
               placeholder: String(localized: "Title"),
-              text: $title,
+              text: $fields.title,
               autocapitalization: .words,
               disableAutocorrection: true
             )
@@ -1604,32 +1648,39 @@ struct RecordSpendSheet: View {
               Image(systemName: "banknote")
                 .accessibilityHidden(true)
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(AppTheme.Colors.secondaryTint(for: colorScheme))
+                .foregroundStyle(AppTheme.Colors.secondaryTint)
                 .formIconFrame()
 
               HStack(spacing: 4) {
-                if let symbol = MoneyFormatter.symbol(for: budgetCurrency(occurredOn)) {
+                if let symbol = MoneyFormatter.symbol(for: fields.amountCurrency) {
                   Text(symbol)
                     .typography(.label)
                     .foregroundStyle(.secondary)
                 }
 
-                TextField("Amount", text: $amount)
+                TextField("Amount", text: $fields.amountText)
                   .typography(.label)
                   .keyboardType(.decimalPad)
-                  .focused($isAmountFocused)
-                  .onChange(of: amount) { _, newValue in
-                    amount = MoneyInputParser.filtered(newValue)
+                  .disabled(fields.isAmountLocked)
+                  .accessibilityIdentifier("expenses.expenseAmountField")
+                  .onChange(of: fields.amountText) { _, newValue in
+                    fields.amountText = MoneyInputParser.filtered(newValue)
                   }
               }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 13)
 
+            if ExpenseCurrencyRow.isNeeded(for: fields) {
+              ExpenseCurrencyRow(fields: fields)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 13)
+            }
+
             FormDivider()
 
             FormRow(icon: "calendar", iconColor: .orange, label: String(localized: "Date")) {
-              DatePicker("", selection: $occurredOn, displayedComponents: .date)
+              DatePicker("", selection: $fields.occurredOn, displayedComponents: .date)
                 .labelsHidden()
             }
           }
@@ -1639,13 +1690,18 @@ struct RecordSpendSheet: View {
               label: String(localized: "Pillar"),
               icon: "square.stack.3d.up",
               iconColor: .purple,
-              selectedPillar: $pillar
+              pillars: availablePillars,
+              selectedPillar: $fields.pillar
             )
+
+            if let basis = fields.suggestionBasis {
+              FormRowNote { SuggestedPillarCaption(basis: basis) }
+            }
 
             if !filteredCategories.isEmpty {
               FormDivider()
               FormRow(icon: "tag", iconColor: .teal, label: String(localized: "Category")) {
-                Picker("Category", selection: $categoryId) {
+                Picker("Category", selection: $fields.categoryId) {
                   Text("None").tag(String?.none)
                   ForEach(filteredCategories) { cat in
                     Text(cat.name).tag(Optional(cat.id))
@@ -1661,7 +1717,7 @@ struct RecordSpendSheet: View {
             FormRow(icon: "link", iconColor: AppTheme.Colors.tint(for: colorScheme), label: String(localized: "Link to plan")) {
               Picker("Link", selection: Binding(
                 get: { linkedPlanItemID },
-                set: { planLink = PlanLinkChoice(itemID: $0, date: occurredOn) }
+                set: { planLink = PlanLinkChoice(itemID: $0, date: fields.occurredOn, pillar: fields.pillar) }
               )) {
                 Text("None").tag(UUID?.none)
                 ForEach(filteredItems) { item in
@@ -1687,7 +1743,7 @@ struct RecordSpendSheet: View {
                 .foregroundStyle(.secondary)
                 .formIconFrame()
 
-              TextField("Optional notes", text: $notes, axis: .vertical)
+              TextField("Optional notes", text: $fields.notes, axis: .vertical)
                 .lineLimit(2...5)
                 .typography(.label)
                 .accessibilityIdentifier("expenses.expenseNotesField")
@@ -1714,53 +1770,28 @@ struct RecordSpendSheet: View {
       FormActionBar(
         primaryLabel: editingActivity == nil ? String(localized: "Save") : String(localized: "Save changes"),
         isLoading: isSaving,
-        isDisabled: {
-          if isForeignCurrency {
-            let fa = MoneyInputParser.parse(foreignAmountText)
-            let rate = MoneyInputParser.parseRate(exchangeRateText)
-            return fa == nil || (rate ?? 0) <= 0
-              || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && linkedPlanItemID == nil
-          }
-          return parseMonetaryValue(amount) == nil
-            || (title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && linkedPlanItemID == nil)
-        }(),
+        isDisabled: !fields.canSaveAmount || (isTitleBlank && linkedPlanItemID == nil),
         accessibilityIdentifier: "expenses.expenseSaveButton"
       ) {
-        guard !isSaving else { return }
+        guard !isSaving, fields.canSaveAmount, let saved = fields.savedAmount else { return }
 
-        let parsedAmount: Double
-        var foreignAmountVal: Double?
-        var foreignCurrencyVal: String?
-        var exchangeRateVal: Double?
-
-        if isForeignCurrency {
-          guard let fa = MoneyInputParser.parse(foreignAmountText),
-                let rate = MoneyInputParser.parseRate(exchangeRateText), rate > 0 else { return }
-          parsedAmount = fa * rate
-          foreignAmountVal = fa
-          foreignCurrencyVal = foreignCurrencyCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().isEmpty ? nil : foreignCurrencyCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-          exchangeRateVal = rate
-        } else {
-          guard let pa = parseMonetaryValue(amount) else { return }
-          parsedAmount = pa
-        }
-
-        let resolvedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let resolvedTitle = isTitleBlank
           ? filteredItems.first(where: { $0.id == linkedPlanItemID })?.title ?? ""
-          : title
+          : fields.title
         let draft = BudgetActivityDraft(
           title: resolvedTitle,
-          amount: parsedAmount,
-          pillar: pillar,
-          occurredOn: occurredOn,
+          amount: saved.amount,
+          pillar: fields.pillar,
+          occurredOn: fields.occurredOn,
           linkedPlanItemID: linkedPlanItemID,
-          categoryId: categoryId,
+          categoryId: fields.categoryId,
           splitMode: splitMode,
           userSharePercent: splitMode == .personal ? 100 : userSharePercent,
-          foreignAmount: foreignAmountVal,
-          foreignCurrency: foreignCurrencyVal,
-          exchangeRate: exchangeRateVal,
-          notes: Self.draftNotes(notes, isEditing: editingActivity != nil)
+          foreignAmount: saved.foreignAmount,
+          foreignCurrency: saved.foreignCurrency,
+          exchangeRate: saved.exchangeRate,
+          notes: Self.draftNotes(fields.notes, isEditing: editingActivity != nil),
+          receiptMetadata: fields.receiptMetadata
         )
 
         Task { @MainActor in
@@ -1777,18 +1808,28 @@ struct RecordSpendSheet: View {
         }
       }
     }
-    .background(AppTheme.Colors.pageBackground(for: colorScheme).ignoresSafeArea())
-    .presentationDragIndicator(.visible)
+    .background(AppTheme.Colors.pageBackground.ignoresSafeArea())
     .appSensoryFeedback(success: successFeedbackTrigger)
     .onChange(of: planLink.itemID) { _, newValue in
-      guard let newValue, let item = planItems(occurredOn).first(where: { $0.id == newValue }) else { return }
+      guard let newValue, let item = planItems(fields.occurredOn).first(where: { $0.id == newValue }) else { return }
+      fields.keepPillar()
       splitMode = item.splitMode
       userSharePercent = item.userSharePercent
     }
-    .onChange(of: pillar) { _, new in
-      categoryId = nil
-      planLink.itemID = ExpensePlanLink.itemID(linkedPlanItemID, changedTo: new, items: planItems(occurredOn))
-    }
+  }
+
+  private var isTitleBlank: Bool {
+    fields.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  }
+
+  private func cancelScan() {
+    if !page.cancelScan() { dismiss() }
+  }
+
+  private func fill(from scan: ReceiptScan) {
+    page.showForm()
+    saveErrorMessage = nil
+    Task { await fields.fill(from: scan, pillars: availablePillars, categories: availableCategories) }
   }
 
   static func initialCategoryID(editing activity: BudgetActivity?, prefill: BudgetActivityDraft?) -> String? {
@@ -1808,11 +1849,11 @@ struct RecordSpendSheet: View {
 
   /// The link that is shown and saved.
   private var linkedPlanItemID: UUID? {
-    planLink.itemID(on: occurredOn, items: planItems(occurredOn))
+    planLink.itemID(on: fields.occurredOn, pillar: fields.pillar, items: planItems(fields.occurredOn))
   }
 
   private var filteredItems: [BudgetPlanItem] {
-    planItems(occurredOn).filter { $0.pillar == pillar }
+    planItems(fields.occurredOn).filter { $0.pillar == fields.pillar }
   }
 
   static func amountText(for amount: Double?, locale: Locale = .current) -> String {
@@ -1829,10 +1870,6 @@ struct RecordSpendSheet: View {
     let clampedDay = min(day, maxDay)
     let comps = calendar.dateComponents([.year, .month], from: monthStart)
     return calendar.date(from: DateComponents(year: comps.year, month: comps.month, day: clampedDay)) ?? monthStart
-  }
-
-  private func parseMonetaryValue(_ raw: String) -> Double? {
-    MoneyInputParser.parse(raw)
   }
 }
 

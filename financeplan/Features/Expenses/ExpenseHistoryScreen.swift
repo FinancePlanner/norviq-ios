@@ -140,7 +140,7 @@ struct ExpenseHistoryScreen: View {
       availablePillars: viewModel.selectedMonthPillars,
       planItems: { viewModel.snapshot(for: $0)?.items ?? [] },
       availableCategories: viewModel.categories,
-      budgetCurrency: viewModel.knownBudgetCurrency(on:)
+      budget: viewModel
     ) { draft in
       await viewModel.updateExpenseAndWait(expenseID: activity.id, draft)
     }

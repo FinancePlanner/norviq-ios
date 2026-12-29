@@ -25,6 +25,16 @@ nonisolated enum OnboardingFunnelRouting {
     let owesPaywall = step == .questionnaire || step == .paywall || (step == nil && localRequiresQuestionnaire)
     return (owesPaywall, true, false)
   }
+
+  /// Whether the device remembers a finished funnel. Home then does not wait for
+  /// the server to be more than a stop on the way to onboarding.
+  static func isHomeCertain(localRequiresQuestionnaire: Bool, localHasImported: Bool, hasUserID: Bool) -> Bool {
+    let route = route(
+      server: nil, localRequiresQuestionnaire: localRequiresQuestionnaire,
+      localHasImported: localHasImported, hasUserID: hasUserID
+    )
+    return !route.requiresQuestionnaire && !route.requiresImport
+  }
 }
 
 /// `onboarding_funnel_resumed` fires at most once per app session, however

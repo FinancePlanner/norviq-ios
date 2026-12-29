@@ -1,205 +1,256 @@
 import Factory
 import PhotosUI
-import StockPlanShared
 import SwiftUI
-import Vision
-import VisionKit
 
-/// Camera sheet that scans a fiscal receipt QR code and returns a parsed
-/// ``ReceiptDraft``. QR parsing runs on-device via the shared
-/// ``FiscalReceiptQRParser`` — no image leaves the device. When the device has
-/// no supported scanner, the view explains the fallback (manual entry).
-@MainActor
+/// Reads a receipt with the camera or from a photo. It takes the place of the
+/// form in the form's own sheet, and has no sheet of its own except the paywall.
+///
+/// Anyone can open it: a receipt's QR code is read on the device, for free. Only
+/// a receipt without one needs Pro.
 struct ReceiptScannerView: View {
-  let onDraft: (ReceiptDraft) -> Void
+  let onScan: (ReceiptScan) -> Void
+  /// Nil closes the sheet.
+  var onCancel: (() -> Void)?
+  /// Nil closes the sheet.
+  var onEnterManually: (() -> Void)?
 
   @Environment(\.dismiss) private var dismiss
-  @State private var errorMessage: String?
-  @State private var photoItem: PhotosPickerItem?
-  @State private var isUploading = false
-  @State private var showsAIConsent = false
   @InjectedObservable(\.aiConsentStore) private var aiConsent
-
-  private var isScannerAvailable: Bool {
-    DataScannerViewController.isSupported && DataScannerViewController.isAvailable
-  }
+  @InjectedObservable(\Container.billingManager) private var billingManager
+  @State private var model = ReceiptCaptureModel(
+    reader: Container.shared.receiptsHTTPClient(),
+    qr: ReceiptQRReader(),
+    isPro: { Container.shared.billingManager().isPro },
+    allowsAI: { Container.shared.aiConsentStore().allowsAI }
+  )
+  /// Nil until it is known whether the camera can be used.
+  @State private var hasCamera: Bool?
+  @State private var isCapturing = true
+  @State private var photo: PhotosPickerItem?
+  @State private var pages: [Data] = []
+  /// A new number starts a new read, and ends the one still running.
+  @State private var readID = 0
+  @State private var asksForAIConsent = false
+  @State private var isPaywallPresented = false
 
   var body: some View {
-    NavigationStack {
-      Group {
-        if isScannerAvailable {
-          ReceiptQRScannerRepresentable(onScan: handleScan)
-            .ignoresSafeArea(edges: .bottom)
-        } else {
-          unavailableView
-        }
+    VStack(spacing: 0) {
+      FormSheetHeader(title: String(localized: "Scan receipt"), onDismiss: cancel)
+      if isCapturing {
+        capture
+      } else {
+        result
       }
-      .vigilScreenBackground()
-      .vigilNavigationTitle("Scan Receipt")
-      .vigilInlineNavigationBar()
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Cancel") { dismiss() }
-        }
-      }
-      .overlay(alignment: .bottom) {
-        if let errorMessage {
-          Text(errorMessage)
-            .font(.footnote)
-            .padding(10)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
-            .padding()
-        }
-      }
-      .safeAreaInset(edge: .bottom) {
-        photoPickerBar
-      }
-      .onChange(of: photoItem) { _, item in
-        guard let item else { return }
-        Task { await handlePhoto(item) }
-      }
-      // QR scanning is on-device; only the photo fallback uses AI.
-      .aiConsentPrompt(isPresented: $showsAIConsent)
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .background(AppTheme.Colors.pageBackground.ignoresSafeArea())
+    .onAppear { Container.shared.scanLaunchCoordinator().setScannerShown(true) }
+    .onDisappear { Container.shared.scanLaunchCoordinator().setScannerShown(false) }
+    .task { hasCamera = await DocumentCameraView.isAllowed() }
+    .task { await aiConsent.refreshIfStale() }
+    .task(id: readID) { await read() }
+    .onChange(of: photo) { _, item in
+      if item != nil { startReading() }
+    }
+    // Both read the same pages again, now that they can be uploaded; not when the
+    // user is taking new ones.
+    .onChange(of: aiConsent.allowsAI) { _, isAllowed in
+      if isAllowed, !isCapturing, model.state == .needsConsent { startReading() }
+    }
+    .onChange(of: billingManager.isPro) { _, isPro in
+      if isPro, !isCapturing, model.state == .needsPro { startReading() }
+    }
+    .aiConsentPrompt(isPresented: $asksForAIConsent)
+    .sheet(isPresented: $isPaywallPresented) {
+      PaywallView(billingManager: billingManager)
     }
   }
 
-  // Photo OCR fallback: pick/take a receipt photo and upload it to the backend
-  // vision OCR endpoint. Works even when the on-device QR scanner is unavailable.
+  // MARK: - Capture
+
   @ViewBuilder
-  private var photoPickerBar: some View {
-    if aiConsent.allowsAI {
+  private var capture: some View {
+    switch hasCamera {
+    case nil:
+      Color.clear
+    case true?:
+      DocumentCameraView(
+        onScan: { scanned in
+          pages = scanned
+          startReading()
+        },
+        onCancel: cancel,
+        onFailure: { hasCamera = false }
+      )
       photoPicker
-    } else {
-      Button { showsAIConsent = true } label: {
-        Label("Scan a photo instead", systemImage: "photo")
-          .frame(maxWidth: .infinity)
-          .padding()
-          .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
-          .padding(.horizontal)
+        .buttonStyle(.bordered)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+    case false?:
+      // A device without a camera has nothing to allow.
+      ReceiptScanMessage(
+        title: "Scan receipt", systemImage: "doc.text.viewfinder",
+        message: CameraCaptureView.isAvailable ? "The camera can’t be used. Allow it in Settings, or choose photos." : nil
+      ) {
+        photoPicker
+          .buttonStyle(.borderedProminent)
+          .foregroundStyle(AppTheme.Colors.onTint)
+        enterManuallyButton
       }
-      .buttonStyle(.plain)
     }
   }
 
   private var photoPicker: some View {
-    PhotosPicker(selection: $photoItem, matching: .images, photoLibrary: .shared()) {
-      HStack {
-        if isUploading {
-          ProgressView()
-          Text("Reading receipt…")
-        } else {
-          Image(systemName: "photo")
-          Text("Scan a photo instead")
-        }
-      }
-      .frame(maxWidth: .infinity)
-      .padding()
-      .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
-      .padding(.horizontal)
+    PhotosPicker(selection: $photo, matching: .images) {
+      Label("Choose a photo", systemImage: "photo")
+        .frame(maxWidth: .infinity, minHeight: 32)
     }
-    .disabled(isUploading)
+    .accessibilityIdentifier("receiptScanner.choosePhoto")
   }
 
-  private func handlePhoto(_ item: PhotosPickerItem) async {
-    isUploading = true
-    errorMessage = nil
-    defer {
-      isUploading = false
-      photoItem = nil
+  private var newPhotoButton: some View {
+    Button { isCapturing = true } label: {
+      Text("Try again").frame(maxWidth: .infinity, minHeight: 32)
     }
-    do {
-      guard let data = try await item.loadTransferable(type: Data.self), !data.isEmpty else {
-        errorMessage = "Couldn't read that photo. Try another or enter manually."
-        return
+    .buttonStyle(.bordered)
+    .accessibilityIdentifier("receiptScanner.tryAgain")
+  }
+
+  private var enterManuallyButton: some View {
+    Button { (onEnterManually ?? { dismiss() })() } label: {
+      Text("Enter manually").frame(maxWidth: .infinity, minHeight: 32)
+    }
+    .buttonStyle(.bordered)
+    .accessibilityIdentifier("receiptScanner.enterManually")
+  }
+
+  // MARK: - Result
+
+  @ViewBuilder
+  private var result: some View {
+    // A photo from iCloud can take a while before there is anything to read. Until
+    // then `state` is about the photo before it.
+    switch photo == nil ? model.state : .reading {
+    case .idle, .reading:
+      VStack(spacing: 12) {
+        ProgressView().accessibilityHidden(true)
+        Text("Reading receipt…").typography(.body)
       }
-      let response = try await Container.shared.receiptsHTTPClient().ocr(imageData: data, contentType: "image/jpeg")
-      guard response.recognized, let draft = response.draft else {
-        errorMessage = "Couldn't read that receipt photo. Try another or enter manually."
-        return
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .accessibilityElement(children: .combine)
+    case .needsPro:
+      ReceiptScanMessage(
+        title: "This receipt has no QR code", systemImage: "qrcode",
+        message: "Reading photos is a Pro feature. QR codes are free."
+      ) {
+        actionButton("See Pro") { isPaywallPresented = true }
+        newPhotoButton
+        enterManuallyButton
       }
-      onDraft(draft)
-      dismiss()
-    } catch where AIConsentRequired.matches(error) {
-      // The consent sheet is presented by `aiConsentPrompt`.
-      errorMessage = nil
-    } catch {
-      errorMessage = "Couldn't scan that photo. Try again or enter manually."
+    case .needsConsent:
+      // When the server refused, the app has shown its own sheet already.
+      ReceiptScanMessage(
+        title: "This receipt has no QR code", systemImage: "sparkles",
+        message: "AI features are off. They need your permission to send data to Norviq's AI providers, Anthropic and OpenRouter."
+      ) {
+        actionButton("Review and allow") { asksForAIConsent = true }
+        newPhotoButton
+        enterManuallyButton
+      }
+    case let .failed(failure):
+      ReceiptScanMessage(
+        title: "Couldn’t read the receipt", systemImage: "exclamationmark.triangle", message: Self.message(for: failure)
+      ) {
+        actionButton("Try again") { tryAgain(after: failure) }
+        enterManuallyButton
+      }
     }
   }
 
-  private var unavailableView: some View {
-    ContentUnavailableView(
-      "Scanning Unavailable",
-      systemImage: "camera.badge.ellipsis",
-      description: Text("This device can't scan receipts. Enter the expense manually.")
-    )
+  private func actionButton(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Text(title).frame(maxWidth: .infinity, minHeight: 32)
+    }
+    .buttonStyle(.borderedProminent)
+    // White, the default, cannot be read on the gold of dark mode.
+    .foregroundStyle(AppTheme.Colors.onTint)
   }
 
-  private func handleScan(_ payload: String) {
-    guard let draft = FiscalReceiptQRParser().parse(payload) else {
-      errorMessage = "That QR code isn't a recognized receipt. Try another or enter it manually."
-      return
+  private static func message(for failure: ReceiptScanFailure) -> LocalizedStringKey {
+    switch failure {
+    case .unreadable: "Couldn’t read that receipt photo. Try another or enter manually."
+    case .unavailable: "Couldn’t scan that photo. Try again or enter manually."
+    case .offline: "You’re offline. Check your connection and try again, or enter manually."
     }
-    onDraft(draft)
-    dismiss()
+  }
+
+  // MARK: - Actions
+
+  private func cancel() {
+    (onCancel ?? { dismiss() })()
+  }
+
+  private func startReading() {
+    isCapturing = false
+    readID += 1
+  }
+
+  /// The same photo again is no use when nothing could be read in it.
+  private func tryAgain(after failure: ReceiptScanFailure) {
+    if failure == .unreadable {
+      isCapturing = true
+    } else {
+      startReading()
+    }
+  }
+
+  /// Runs in the view's task, so it ends with the screen.
+  private func read() async {
+    guard readID > 0 else { return }
+    if let photo {
+      let data = try? await photo.loadTransferable(type: Data.self)
+      guard !Task.isCancelled else { return }
+      pages = data.map { [$0] } ?? []
+      self.photo = nil
+    }
+    guard let scan = await model.read(pages: pages), !Task.isCancelled else { return }
+    onScan(scan)
   }
 }
 
-/// Wraps `DataScannerViewController` to emit decoded QR payload strings.
-private struct ReceiptQRScannerRepresentable: UIViewControllerRepresentable {
-  let onScan: (String) -> Void
+/// What happened, and what to do now. It scrolls, so that the buttons can be
+/// reached at the largest text sizes.
+private struct ReceiptScanMessage<Actions: View>: View {
+  let title: LocalizedStringKey
+  let systemImage: String
+  var message: LocalizedStringKey?
+  @ViewBuilder let actions: () -> Actions
 
-  func makeUIViewController(context: Context) -> DataScannerViewController {
-    let controller = DataScannerViewController(
-      recognizedDataTypes: [.barcode(symbologies: [.qr])],
-      qualityLevel: .balanced,
-      recognizesMultipleItems: false,
-      isHighFrameRateTrackingEnabled: false,
-      isHighlightingEnabled: true
-    )
-    controller.delegate = context.coordinator
-    return controller
-  }
-
-  func updateUIViewController(_ controller: DataScannerViewController, context: Context) {
-    try? controller.startScanning()
-  }
-
-  static func dismantleUIViewController(_ controller: DataScannerViewController, coordinator: Coordinator) {
-    controller.stopScanning()
-  }
-
-  func makeCoordinator() -> Coordinator {
-    Coordinator(onScan: onScan)
-  }
-
-  final class Coordinator: NSObject, DataScannerViewControllerDelegate {
-    nonisolated deinit {}
-
-    private let onScan: (String) -> Void
-    private var hasEmitted = false
-
-    init(onScan: @escaping (String) -> Void) {
-      self.onScan = onScan
-    }
-
-    func dataScanner(_ scanner: DataScannerViewController, didAdd addedItems: [RecognizedItem], allItems: [RecognizedItem]) {
-      emitFirstBarcode(from: addedItems)
-    }
-
-    func dataScanner(_ scanner: DataScannerViewController, didTapOn item: RecognizedItem) {
-      emitFirstBarcode(from: [item])
-    }
-
-    private func emitFirstBarcode(from items: [RecognizedItem]) {
-      guard !hasEmitted else { return }
-      for item in items {
-        if case let .barcode(barcode) = item, let payload = barcode.payloadStringValue {
-          hasEmitted = true
-          onScan(payload)
-          return
+  var body: some View {
+    ScrollView {
+      VStack(spacing: 16) {
+        Image(systemName: systemImage)
+          .font(.largeTitle)
+          .foregroundStyle(AppTheme.Colors.secondaryText)
+          .accessibilityHidden(true)
+        Text(title)
+          .typography(.headline)
+          .accessibilityAddTraits(.isHeader)
+        if let message {
+          Text(message)
+            .typography(.body)
+            .foregroundStyle(AppTheme.Colors.secondaryText)
         }
+        VStack(spacing: 12) { actions() }
+          .controlSize(.large)
+          .padding(.top, 8)
       }
+      .multilineTextAlignment(.center)
+      .frame(maxWidth: 420)
+      .frame(maxWidth: .infinity)
+      .padding(.horizontal, 20)
+      .padding(.vertical, 32)
     }
+    .scrollBounceBehavior(.basedOnSize)
   }
 }

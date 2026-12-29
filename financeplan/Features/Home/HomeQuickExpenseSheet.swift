@@ -11,104 +11,145 @@ struct HomeQuickExpenseDraft: Equatable {
   /// Receipt provenance (VAT, merchant tax id, source) captured when the entry
   /// was seeded from a scanned receipt. Nil for manually typed spend.
   var receiptMetadata: ExpenseReceiptMetadata?
+  var categoryId: String?
+  /// What was paid in another currency. `amount` is in the budget's.
+  var foreignAmount: Double?
+  var foreignCurrency: String?
+  var exchangeRate: Double?
+  var notes: String?
 }
 
 struct HomeQuickExpenseSheet: View {
-  /// Household default share for a new shared expense; 100 when none is set.
-  var defaultSharePercent: Double = 100
   let onSave: @MainActor (HomeQuickExpenseDraft) async -> String?
+  private let defaultSharePercent: Double
 
   @Environment(\.dismiss) private var dismiss
-  @State private var title = ""
-  @State private var amountText = ""
-  @State private var pillar: BudgetPillar = .fundamentals
-  @State private var occurredOn = Date()
-  @State private var splitMode: ExpenseSplitMode = .personal
-  @State private var userSharePercent: Double = 100
+  @State private var fields: ExpenseFormFields
+  @State private var split: QuickExpenseSplit
   @State private var isSaving = false
   @State private var errorMessage: String?
-  @State private var isScannerPresented = false
-  @State private var receiptMetadata: ExpenseReceiptMetadata?
+  @State private var page: SpendSheetPage
+
+  /// `defaultSharePercent` is the household's for a new shared expense; 100
+  /// when none is set.
+  init(
+    budget: any ReceiptBudgetProviding,
+    defaultSharePercent: Double = 100,
+    startsScanning: Bool = false,
+    onSave: @escaping @MainActor (HomeQuickExpenseDraft) async -> String?
+  ) {
+    self.onSave = onSave
+    self.defaultSharePercent = defaultSharePercent
+    _fields = State(initialValue: ExpenseFormFields(budget: budget))
+    _split = State(initialValue: QuickExpenseSplit(defaultPercent: defaultSharePercent))
+    _page = State(initialValue: SpendSheetPage(startsScanning: startsScanning))
+  }
 
   private var canSave: Bool {
-    !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-      && parsedAmount != nil
-      && (parsedAmount ?? 0) > 0
+    !fields.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+      && (fields.savedAmount?.amount ?? 0) > 0
       && !isSaving
   }
 
-  private var parsedAmount: Double? {
-    MoneyInputParser.parse(amountText)
+  var body: some View {
+    Group {
+      if page.isScanning {
+        ReceiptScannerView(onScan: fill, onCancel: cancelScan, onEnterManually: { page.showForm() })
+      } else {
+        form
+      }
+    }
+    // Starts again after the form and the scanner have changed places.
+    .task(id: fields.budgetCheckID) { await fields.checkBudget() }
+    // Opened by Siri, the sheet can be up before the household's share has loaded.
+    .onChange(of: defaultSharePercent) { _, percent in split.shareDidLoad(percent) }
   }
 
-  var body: some View {
+  private var form: some View {
     NavigationStack {
       Form {
         Section {
           Button {
-            isScannerPresented = true
+            page.showScanner()
           } label: {
-            Label("Scan Receipt", systemImage: "qrcode.viewfinder")
+            Label("Scan receipt", systemImage: "doc.text.viewfinder")
           }
+          .disabled(isSaving)
           .accessibilityIdentifier("quickExpense.scanReceipt")
         }
 
         Section("Record Spend") {
-          TextField("Title", text: $title)
+          TextField("Title", text: $fields.title)
             .textInputAutocapitalization(.words)
 
-          TextField("Amount", text: $amountText)
-            .keyboardType(.decimalPad)
+          HStack(spacing: 8) {
+            if let symbol = MoneyFormatter.symbol(for: fields.amountCurrency) {
+              Text(symbol).foregroundStyle(.secondary)
+            }
+            TextField("Amount", text: $fields.amountText)
+              .keyboardType(.decimalPad)
+              .disabled(fields.isAmountLocked)
+          }
 
-          DatePicker("Date", selection: $occurredOn, displayedComponents: .date)
+          if ExpenseCurrencyRow.isNeeded(for: fields) {
+            ExpenseCurrencyRow(fields: fields)
+          }
 
-          Picker("Pillar", selection: $pillar) {
+          DatePicker("Date", selection: $fields.occurredOn, displayedComponents: .date)
+
+          Picker("Pillar", selection: $fields.pillar) {
             ForEach(BudgetPillar.allCases, id: \.self) { entry in
-              Text(pillarTitle(entry)).tag(entry)
+              Text(entry.title).tag(entry)
             }
           }
 
-          Picker("Split Mode", selection: $splitMode) {
+          if let basis = fields.suggestionBasis {
+            SuggestedPillarCaption(basis: basis)
+          }
+
+          if let category = fields.categoryName {
+            SuggestedCategoryRow(name: category) { fields.categoryId = nil }
+          }
+
+          Picker("Split Mode", selection: $split.mode) {
             ForEach(ExpenseSplitMode.allCases, id: \.self) { mode in
               Text(mode == .personal ? "Personal" : "Shared").tag(mode)
             }
           }
 
-          if splitMode == .shared {
+          if split.mode == .shared {
             HStack {
               Text("Your Share")
               Spacer()
-              Text("\(Int(userSharePercent.rounded()))%")
+              Text("\(Int(split.userPercent.rounded()))%")
                 .foregroundStyle(.secondary)
             }
-            Slider(value: $userSharePercent, in: 0...100, step: 1)
+            Slider(value: $split.userPercent, in: 0...100, step: 1)
           }
         }
 
+        Section("Notes") {
+          TextField("Optional notes", text: $fields.notes, axis: .vertical)
+            .lineLimit(2...5)
+            .accessibilityIdentifier("quickExpense.notes")
+        }
+      }
+      // Above the keyboard, which would hide a row at the end of the form.
+      .safeAreaInset(edge: .bottom) {
         if let errorMessage {
-          Section {
-            Text(errorMessage)
-              .font(.footnote)
-              .foregroundStyle(AppTheme.Colors.danger)
-          }
+          FormErrorBanner(message: errorMessage)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 8)
         }
       }
       .navigationTitle("Quick Add")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
-          if #available(iOS 26, *) {
-            Button("Cancel") {
-              dismiss()
-            }
-            .buttonStyle(.bordered)
+          // As text, it leaves too little room for the title at large text sizes.
+          Button("Cancel", systemImage: "xmark") { dismiss() }
+            .labelStyle(.iconOnly)
             .disabled(isSaving)
-          } else {
-            Button("Cancel") {
-              dismiss()
-            }
-            .disabled(isSaving)
-          }
         }
 
         ToolbarItem(placement: .confirmationAction) {
@@ -138,91 +179,56 @@ struct HomeQuickExpenseSheet: View {
           }
         }
       }
-      .sheet(isPresented: $isScannerPresented) {
-        ReceiptScannerView(onDraft: applyReceiptDraft)
-      }
-      .onAppear {
-        // @State cannot read a property in its initialiser, so the household
-        // default is applied on first appearance. It only matters once the user
-        // switches to Shared, so the one-frame delay is invisible.
-        userSharePercent = defaultSharePercent
-      }
     }
   }
 
-  static func amountText(forReceiptTotal total: Double, locale: Locale = .current) -> String {
-    MoneyInputParser.text(for: total, locale: locale)
+  private func cancelScan() {
+    if !page.cancelScan() { dismiss() }
   }
 
-  private func applyReceiptDraft(_ draft: ReceiptDraft) {
-    if let total = draft.total {
-      amountText = Self.amountText(forReceiptTotal: total)
-    }
-    if let merchant = draft.merchant, !merchant.isEmpty {
-      title = merchant
-    } else if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-      // Fiscal QR codes carry only a tax id, not a name — seed a label the user can edit.
-      title = draft.taxId.map { "Receipt · \($0)" } ?? "Receipt"
-    }
-    if let date = draft.date, let parsed = Self.receiptDateFormatter.date(from: date) {
-      occurredOn = parsed
-    }
-    // Preserve the receipt's tax provenance so it persists with the expense
-    // instead of being discarded (VAT total, merchant tax id, source).
-    receiptMetadata = ExpenseReceiptMetadata(
-      source: ExpenseReceiptSource(rawValue: draft.source.rawValue) ?? .qr,
-      merchant: draft.merchant,
-      taxIdentifier: draft.taxId,
-      issuedOn: draft.date,
-      currency: draft.currency,
-      total: draft.total,
-      vatTotal: draft.taxTotal
-    )
+  private func fill(from scan: ReceiptScan) {
+    page.showForm()
     errorMessage = nil
+    Task {
+      // This form has no list of the user's own pillars, nor of categories.
+      await fields.fill(from: scan, pillars: BudgetPillar.allCases, categories: nil)
+    }
   }
-
-  private static let receiptDateFormatter: DateFormatter = {
-    let formatter = DateFormatter()
-    formatter.calendar = Calendar(identifier: .gregorian)
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.timeZone = TimeZone(identifier: "UTC")
-    formatter.dateFormat = "yyyy-MM-dd"
-    return formatter
-  }()
 
   private func submit() async {
-    guard let amount = parsedAmount, amount > 0 else {
-      errorMessage = "Enter a valid amount."
+    guard let saved = fields.savedAmount, saved.amount > 0 else {
+      errorMessage = String(localized: "Enter a valid amount.")
       return
     }
 
-    let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmedTitle.isEmpty else {
-      errorMessage = "Spend entry needs a title."
+    let title = fields.title.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !title.isEmpty else {
+      errorMessage = String(localized: "Spend entry needs a title.")
       return
     }
 
+    errorMessage = nil
     isSaving = true
     defer { isSaving = false }
 
     let draft = HomeQuickExpenseDraft(
-      title: trimmedTitle,
-      amount: amount,
-      pillar: pillar,
-      occurredOn: occurredOn,
-      splitMode: splitMode,
-      userSharePercent: splitMode == .shared ? userSharePercent : 100,
-      receiptMetadata: receiptMetadata
+      title: title,
+      amount: saved.amount,
+      pillar: fields.pillar,
+      occurredOn: fields.occurredOn,
+      splitMode: split.mode,
+      userSharePercent: split.savedPercent,
+      receiptMetadata: fields.receiptMetadata,
+      categoryId: fields.categoryId,
+      foreignAmount: saved.foreignAmount,
+      foreignCurrency: saved.foreignCurrency,
+      exchangeRate: saved.exchangeRate,
+      notes: RecordSpendSheet.draftNotes(fields.notes, isEditing: false)
     )
-    let saveError = await onSave(draft)
-    if let saveError {
+    if let saveError = await onSave(draft) {
       errorMessage = saveError
       return
     }
     dismiss()
-  }
-
-  private func pillarTitle(_ pillar: BudgetPillar) -> String {
-    pillar.title
   }
 }

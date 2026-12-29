@@ -274,8 +274,16 @@ jobs:
             -only-testing:financeplanTests/FocusCopyTests \
             -only-testing:financeplanTests/GuidedStartCoordinatorTests \
             -only-testing:financeplanTests/BudgetCurrencyTests \
+            -only-testing:financeplanTests/ReceiptBatchImportViewModelTests \
+            -only-testing:financeplanTests/ReceiptCaptureModelTests \
+            -only-testing:financeplanTests/ScanLaunchCoordinatorTests \
+            -only-testing:financeplanTests/SpendSheetPageTests \
+            -only-testing:financeplanTests/QuickExpenseSplitTests \
+            -only-testing:financeplanTests/ReceiptFormFillTests \
+            -only-testing:financeplanTests/ReceiptScanStringsTests \
             -only-testing:financeplanTests/ExpensesHTTPClientTests \
             -only-testing:financeplanTests/BudgetPlannerViewModelTests \
+            -only-testing:financeplanTests/AppCoverControllerTests \
             -parallel-testing-enabled NO \
             -quiet
 
@@ -293,6 +301,7 @@ jobs:
             -only-testing:financeplanUITests/TodayUITests \
             -only-testing:financeplanUITests/CadenceUITests \
             -only-testing:financeplanUITests/ExpensesSmokeTests/testSpendingLogEditsAndDeletesAnExpense \
+            -only-testing:financeplanUITests/ExpensesSmokeTests/testAFreeAccountCanOpenTheReceiptScanner \
             -parallel-testing-enabled NO \
             -quiet
 

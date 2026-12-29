@@ -69,9 +69,15 @@ final class AIConsentPresenter {
     return host(in: scenes.filter { $0.activationState == .foregroundActive }) ?? host(in: scenes)
   }
 
+  /// Whether a sheet, cover or alert is up in the app, also while it still closes.
+  static var isAnythingPresented: Bool { rootViewController?.presentedViewController != nil }
+
+  private static var rootViewController: UIViewController? {
+    hostWindow(in: UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene })?.rootViewController
+  }
+
   private static func topViewController() -> UIViewController? {
-    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-    var top = hostWindow(in: scenes)?.rootViewController
+    var top = rootViewController
     while let next = top?.presentedViewController, !next.isBeingDismissed {
       top = next
     }

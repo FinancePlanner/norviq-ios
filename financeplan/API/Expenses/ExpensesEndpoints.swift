@@ -42,11 +42,14 @@ nonisolated struct UpdateSnapshotEndpoint: Endpoint {
     var path: String { "/v1/budget/snapshots/\(snapshotId)" }
     var decoder: JSONDecoder { .stockPlanShared }
     func asParameters() throws -> Parameters {
-        [
+        var params: Parameters = [
             "month_start": payload.monthStart,
             "net_salary": payload.netSalary,
             "target_shares": payload.targetShares
         ]
+        // Left out, the budget keeps the currency it has.
+        if let currencyCode = payload.currencyCode { params["currency_code"] = currencyCode }
+        return params
     }
 }
 

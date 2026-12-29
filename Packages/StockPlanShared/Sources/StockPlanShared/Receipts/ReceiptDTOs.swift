@@ -150,14 +150,100 @@ public struct ReceiptParseQRRequest: Codable, Sendable, Equatable {
     }
 }
 
+/// The pillar, and the category when there is one, that a receipt probably
+/// belongs to. The user can always change it.
+public struct ReceiptSuggestion: Codable, Sendable, Equatable {
+    public let pillar: BudgetPillar
+    public let categoryId: String?
+    public let categoryName: String?
+    /// `history`: the user's own past expenses. `model`: the photo reader's guess.
+    public let basis: String
+
+    public init(pillar: BudgetPillar, categoryId: String? = nil, categoryName: String? = nil, basis: String) {
+        self.pillar = pillar
+        self.categoryId = categoryId
+        self.categoryName = categoryName
+        self.basis = basis
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case pillar, categoryId, categoryName, basis
+    }
+
+    /// Past expenses can be on a pillar the user created. From any other basis,
+    /// a pillar outside the standard three is refused: `BudgetPillar` alone would
+    /// read any word as a custom pillar.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        basis = try container.decode(String.self, forKey: .basis)
+        pillar = try container.decode(BudgetPillar.self, forKey: .pillar)
+        guard pillar.isStandard || basis == "history" else {
+            throw DecodingError.dataCorruptedError(forKey: .pillar, in: container, debugDescription: "Unknown pillar.")
+        }
+        categoryId = try container.decodeIfPresent(String.self, forKey: .categoryId)
+        categoryName = try container.decodeIfPresent(String.self, forKey: .categoryName)
+    }
+}
+
+/// Request body for `POST /v1/receipts/suggestion`, for a client that read the
+/// receipt itself. Never the QR text, which can hold the buyer's tax number.
+public struct ReceiptSuggestionRequest: Codable, Sendable, Equatable {
+    public let taxId: String?
+    public let merchant: String?
+
+    public init(taxId: String?, merchant: String?) {
+        self.taxId = taxId
+        self.merchant = merchant
+    }
+}
+
+/// Answer of `POST /v1/receipts/suggestion`: `{}` when there is nothing to suggest.
+public struct ReceiptSuggestionResponse: Codable, Sendable, Equatable {
+    public let suggestion: ReceiptSuggestion?
+
+    public init(suggestion: ReceiptSuggestion?) {
+        self.suggestion = suggestion
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case suggestion
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        suggestion = container.readableSuggestion(forKey: .suggestion)
+    }
+}
+
 /// Response wrapping a parsed draft. `recognized` is false when no supported
 /// fiscal QR format matched, so clients can fall back to OCR or manual entry.
 public struct ReceiptDraftResponse: Codable, Sendable, Equatable {
     public let recognized: Bool
     public let draft: ReceiptDraft?
+    /// Nil on an older backend, and when the value cannot be read.
+    public let suggestion: ReceiptSuggestion?
 
-    public init(recognized: Bool, draft: ReceiptDraft?) {
+    public init(recognized: Bool, draft: ReceiptDraft?, suggestion: ReceiptSuggestion? = nil) {
         self.recognized = recognized
         self.draft = draft
+        self.suggestion = suggestion
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case recognized, draft, suggestion
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        recognized = try container.decode(Bool.self, forKey: .recognized)
+        draft = try container.decodeIfPresent(ReceiptDraft.self, forKey: .draft)
+        suggestion = container.readableSuggestion(forKey: .suggestion)
+    }
+}
+
+private extension KeyedDecodingContainer {
+    /// A suggestion is a convenience: one that cannot be read never fails a scan.
+    func readableSuggestion(forKey key: Key) -> ReceiptSuggestion? {
+        try? decodeIfPresent(ReceiptSuggestion.self, forKey: key)
     }
 }

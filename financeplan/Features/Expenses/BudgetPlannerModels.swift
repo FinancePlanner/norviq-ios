@@ -3,9 +3,12 @@ import StockPlanShared
 
 extension BudgetPillar {
   public var title: String {
-    if self == .fundamentals { return "Fundamentals" }
-    if self == .futureYou { return "Future You" }
-    if self == .fun { return "Fun" }
+    let locale = Self.appLocale
+    if self == .fundamentals {
+      return String(localized: LocalizedStringResource("pillar.fundamentals", defaultValue: "Fundamentals", locale: locale))
+    }
+    if self == .futureYou { return String(localized: LocalizedStringResource("Future You", locale: locale)) }
+    if self == .fun { return String(localized: LocalizedStringResource("Fun", locale: locale)) }
 
     let pattern = "([a-z0-9])([A-Z])"
     let spaced = rawValue.replacingOccurrences(
@@ -22,11 +25,21 @@ extension BudgetPillar {
   }
 
   public var subtitle: String {
-    if self == .fundamentals { return "Daily life and recurring essentials." }
-    if self == .futureYou { return "Investments and long-term goals." }
-    if self == .fun { return "Lifestyle, travel, and discretionary spending." }
-    return "Custom spending category."
+    let locale = Self.appLocale
+    if self == .fundamentals {
+      return String(localized: LocalizedStringResource("Daily life and recurring essentials.", locale: locale))
+    }
+    if self == .futureYou {
+      return String(localized: LocalizedStringResource("Investments and long-term goals.", locale: locale))
+    }
+    if self == .fun {
+      return String(localized: LocalizedStringResource("Lifestyle, travel, and discretionary spending.", locale: locale))
+    }
+    return String(localized: LocalizedStringResource("Custom spending category.", locale: locale))
   }
+
+  /// `String(localized:)` alone follows a new language only after a restart.
+  private static var appLocale: Locale { Locale(identifier: AppLanguage.stored.localeIdentifier) }
 
   public var symbol: String {
     if self == .fundamentals { return "house" }

@@ -1,15 +1,18 @@
 import Foundation
 import StockPlanShared
 
-/// The plan item a form was given or the user picked, with the date the expense
-/// had then. A date in another month hides the link; moving the date back brings
-/// it back, so a slip in the date picker does not lose it.
+/// The plan item a form was given or the user picked, with the date and the
+/// pillar the expense had then. Another month or pillar hides the link; going
+/// back brings it back, so a slip in a picker does not lose it.
 nonisolated struct PlanLinkChoice: Equatable {
   var itemID: UUID?
   var date: Date
+  var pillar: BudgetPillar
 
-  func itemID(on newDate: Date, items: [BudgetPlanItem]) -> UUID? {
-    ExpensePlanLink.itemID(itemID, movedFrom: date, to: newDate, items: items)
+  /// `items` is the plan of the new date's month.
+  func itemID(on newDate: Date, pillar newPillar: BudgetPillar, items: [BudgetPlanItem]) -> UUID? {
+    let link = ExpensePlanLink.itemID(itemID, movedFrom: date, to: newDate, items: items)
+    return newPillar == pillar ? link : ExpensePlanLink.itemID(link, changedTo: newPillar, items: items)
   }
 }
 

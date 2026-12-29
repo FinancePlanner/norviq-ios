@@ -227,7 +227,9 @@ final class UnreadableNumberTests: XCTestCase {
       ReceiptExpenseLine(title: " ", amount: "3", pillar: .fundamentals, externalId: nil)
     ] {
       let session = CountingSession()
-      let viewModel = ReceiptBatchImportViewModel(client: ReceiptsHTTPClient(baseURL: Self.stubURL, session: session))
+      let viewModel = ReceiptBatchImportViewModel(
+        client: ReceiptsHTTPClient(baseURL: Self.stubURL, session: session), budget: NoBudgets()
+      )
       let bread = ReceiptExpenseLine(title: "Bread", amount: "2", pillar: .fundamentals, externalId: nil)
       viewModel.entries = [ReceiptBatchEntry(merchant: "Shop", lines: [bread, line])]
       await viewModel.commit()
@@ -392,8 +394,7 @@ final class UnreadableNumberTests: XCTestCase {
       for (name, text, value) in [
         ("budget", NetSalaryEditorSheet.amountText(for: 0.125, locale: locale), 0.125),
         ("spend", RecordSpendSheet.amountText(for: 0.000_05, locale: locale), 0.000_05),
-        ("recurring", RecurringTemplateEditorSheet.amountText(for: template, locale: locale), 1_234.565),
-        ("receipt", HomeQuickExpenseSheet.amountText(forReceiptTotal: 0.125, locale: locale), 0.125)
+        ("recurring", RecurringTemplateEditorSheet.amountText(for: template, locale: locale), 1_234.565)
       ] {
         XCTAssertEqual(MoneyInputParser.parse(text, locale: locale), value, "\(name): \"\(text)\" in \(locale.identifier)")
       }
@@ -409,6 +410,13 @@ private extension RecurringTemplateResponse {
   static func amount(_ amount: Double) -> RecurringTemplateResponse {
     RecurringTemplateResponse(id: "t1", title: "Rent", amount: amount, pillar: .fundamentals, frequency: .monthly)
   }
+}
+
+@MainActor
+private struct NoBudgets: ReceiptBudgetProviding {
+  func knownBudgetCurrency(on _: Date) -> String? { nil }
+  func lookUpBudgetCurrency(on _: Date, fresh _: Bool) async throws -> String? { nil }
+  func changeBudgetCurrency(on _: Date, to _: String) async throws -> String? { nil }
 }
 
 /// Counts requests and answers none.

@@ -155,6 +155,11 @@ final class ExpensesSmokeTests: XCTestCase {
   private func replaceText(_ old: String, with new: String, in field: XCUIElement) {
     field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
     field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: old.count) + new)
+    // On a loaded Mac the last keys arrive after `typeText` returns, and Save
+    // would take what is there. An empty field reports its placeholder.
+    let isReplaced = NSPredicate(format: "value == %@ OR (%@ == '' AND value == placeholderValue)", new, new)
+    let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: isReplaced, object: field)], timeout: 20)
+    XCTAssertEqual(result, .completed, "The field shows \(field.value ?? "nothing") instead of \"\(new)\"")
   }
 
   /// Swipes the row and confirms.
@@ -222,6 +227,38 @@ final class ExpensesSmokeTests: XCTestCase {
     XCTAssertTrue(alert.waitForExistence(timeout: 15), "A failed delete said nothing")
     alert.buttons["OK"].tap()
     XCTAssertTrue(ticket.waitForExistence(timeout: 5), "A failed delete lost the expense")
+  }
+
+  /// Reading a receipt's QR code is free, so no paywall may stand in the way.
+  /// The simulator has no camera: the scanner offers a photo and the form.
+  @MainActor
+  func testAFreeAccountCanOpenTheReceiptScanner() throws {
+    let stub = try StubAPIServer(routes: Self.plannerRoutes)
+    stubAPI = stub
+    try stub.start()
+    let app = XCUIApplication()
+    app.launchAuthenticatedWithExpenses(userID: "ui-test-scan-receipt", billingTier: "free")
+    app.tapTab(.money)
+    let scanButton = app.buttons["expenses.scanReceiptButton"]
+    // A loaded Mac can drop the tap on the tab, so it gets a second one.
+    if !scanButton.waitForExistence(timeout: 15) { app.tapTab(.money) }
+    XCTAssertTrue(scanButton.waitForExistence(timeout: 15), "No scan button in the planner")
+    scanButton.tap()
+
+    XCTAssertTrue(app.buttons["receiptScanner.choosePhoto"].waitForExistence(timeout: 10), "The scanner did not open")
+    XCTAssertFalse(app.descendants(matching: .any)["PaywallView"].firstMatch.exists, "A free account got the paywall")
+
+    // Camera and form are one sheet.
+    app.buttons["receiptScanner.enterManually"].tap()
+    let titleField = app.textFields["expenses.expenseTitleField"]
+    XCTAssertTrue(titleField.waitForExistence(timeout: 10), "Enter manually did not show the form")
+    titleField.tap()
+    titleField.typeText("Lunch")
+    app.buttons["expenses.scanReceipt"].tap()
+    XCTAssertTrue(app.buttons["receiptScanner.choosePhoto"].waitForExistence(timeout: 10), "The form has no scan button")
+    app.buttons["Dismiss"].tap()
+    XCTAssertTrue(titleField.waitForExistence(timeout: 10), "Cancelling the scan closed the form")
+    XCTAssertEqual(titleField.value as? String, "Lunch", "Cancelling the scan lost what was typed")
   }
 
   @MainActor

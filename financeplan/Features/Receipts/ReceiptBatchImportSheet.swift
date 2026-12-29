@@ -5,16 +5,26 @@ import SwiftUI
 /// Turns photographed receipts into expenses.
 ///
 /// Photograph or pick up to five receipts, check what was read, then add.
-/// Every amount is editable and every line has a toggle: OCR is a guess and
+/// Everything is editable and every line has a toggle: OCR is a guess and
 /// these become the month's spending, so nothing is written until the user
 /// confirms it.
 @MainActor
 struct ReceiptBatchImportSheet: View {
   @Environment(\.dismiss) private var dismiss
-  @State private var viewModel = ReceiptBatchImportViewModel()
+  @State private var viewModel: ReceiptBatchImportViewModel
   @State private var isCameraPresented = false
 
   let onImportCompleted: @MainActor () async -> Void
+
+  init(
+    budget: any ReceiptBudgetProviding,
+    pillars: [BudgetPillar],
+    categories: [ExpenseCategoryResponse],
+    onImportCompleted: @escaping @MainActor () async -> Void
+  ) {
+    _viewModel = State(initialValue: ReceiptBatchImportViewModel(budget: budget, pillars: pillars, categories: categories))
+    self.onImportCompleted = onImportCompleted
+  }
 
   var body: some View {
     NavigationStack {
@@ -25,32 +35,46 @@ struct ReceiptBatchImportSheet: View {
         if viewModel.isScanning {
           Section {
             HStack(spacing: 12) {
-              ProgressView()
-              Text("Reading your receipts…").foregroundStyle(.secondary)
+              ProgressView().accessibilityHidden(true)
+              Text("Reading your receipts…").foregroundStyle(AppTheme.Colors.secondaryText)
             }
+            .accessibilityElement(children: .combine)
           }
-        }
-        if let message = viewModel.errorMessage {
-          Section { Text(message).foregroundStyle(AppTheme.Colors.danger) }
         }
         if !viewModel.warnings.isEmpty {
           Section("Notes") {
-            ForEach(viewModel.warnings, id: \.self) { warning in
-              Text(warning).font(.footnote).foregroundStyle(.secondary)
+            ForEach(Array(viewModel.warnings.enumerated()), id: \.offset) { _, warning in
+              Text(warning).typography(.small).foregroundStyle(AppTheme.Colors.secondaryText)
             }
           }
         }
         if viewModel.didCommit {
           committedSection
         } else {
-          ForEach($viewModel.entries) { $entry in
-            receiptSection(entry: $entry)
+          Group {
+            if let currency = viewModel.question {
+              questionSection(currency)
+            }
+            ForEach($viewModel.entries) { $entry in
+              ReceiptEntrySection(entry: $entry, viewModel: viewModel)
+            }
+            if !viewModel.entries.isEmpty, viewModel.entries.count < ReceiptBatchImportViewModel.maxImages {
+              Section { cameraButton("Scan another receipt") }
+            }
           }
-          if !viewModel.entries.isEmpty, viewModel.entries.count < ReceiptBatchImportViewModel.maxImages {
-            Section { addAnotherButton }
-          }
+          .disabled(viewModel.isCommitting)
         }
       }
+      .scrollDismissesKeyboard(.interactively)
+      // Above the keyboard, and in sight wherever the list is scrolled to.
+      .safeAreaInset(edge: .bottom) {
+        if let message = viewModel.errorMessage {
+          FormErrorBanner(message: message)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 8)
+        }
+      }
+      .task(id: viewModel.budgetMonths) { await viewModel.checkBudgets() }
       .aiConsentGate("Receipt scanning")
       .navigationTitle("Scan receipts")
       .navigationBarTitleDisplayMode(.inline)
@@ -66,32 +90,37 @@ struct ReceiptBatchImportSheet: View {
                 if viewModel.didCommit { await onImportCompleted() }
               }
             }
-            .disabled(viewModel.isCommitting || viewModel.selectedLineCount == 0)
+            .disabled(
+              viewModel.isCommitting || viewModel.isScanning || viewModel.isAnswering || viewModel.selectedLineCount == 0
+            )
             .accessibilityIdentifier("receiptBatch.commit")
           }
         }
       }
-      .sheet(isPresented: $isCameraPresented) {
-        CameraCaptureView { data in
-          isCameraPresented = false
-          guard let data else { return }
-          Task { await viewModel.scanCaptured(data) }
-        }
+      .fullScreenCover(isPresented: $isCameraPresented) {
+        DocumentCameraView(
+          onScan: { pages in
+            isCameraPresented = false
+            Task { await viewModel.scanCaptured(pages) }
+          },
+          onCancel: { isCameraPresented = false },
+          onFailure: {
+            isCameraPresented = false
+            viewModel.cameraFailed()
+          }
+        )
         .ignoresSafeArea()
       }
     }
+    // Pulling the keyboard down at the top of the list would close it too.
+    .interactiveDismissDisabled(viewModel.hasUnsavedReceipts)
   }
+
+  // MARK: - Photos
 
   private var sourceSection: some View {
     Section {
-      if CameraCaptureView.isAvailable {
-        Button {
-          isCameraPresented = true
-        } label: {
-          Label("Take a photo", systemImage: "camera")
-        }
-        .accessibilityIdentifier("receiptBatch.camera")
-      }
+      cameraButton("Scan with the camera")
       PhotosPicker(
         selection: $viewModel.pickedItems,
         maxSelectionCount: ReceiptBatchImportViewModel.maxImages,
@@ -100,62 +129,68 @@ struct ReceiptBatchImportSheet: View {
       ) {
         Label("Choose from library", systemImage: "photo.on.rectangle.angled")
       }
+      .disabled(viewModel.isScanning)
       .accessibilityIdentifier("receiptBatch.pick")
     } header: {
       Text("Receipts")
     } footer: {
       Text(
         """
-        Up to \(ReceiptBatchImportViewModel.maxImages) receipts. Itemised receipts become one \
-        expense per article. Photos are read and discarded — they are never stored.
+        Up to \(ReceiptBatchImportViewModel.maxImages) receipts, one per page. Itemised receipts become one \
+        expense per item. Photos are read and discarded. They are never stored.
         """
       )
     }
   }
 
-  private var addAnotherButton: some View {
-    Group {
-      if CameraCaptureView.isAvailable {
-        Button {
-          isCameraPresented = true
-        } label: {
-          Label("Scan another receipt", systemImage: "camera")
+  /// Nothing on a device without a camera.
+  @ViewBuilder
+  private func cameraButton(_ title: LocalizedStringKey) -> some View {
+    if CameraCaptureView.isAvailable {
+      Button {
+        Task {
+          if await DocumentCameraView.isAllowed() {
+            isCameraPresented = true
+          } else {
+            viewModel.cameraFailed()
+          }
         }
+      } label: {
+        Label(title, systemImage: "doc.text.viewfinder")
       }
+      .disabled(viewModel.isScanning)
+      .accessibilityIdentifier("receiptBatch.camera")
     }
   }
 
-  private func receiptSection(entry: Binding<ReceiptBatchEntry>) -> some View {
+  // MARK: - Currency
+
+  /// Asked once, for all the receipts and months that need it.
+  private func questionSection(_ currency: String) -> some View {
     Section {
-      if let warning = entry.wrappedValue.reconciliationWarning {
-        Label(warning, systemImage: "exclamationmark.triangle")
-          .font(.caption)
-          .foregroundStyle(.orange)
-      }
-      ForEach(entry.lines) { $line in
-        ReceiptLineEditor(line: $line)
-      }
-    } header: {
-      HStack {
-        Text(entry.wrappedValue.merchant)
-        Spacer()
-        if let date = entry.wrappedValue.date {
-          Text(date).foregroundStyle(.secondary)
+      VStack(alignment: .leading, spacing: 10) {
+        Text("Your receipts include amounts in \(currency).")
+        BudgetCurrencyQuestion(
+          currency: currency, didFail: viewModel.didAnswerFail, isAnswering: viewModel.isAnswering,
+          onYes: viewModel.confirmBudgetCurrency, onNo: viewModel.declineBudgetCurrency
+        )
+        Text("Yes changes the budget used for \(Self.months(viewModel.questionMonths)).")
+          .foregroundStyle(AppTheme.Colors.secondaryText)
+        if viewModel.didAnswerFail, !viewModel.changedMonths.isEmpty {
+          Text("Already changed to \(currency): \(Self.months(viewModel.changedMonths)).")
         }
       }
-    } footer: {
-      let selected = entry.wrappedValue.includedTotal
-      let currency = entry.wrappedValue.currency ?? ""
-      if entry.wrappedValue.isSingleLine {
-        Text("Read as one expense — no itemised lines were legible.")
-      } else {
-        Text(String(format: "%d of %d items selected · %.2f %@",
-                    entry.wrappedValue.lines.filter(\.isIncluded).count,
-                    entry.wrappedValue.lines.count,
-                    selected,
-                    currency))
-      }
+      .fixedSize(horizontal: false, vertical: true)
+      .typography(.small)
     }
+  }
+
+  /// "November 2026 and December 2026", in the app's language.
+  private static func months(_ dates: [Date]) -> String {
+    let locale = MoneyFormatter.defaultLocale
+    return dates.sorted()
+      .map { $0.formatted(.dateTime.month(.wide).year().locale(locale)) }
+      .formatted(.list(type: .and).locale(locale))
   }
 
   private var committedSection: some View {
@@ -167,28 +202,167 @@ struct ReceiptBatchImportSheet: View {
   }
 }
 
-/// One editable expense line from a receipt.
-private struct ReceiptLineEditor: View {
-  @Binding var line: ReceiptExpenseLine
+/// One receipt: its date, what its currency means, and its expenses.
+private struct ReceiptEntrySection: View {
+  @Binding var entry: ReceiptBatchEntry
+  let viewModel: ReceiptBatchImportViewModel
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      HStack(spacing: 12) {
-        Toggle("Include", isOn: $line.isIncluded)
-          .toggleStyle(.switch)
-          .labelsHidden()
-
-        TextField("Description", text: $line.title)
-          .textFieldStyle(.plain)
-
-        TextField("0.00", text: $line.amount)
-          .keyboardType(.decimalPad)
-          .multilineTextAlignment(.trailing)
-          .frame(width: 90)
+    Section {
+      if viewModel.isRepeated(entry) {
+        Label(
+          "This receipt was scanned twice. What the first one already has is skipped.", systemImage: "doc.on.doc"
+        )
+        .typography(.small)
+        .foregroundStyle(AppTheme.Colors.warning)
       }
-      PillarPicker(label: "Pillar", icon: nil, iconColor: nil, selectedPillar: $line.pillar)
+      if let warning = entry.reconciliationWarning {
+        Label(warning, systemImage: "exclamationmark.triangle")
+          .typography(.small)
+          .foregroundStyle(AppTheme.Colors.warning)
+      }
+      DatePicker("Date", selection: $entry.occurredOn, displayedComponents: .date)
+        .accessibilityIdentifier("receiptBatch.date")
+      currencyRow
+      if let suggestion = entry.suggestion, entry.lines.contains(where: { $0.pillar == suggestion.pillar }) {
+        SuggestedPillarCaption(basis: suggestion.basis)
+      }
+      ForEach($entry.lines) { $line in
+        ReceiptLineRows(
+          line: $line, currency: MoneyFormatter.resolvedCode(entry.currency), pillars: viewModel.pillars,
+          categories: viewModel.categories
+        )
+      }
+      if let notes = entry.notes {
+        DisclosureGroup("Notes") {
+          Text(notes).typography(.small).foregroundStyle(AppTheme.Colors.secondaryText)
+        }
+      }
+    } header: {
+      Text(entry.merchant)
+    } footer: {
+      if entry.isSingleLine {
+        Text("Read as one expense.")
+      } else {
+        let total = MoneyFormatter.string(viewModel.includedTotal(of: entry), currencyCode: entry.currency)
+        Text("Selected: \(entry.lines.filter(\.isIncluded).count) of \(entry.lines.count) items · \(total)")
+      }
     }
-    .padding(.vertical, 2)
-    .opacity(line.isIncluded ? 1 : 0.45)
+  }
+
+  @ViewBuilder
+  private var currencyRow: some View {
+    switch viewModel.currencyState(of: entry) {
+    // The question has a section of its own.
+    case .asIs, .question:
+      EmptyView()
+    case .checking:
+      HStack(spacing: 8) {
+        ProgressView().accessibilityHidden(true)
+        Text("Checking your budget’s currency…").typography(.small)
+      }
+      .accessibilityElement(children: .combine)
+    case .unchecked:
+      Text("Couldn’t check your budget’s currency. It is checked again when you add the expenses.")
+        .typography(.small)
+        .foregroundStyle(AppTheme.Colors.secondaryText)
+    case let .foreign(currency):
+      VStack(alignment: .leading, spacing: 10) {
+        Text("This receipt is in \(currency).")
+        ExchangeRateField(
+          currency: currency, budgetCurrency: entry.budgetCurrency, text: $entry.exchangeRateText,
+          savedAmount: viewModel.convertedTotal(of: entry)
+        )
+      }
+      .typography(.small)
+    }
+  }
+}
+
+/// One editable expense of a receipt, as rows of the list: a picker's whole row
+/// can then be tapped, and nothing is cut off at the largest text sizes.
+private struct ReceiptLineRows: View {
+  @Binding var line: ReceiptExpenseLine
+  /// The receipt's currency, which the amount is in.
+  let currency: String?
+  let pillars: [BudgetPillar]
+  let categories: [ExpenseCategoryResponse]
+
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+  private var fittingCategories: [ExpenseCategoryResponse] {
+    categories.fitting(line.pillar)
+  }
+
+  var body: some View {
+    HStack(spacing: 12) {
+      TextField("Description", text: $line.title, axis: .vertical)
+        .lineLimit(1...3)
+        .foregroundStyle(line.isIncluded ? AppTheme.Colors.foreground : AppTheme.Colors.secondaryText)
+        .frame(minHeight: 44)
+        .accessibilityIdentifier("receiptBatch.title")
+      Toggle("Include \(line.title)", isOn: $line.isIncluded)
+        .labelsHidden()
+        .accessibilityIdentifier("receiptBatch.include")
+    }
+    .fieldRowInsets()
+    .listRowSeparator(line.isIncluded ? .hidden : .automatic, edges: .bottom)
+
+    if line.isIncluded {
+      amountRow
+        .fieldRowInsets()
+        .listRowSeparator(.hidden, edges: .bottom)
+
+      Picker("Pillar", selection: Binding(
+        get: { line.pillar },
+        set: { line.setPillar($0, categories: categories) }
+      )) {
+        ForEach(pillars, id: \.self) { pillar in
+          Text(pillar.title).tag(pillar)
+        }
+      }
+      .listRowSeparator(fittingCategories.isEmpty ? .automatic : .hidden, edges: .bottom)
+      .accessibilityIdentifier("receiptBatch.pillar")
+
+      if !fittingCategories.isEmpty {
+        Picker("Category", selection: $line.categoryId) {
+          Text("None").tag(String?.none)
+          ForEach(fittingCategories) { category in
+            Text(category.name).tag(Optional(category.id))
+          }
+        }
+        .accessibilityIdentifier("receiptBatch.category")
+      }
+    }
+  }
+
+  private var amountRow: some View {
+    let label = currency.map { Text("Amount in \($0)") } ?? Text("Amount")
+    let layout = dynamicTypeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+      : AnyLayout(HStackLayout(spacing: 12))
+    return layout {
+      label.accessibilityHidden(true)
+      TextField("0.00", text: $line.amount)
+        .monospacedDigit()
+        .keyboardType(.decimalPad)
+        .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
+        .frame(minHeight: 44)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier("receiptBatch.amount")
+    }
+  }
+}
+
+private extension View {
+  /// A field of 44 pt with the usual space around it would make its row higher
+  /// than the pickers' rows.
+  @ViewBuilder
+  func fieldRowInsets() -> some View {
+    if #available(iOS 26, *) {
+      listRowInsets(.vertical, 4)
+    } else {
+      self
+    }
   }
 }
