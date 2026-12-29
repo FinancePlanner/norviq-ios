@@ -135,7 +135,11 @@ struct BudgetCurrencyQuestion: View {
     VStack(alignment: .leading, spacing: 10) {
       VStack(alignment: .leading, spacing: 2) {
         Text("Is your budget in \(currency)?").typography(.small, weight: .semibold)
-        Text("Your budget amounts stay the same.").foregroundStyle(AppTheme.Colors.secondaryText)
+        Group {
+          Text("Your budget amounts stay the same.")
+          Text("You can change this later in Adjust monthly budget.")
+        }
+        .foregroundStyle(AppTheme.Colors.secondaryText)
       }
       if didFail {
         Text("Couldn’t change your budget’s currency. Try again.").foregroundStyle(AppTheme.Colors.danger)
