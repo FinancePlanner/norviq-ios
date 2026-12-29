@@ -27,8 +27,9 @@ final class ExpenseFormFields {
   enum CurrencyNote: Equatable {
     case receipt(String)
     case enterAmount(receipt: String, budget: String)
-    /// The budget's currency could not be found out.
-    case unchecked(String)
+    /// The budget's currency could not be found out. Nil when the receipt does
+    /// not say what it is in.
+    case unchecked(String?)
   }
 
   /// What is sent when the form is saved.
@@ -279,7 +280,7 @@ final class ExpenseFormFields {
       ?? MoneyFormatter.resolvedCode((fill?.metadata ?? receiptMetadata)?.currency)
 
     // Without any currency there is nothing to compare the budget with.
-    let answer: BudgetAnswer? = currency == nil ? nil : isKnown ? await lookUp(on: date, fresh: false) : .unavailable
+    let answer: BudgetAnswer? = !isKnown ? .unavailable : currency == nil ? nil : await lookUp(on: date, fresh: false)
     guard run == self.run else { return }
     // The form went away or shows the camera again, and calls again when it is back.
     guard !Task.isCancelled else { return }
@@ -403,16 +404,16 @@ final class ExpenseFormFields {
     budgetAnswer = answer
     currencyNote = nil
     didAnswerFail = false
-    guard let currency = typed ?? receiptCurrency else {
-      return useBudgetCurrency(nil)
-    }
-    guard case let .known(budgetCode)? = answer else {
-      currencyNote = .unchecked(receiptCurrency ?? currency)
-      if typed != nil { return useForeignCurrency(currency) }
+    if answer == .unavailable {
+      currencyNote = .unchecked(receiptCurrency)
+      if let typed { return useForeignCurrency(typed) }
       write("", to: \.amountText, \.amountText)
       fieldCurrency = nil
       amountState = .budget
       return
+    }
+    guard case let .known(budgetCode)? = answer, typed != nil || receiptCurrency != nil else {
+      return useBudgetCurrency(nil)
     }
 
     // Typed in this budget's currency, only the receipt can be foreign.
@@ -496,8 +497,11 @@ final class ExpenseFormFields {
     do {
       let now = try await budget.changeBudgetCurrency(on: currentDate, to: code)
       guard run == self.run else { return }
+      // The amount can be from a month whose budget has not changed.
+      let isKnown = await lookUpEnteredCurrency(ifNoTotalIn: receiptTotal, unlessIn: currentDate)
+      guard run == self.run else { return }
       isAnswering = false
-      settle(.known(MoneyFormatter.resolvedCode(now)))
+      settle(isKnown ? .known(MoneyFormatter.resolvedCode(now)) : .unavailable)
     } catch {
       for case let (date, code?) in before where budgetCurrency(on: date) == nil {
         currenciesBeforeFailure[Self.month(of: date)] = code

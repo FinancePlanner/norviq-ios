@@ -2079,6 +2079,22 @@
         }
       }
     },
+    "We couldn’t check your budget’s currency, so enter the amount yourself." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We couldn’t check your budget’s currency, so enter the amount yourself."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível verificar a moeda do seu orçamento, por isso introduza o montante manualmente."
+          }
+        }
+      }
+    },
     "Week" : {
       "localizations" : {
         "pt-PT" : {
