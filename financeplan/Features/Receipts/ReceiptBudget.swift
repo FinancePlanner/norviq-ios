@@ -4,12 +4,13 @@ import StockPlanShared
 /// The budgets a scanned receipt is compared with. The planner's view model.
 @MainActor
 protocol ReceiptBudgetProviding {
-  /// The currency of the month's budget, when it is known without asking.
+  /// The currency of the month's own budget, when it is known without asking.
   func knownBudgetCurrency(on date: Date) -> String?
-  /// The same, asking the server when it is not known, or always when `fresh`.
-  /// Nil without a budget. Throws when it could not be found out.
+  /// The currency an expense of that month is saved in: see `MonthBudget`. Asks
+  /// the server when it is not known, or always when `fresh`. Nil when the user
+  /// has no budget at all. Throws when it could not be found out.
   func lookUpBudgetCurrency(on date: Date, fresh: Bool) async throws -> String?
-  /// Changes a USD budget to `currency`, and returns what the budget is in now.
+  /// Changes that budget from USD to `currency`, and returns what it is in now.
   func changeBudgetCurrency(on date: Date, to currency: String) async throws -> String?
 }
 
@@ -19,7 +20,9 @@ protocol BudgetSnapshotServicing: Sendable {
   func updateSnapshot(snapshotId: String, payload: BudgetSnapshotRequest) async throws -> BudgetSnapshotResponse
 }
 
-/// One month's budget, straight from the server.
+/// The budget an expense of a month is saved under, straight from the server.
+/// Saving in a month without a budget makes one, in the currency of the latest
+/// budget, so such a month counts as having that one.
 @MainActor
 struct MonthBudget {
   /// The server did not store the new currency.
@@ -31,7 +34,9 @@ struct MonthBudget {
     let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month], from: date)
     guard let year = parts.year, let month = parts.month else { return nil }
     let prefix = String(format: "%04d-%02d-", year, month)
-    return try await service.getSnapshots(year: year, month: month).first { $0.monthStart.hasPrefix(prefix) }
+    let own = try await service.getSnapshots(year: year, month: month).first { $0.monthStart.hasPrefix(prefix) }
+    if let own { return own }
+    return try await service.getSnapshots(year: nil, month: nil).max { $0.monthStart < $1.monthStart }
   }
 
   /// Amounts are not converted. The PATCH needs the month and the salary, and

@@ -340,64 +340,92 @@ final class BudgetPlannerViewModelTests: XCTestCase {
     }
     XCTAssertEqual(currency(4), "USD")
     XCTAssertEqual(currency(5), "EUR")
-    // A month without a budget has nothing better than the selected one.
-    XCTAssertEqual(currency(3), "EUR")
   }
 
-  /// The log of a planner whose only budget is May's, in euros. The expense is in
-  /// March unless `month` says otherwise.
+  /// Saving made the month's budget from the latest one, whichever is selected.
   @MainActor
-  private func currencyOfReceipt(
-    month: Int = 3, amount: Double = 12.3, currency: String? = "usd", total: Double? = 12.3,
-    foreignAmount: Double? = nil, foreignCurrency: String? = nil, exchangeRate: Double? = nil
-  ) -> String? {
+  func testAnExpenseInAMonthWithoutABudgetIsInTheLatestBudgetsCurrency() {
     let viewModel = BudgetPlannerViewModel(
       monthlySnapshots: [
-        MonthlyBudgetSnapshot(monthStart: makeMonth(2026, 4), netSalary: 3000, items: [], currencyCode: nil),
+        MonthlyBudgetSnapshot(monthStart: makeMonth(2026, 4), netSalary: 3000, items: [], currencyCode: "USD"),
         MonthlyBudgetSnapshot(monthStart: makeMonth(2026, 5), netSalary: 3000, items: [], currencyCode: "EUR")
       ],
       activities: []
     )
-    viewModel.selectMonth(makeMonth(2026, 5))
-    return viewModel.currencyCode(for: BudgetActivity(
-      title: "Lunch", amount: amount, pillar: .fun, occurredOn: makeDate(2026, month, 20), foreignAmount: foreignAmount,
-      foreignCurrency: foreignCurrency, exchangeRate: exchangeRate,
-      receiptMetadata: ExpenseReceiptMetadata(source: .qr, currency: currency, total: total)
+    viewModel.selectMonth(makeMonth(2026, 4))
+    // Typed in euros, and by chance the receipt's number of dollars.
+    let receipt = ExpenseReceiptMetadata(source: .qr, currency: "USD", total: 12.3)
+    for metadata in [nil, receipt] {
+      XCTAssertEqual(viewModel.currencyCode(for: BudgetActivity(
+        title: "Lunch", amount: 12.3, pillar: .fun, occurredOn: makeDate(2026, 3, 20), receiptMetadata: metadata
+      )), "EUR")
+    }
+  }
+
+  // MARK: - A receipt in a month without a budget
+
+  @MainActor
+  private func plannerWithoutAMarchBudget(_ mock: BudgetPlannerServiceMock) async -> BudgetPlannerViewModel {
+    mock.snapshotsResult = .success([
+      makeSnapshot(currency: "USD", month: "2026-05-01"), makeSnapshot(currency: "GBP")
+    ])
+    let viewModel = BudgetPlannerViewModel(monthlySnapshots: [], activities: [], expensesService: mock)
+    await viewModel.load(force: true)
+    mock.snapshotQueries = []
+    return viewModel
+  }
+
+  @MainActor
+  func testAMonthWithoutABudgetHasTheCurrencyOfTheLatest() async throws {
+    let mock = BudgetPlannerServiceMock()
+    let viewModel = await plannerWithoutAMarchBudget(mock)
+    // Changed on the web since.
+    mock.snapshotsResult = .success([
+      makeSnapshot(currency: "EUR", month: "2026-05-01"), makeSnapshot(currency: "GBP")
+    ])
+    let march = makeDate(2026, 3, 20)
+    let currency = try await viewModel.lookUpBudgetCurrency(on: march, fresh: false)
+    XCTAssertEqual(currency, "EUR")
+    XCTAssertEqual(mock.snapshotQueries, ["2026-3", "all"])
+    XCTAssertNil(viewModel.knownBudgetCurrency(on: march))
+    XCTAssertEqual(viewModel.knownBudgetCurrency(on: makeDate(2026, 5, 2)), "EUR")
+    XCTAssertEqual(viewModel.knownBudgetCurrency(on: makeDate(2026, 4, 2)), "GBP")
+
+    mock.allSnapshotsError = MockPlannerError.notConfigured
+    do {
+      _ = try await viewModel.lookUpBudgetCurrency(on: march, fresh: false)
+      XCTFail("The failure counted as no budget")
+    } catch {}
+
+    mock.allSnapshotsError = nil
+    mock.snapshotsResult = .success([])
+    let none = try await viewModel.lookUpBudgetCurrency(on: march, fresh: false)
+    XCTAssertNil(none)
+  }
+
+  @MainActor
+  func testChangingTheCurrencyInAMonthWithoutABudgetChangesTheLatest() async throws {
+    let mock = BudgetPlannerServiceMock()
+    let viewModel = await plannerWithoutAMarchBudget(mock)
+    let march = makeDate(2026, 3, 20)
+    let may = makeDate(2026, 5, 2)
+
+    // The answer is lost, so May's currency is not certain any more.
+    do {
+      _ = try await viewModel.changeBudgetCurrency(on: march, to: "EUR")
+      XCTFail("The change was reported as saved")
+    } catch {}
+    XCTAssertNil(viewModel.knownBudgetCurrency(on: may))
+    XCTAssertEqual(viewModel.knownBudgetCurrency(on: makeDate(2026, 4, 2)), "GBP")
+
+    mock.updateSnapshotResult = .success(makeSnapshot(currency: "EUR", month: "2026-05-01"))
+    let currency = try await viewModel.changeBudgetCurrency(on: march, to: "EUR")
+    XCTAssertEqual(currency, "EUR")
+    XCTAssertEqual(mock.updateSnapshotRequests.last, BudgetSnapshotRequest(
+      monthStart: "2026-05-01", netSalary: 3100, targetShares: ["pets": 1], currencyCode: "EUR"
     ))
-  }
-
-  /// Without a budget in its month, the scanned total was saved as it is.
-  @MainActor
-  func testAReceiptInAMonthWithoutABudgetIsInItsOwnCurrency() {
-    XCTAssertEqual(currencyOfReceipt(), "USD")
-    // The form saves cents, and the receipt keeps what was read.
-    XCTAssertEqual(currencyOfReceipt(amount: 12.35, total: 12.345), "USD")
-  }
-
-  @MainActor
-  func testAReceiptInAMonthWithABudgetIsInTheBudgetCurrency() {
-    XCTAssertEqual(currencyOfReceipt(month: 5), "EUR")
-    // April has a budget, but its currency is not known.
-    XCTAssertEqual(currencyOfReceipt(month: 4), "EUR")
-  }
-
-  @MainActor
-  func testAReceiptWithoutACurrencyIsInTheBudgetCurrency() {
-    XCTAssertEqual(currencyOfReceipt(currency: nil), "EUR")
-    XCTAssertEqual(currencyOfReceipt(currency: " "), "EUR")
-  }
-
-  @MainActor
-  func testAReceiptWithForeignFieldsIsInTheBudgetCurrency() {
-    XCTAssertEqual(currencyOfReceipt(foreignAmount: 12.3), "EUR")
-    XCTAssertEqual(currencyOfReceipt(foreignCurrency: "USD"), "EUR")
-    XCTAssertEqual(currencyOfReceipt(exchangeRate: 1), "EUR")
-  }
-
-  @MainActor
-  func testAReceiptWithAnotherAmountIsInTheBudgetCurrency() {
-    XCTAssertEqual(currencyOfReceipt(amount: 12.31), "EUR")
-    XCTAssertEqual(currencyOfReceipt(total: nil), "EUR")
+    XCTAssertEqual(viewModel.knownBudgetCurrency(on: may), "EUR")
+    XCTAssertNil(viewModel.knownBudgetCurrency(on: march))
   }
 
   // MARK: - Link to plan
@@ -468,9 +496,9 @@ final class BudgetPlannerViewModelTests: XCTestCase {
     }
   }
 
-  private func makeSnapshot(currency: String) -> BudgetSnapshotResponse {
+  private func makeSnapshot(currency: String, month: String = "2026-04-01") -> BudgetSnapshotResponse {
     BudgetSnapshotResponse(
-      id: "6CC8C5FE-39A5-4E53-94B4-4BE6A7A66A7D", monthStart: "2026-04-01", netSalary: 3100,
+      id: "6CC8C5FE-39A5-4E53-94B4-4BE6A7A66A7D", monthStart: month, netSalary: 3100,
       targetShares: ["pets": 1], currencyCode: currency
     )
   }
@@ -1848,6 +1876,10 @@ private final class BudgetPlannerServiceMock: ExpensesServicing, @unchecked Send
   var getSnapshotsDelayNanos: UInt64 = 0
   var suggestionsDelayNanos: UInt64 = 0
   var getSnapshotsCallCount = 0
+  /// "2026-3", or "all".
+  var snapshotQueries: [String] = []
+  /// Fails the request for all budgets only.
+  var allSnapshotsError: Error?
   var createBudgetSnapshotRequests: [BudgetSnapshotRequest] = []
   var updateSnapshotRequests: [BudgetSnapshotRequest] = []
   var createPlanItemRequests: [BudgetPlanItemRequest] = []
@@ -1863,8 +1895,12 @@ private final class BudgetPlannerServiceMock: ExpensesServicing, @unchecked Send
     HouseholdPartnerProfileResponse(displayName: "Partner")
   }
 
-  func getSnapshots(year _: Int?, month _: Int?) async throws -> [BudgetSnapshotResponse] {
+  func getSnapshots(year: Int?, month: Int?) async throws -> [BudgetSnapshotResponse] {
     getSnapshotsCallCount += 1
+    if let year, let month { snapshotQueries.append("\(year)-\(month)") } else {
+      snapshotQueries.append("all")
+      if let allSnapshotsError { throw allSnapshotsError }
+    }
     if getSnapshotsDelayNanos > 0 {
       try? await Task.sleep(nanoseconds: getSnapshotsDelayNanos)
     }
