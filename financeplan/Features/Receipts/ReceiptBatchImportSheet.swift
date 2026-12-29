@@ -286,10 +286,7 @@ private struct ReceiptLineRows: View {
   let pillars: [BudgetPillar]
   let categories: [ExpenseCategoryResponse]
 
-  private enum Field { case title, amount }
-
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-  @FocusState private var focus: Field?
 
   private var fittingCategories: [ExpenseCategoryResponse] {
     categories.fitting(line.pillar)
@@ -299,19 +296,19 @@ private struct ReceiptLineRows: View {
     HStack(spacing: 12) {
       TextField("Description", text: $line.title, axis: .vertical)
         .lineLimit(1...3)
-        .focused($focus, equals: .title)
         .foregroundStyle(line.isIncluded ? AppTheme.Colors.foreground : AppTheme.Colors.secondaryText)
+        .frame(minHeight: 44)
         .accessibilityIdentifier("receiptBatch.title")
-        // Not of the whole row: a tap beside the switch is meant for the switch.
-        .background { rowTarget(for: .title) }
       Toggle("Include \(line.title)", isOn: $line.isIncluded)
         .labelsHidden()
         .accessibilityIdentifier("receiptBatch.include")
     }
+    .fieldRowInsets()
     .listRowSeparator(line.isIncluded ? .hidden : .automatic, edges: .bottom)
 
     if line.isIncluded {
       amountRow
+        .fieldRowInsets()
         .listRowSeparator(.hidden, edges: .bottom)
 
       Picker("Pillar", selection: Binding(
@@ -348,19 +345,22 @@ private struct ReceiptLineRows: View {
         .monospacedDigit()
         .keyboardType(.decimalPad)
         .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .leading : .trailing)
-        .focused($focus, equals: .amount)
+        .frame(minHeight: 44)
         .accessibilityLabel(label)
         .accessibilityIdentifier("receiptBatch.amount")
     }
-    .background { rowTarget(for: .amount) }
   }
+}
 
-  /// A field is only as high as its text, so the row around it takes the tap.
-  private func rowTarget(for field: Field) -> some View {
-    Color.clear
-      .contentShape(.rect)
-      .padding(.vertical, -11)
-      .onTapGesture { focus = field }
-      .accessibilityHidden(true)
+private extension View {
+  /// A field of 44 pt with the usual space around it would make its row higher
+  /// than the pickers' rows.
+  @ViewBuilder
+  func fieldRowInsets() -> some View {
+    if #available(iOS 26, *) {
+      listRowInsets(.vertical, 4)
+    } else {
+      self
+    }
   }
 }
