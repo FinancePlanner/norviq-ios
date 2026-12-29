@@ -347,7 +347,18 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
   /// An expense is in the currency of its own month's budget, whichever month
   /// is selected.
   func currencyCode(for activity: BudgetActivity) -> String? {
-    knownBudgetCurrency(on: activity.occurredOn) ?? budgetCurrencyCode
+    knownBudgetCurrency(on: activity.occurredOn) ?? unconvertedReceiptCurrency(of: activity) ?? budgetCurrencyCode
+  }
+
+  /// In a month without a budget, a scanned total is saved as it is, in the
+  /// receipt's own currency. With another amount nobody knows what it is in.
+  private func unconvertedReceiptCurrency(of activity: BudgetActivity) -> String? {
+    guard snapshot(for: activity.occurredOn) == nil,
+          activity.foreignAmount == nil, activity.foreignCurrency == nil, activity.exchangeRate == nil,
+          let receipt = activity.receiptMetadata, let total = receipt.total,
+          // The form saves cents, and the receipt keeps what was read.
+          (total * 100).rounded() == (activity.amount * 100).rounded() else { return nil }
+    return MoneyFormatter.resolvedCode(receipt.currency)
   }
 
   /// The command deck lists the month on screen, not every expense ever.

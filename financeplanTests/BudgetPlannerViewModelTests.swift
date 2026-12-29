@@ -344,6 +344,62 @@ final class BudgetPlannerViewModelTests: XCTestCase {
     XCTAssertEqual(currency(3), "EUR")
   }
 
+  /// The log of a planner whose only budget is May's, in euros. The expense is in
+  /// March unless `month` says otherwise.
+  @MainActor
+  private func currencyOfReceipt(
+    month: Int = 3, amount: Double = 12.3, currency: String? = "usd", total: Double? = 12.3,
+    foreignAmount: Double? = nil, foreignCurrency: String? = nil, exchangeRate: Double? = nil
+  ) -> String? {
+    let viewModel = BudgetPlannerViewModel(
+      monthlySnapshots: [
+        MonthlyBudgetSnapshot(monthStart: makeMonth(2026, 4), netSalary: 3000, items: [], currencyCode: nil),
+        MonthlyBudgetSnapshot(monthStart: makeMonth(2026, 5), netSalary: 3000, items: [], currencyCode: "EUR")
+      ],
+      activities: []
+    )
+    viewModel.selectMonth(makeMonth(2026, 5))
+    return viewModel.currencyCode(for: BudgetActivity(
+      title: "Lunch", amount: amount, pillar: .fun, occurredOn: makeDate(2026, month, 20), foreignAmount: foreignAmount,
+      foreignCurrency: foreignCurrency, exchangeRate: exchangeRate,
+      receiptMetadata: ExpenseReceiptMetadata(source: .qr, currency: currency, total: total)
+    ))
+  }
+
+  /// Without a budget in its month, the scanned total was saved as it is.
+  @MainActor
+  func testAReceiptInAMonthWithoutABudgetIsInItsOwnCurrency() {
+    XCTAssertEqual(currencyOfReceipt(), "USD")
+    // The form saves cents, and the receipt keeps what was read.
+    XCTAssertEqual(currencyOfReceipt(amount: 12.35, total: 12.345), "USD")
+  }
+
+  @MainActor
+  func testAReceiptInAMonthWithABudgetIsInTheBudgetCurrency() {
+    XCTAssertEqual(currencyOfReceipt(month: 5), "EUR")
+    // April has a budget, but its currency is not known.
+    XCTAssertEqual(currencyOfReceipt(month: 4), "EUR")
+  }
+
+  @MainActor
+  func testAReceiptWithoutACurrencyIsInTheBudgetCurrency() {
+    XCTAssertEqual(currencyOfReceipt(currency: nil), "EUR")
+    XCTAssertEqual(currencyOfReceipt(currency: " "), "EUR")
+  }
+
+  @MainActor
+  func testAReceiptWithForeignFieldsIsInTheBudgetCurrency() {
+    XCTAssertEqual(currencyOfReceipt(foreignAmount: 12.3), "EUR")
+    XCTAssertEqual(currencyOfReceipt(foreignCurrency: "USD"), "EUR")
+    XCTAssertEqual(currencyOfReceipt(exchangeRate: 1), "EUR")
+  }
+
+  @MainActor
+  func testAReceiptWithAnotherAmountIsInTheBudgetCurrency() {
+    XCTAssertEqual(currencyOfReceipt(amount: 12.31), "EUR")
+    XCTAssertEqual(currencyOfReceipt(total: nil), "EUR")
+  }
+
   // MARK: - Link to plan
 
   /// Plan items belong to one month's budget.
