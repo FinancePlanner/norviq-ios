@@ -332,6 +332,32 @@ final class ReceiptBatchImportViewModelTests: XCTestCase {
     XCTAssertEqual(model.entries[1].foreignCurrency, "USD")
   }
 
+  /// Also a month that was looked up after the failure: the change can be stored
+  /// later still.
+  func testCommitLooksUpAMonthSeenAfterAFailedYes() async {
+    let budget = BudgetStub(["2026-09": "USD"])
+    let server = ServerStub()
+    let model = await model([draft("A", total: 10, currency: "GBP")], budget: budget, server: server)
+    budget.failingMonth = "2026-12"
+    await model.confirmBudgetCurrency()
+    XCTAssertTrue(model.didAnswerFail)
+    let receipt = draft("B", total: 10, currency: "USD", date: "2026-09-10")
+    server.results = [ReceiptDraftResponse(recognized: true, draft: receipt)]
+    await asInTheSheet(model) { await model.scan([ScreenshotUploadImage(data: Data("photo".utf8))]) }
+    XCTAssertEqual(model.currencyState(of: model.entries[1]), .asIs)
+    budget.currencies["2026-09"] = "GBP"
+    await model.commit()
+    XCTAssertEqual(server.commits, 0, "10 dollars were saved as 10 pounds")
+    XCTAssertEqual(model.entries[1].foreignCurrency, "USD")
+
+    // Every time, and each month once.
+    model.entries[1].exchangeRateText = "0.8"
+    let lookups = budget.lookups.count
+    await model.commit()
+    XCTAssertEqual(budget.lookups.dropFirst(lookups).sorted(), ["2026-09 fresh", "2026-12 fresh"])
+    XCTAssertEqual(server.sent.map(\.expense.amount), [10, 8])
+  }
+
   /// The date moves while a Yes is being saved, and the answer about the new
   /// month is from before it.
   func testALookupFromBeforeAYesIsDropped() async throws {

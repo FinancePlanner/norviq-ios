@@ -140,9 +140,12 @@ final class ReceiptBatchImportViewModel {
 
   /// By month. A month that is missing was not looked up yet.
   private var budgets: [DateComponents: BudgetAnswer] = [:]
-  /// Months whose budget a Yes may have changed: one that failed can have been
-  /// saved even so, and months without a budget of their own share the latest one.
+  /// Months whose budget a Yes may have changed: months without a budget of their
+  /// own share the latest one.
   private var uncertainMonths: Set<DateComponents> = []
+  /// A Yes failed. It can still be stored at any time, so no month is certain
+  /// until it is time to save.
+  @ObservationIgnored private var hasFailedChange = false
   /// Moves on with every change of a budget, so that an older answer is dropped.
   @ObservationIgnored private var changeCount = 0
   /// The currencies that the user said the budget is not in.
@@ -391,6 +394,7 @@ final class ReceiptBatchImportViewModel {
   /// With `again`, also those that could not be looked up, or that may have
   /// changed; except `month`.
   private func lookUpBudgets(again: Bool, except skipped: DateComponents? = nil) async {
+    if again, hasFailedChange { uncertainMonths.formUnion(budgets.keys) }
     for entry in comparedEntries {
       let month = month(of: entry.occurredOn)
       while month != skipped, needsLookup(month, again: again) {
@@ -494,9 +498,8 @@ final class ReceiptBatchImportViewModel {
         await lookUpOtherBudgets(than: month)
       } catch {
         failedCurrency = code
+        hasFailedChange = true
         await lookUpOtherBudgets(than: month)
-        // The change can still arrive, so nothing is certain until it is time to save.
-        uncertainMonths.formUnion(budgets.keys)
         break
       }
     }
