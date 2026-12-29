@@ -172,7 +172,7 @@ struct ReceiptBatchImportSheet: View {
           currency: currency, didFail: viewModel.didAnswerFail, isAnswering: viewModel.isAnswering,
           onYes: viewModel.confirmBudgetCurrency, onNo: viewModel.declineBudgetCurrency
         )
-        Text("Yes changes the budget of \(Self.months(viewModel.questionMonths)).")
+        Text("Yes changes the budget used for \(Self.months(viewModel.questionMonths)).")
           .foregroundStyle(AppTheme.Colors.secondaryText)
         if viewModel.didAnswerFail, !viewModel.changedMonths.isEmpty {
           Text("Already changed to \(currency): \(Self.months(viewModel.changedMonths)).")
@@ -206,6 +206,13 @@ private struct ReceiptEntrySection: View {
 
   var body: some View {
     Section {
+      if viewModel.isRepeated(entry) {
+        Label(
+          "This receipt was scanned twice. What the first one already has is skipped.", systemImage: "doc.on.doc"
+        )
+        .typography(.small)
+        .foregroundStyle(AppTheme.Colors.warning)
+      }
       if let warning = entry.reconciliationWarning {
         Label(warning, systemImage: "exclamationmark.triangle")
           .typography(.small)

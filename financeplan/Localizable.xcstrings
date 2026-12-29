@@ -121,6 +121,46 @@
         }
       }
     },
+    "%lld were skipped, because their receipt was scanned twice." : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld was skipped, because its receipt was scanned twice."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld were skipped, because their receipt was scanned twice."
+                }
+              }
+            }
+          }
+        },
+        "pt-PT" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld foi ignorada, porque o recibo foi digitalizado duas vezes."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld foram ignoradas, porque o recibo foi digitalizado duas vezes."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Added %lld expenses." : {
       "localizations" : {
         "en" : {
@@ -2295,6 +2335,22 @@
         }
       }
     },
+    "This receipt was scanned twice. What the first one already has is skipped." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This receipt was scanned twice. What the first one already has is skipped."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este recibo foi digitalizado duas vezes. O que já está no primeiro é ignorado."
+          }
+        }
+      }
+    },
     "Up to %lld receipts, one per page. Itemised receipts become one expense per item. Photos are read and discarded. They are never stored." : {
       "localizations" : {
         "en" : {
@@ -3367,18 +3423,18 @@
         }
       }
     },
-    "Yes changes the budget of %@." : {
+    "Yes changes the budget used for %@." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yes changes the budget of %@."
+            "value" : "Yes changes the budget used for %@."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "«Sim» altera o orçamento de %@."
+            "value" : "«Sim» altera o orçamento usado em %@."
           }
         }
       }

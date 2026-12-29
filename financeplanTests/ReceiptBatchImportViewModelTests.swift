@@ -58,6 +58,73 @@ final class ReceiptBatchImportViewModelTests: XCTestCase {
     XCTAssertEqual(ReceiptBatchImportViewModel.identity(for: draft(taxId: " ")), "shop|2026-12-01|12.5")
     XCTAssertNil(ReceiptBatchImportViewModel.identity(for: draft(nil)))
     XCTAssertNil(ReceiptBatchImportViewModel.identity(for: draft("  ", taxId: "")))
+    // A name alone does not tell two receipts of one shop apart. A tax ID keeps
+    // the identity that imported receipts have.
+    XCTAssertNil(ReceiptBatchImportViewModel.identity(for: draft(date: nil)))
+    XCTAssertNil(ReceiptBatchImportViewModel.identity(for: draft(date: " ")))
+    XCTAssertNil(ReceiptBatchImportViewModel.identity(for: draft(total: nil)))
+    XCTAssertEqual(ReceiptBatchImportViewModel.identity(for: draft(total: nil, date: nil, taxId: "500000001")), "500000001||")
+  }
+
+  func testTwoReceiptsOfOneShopWithoutDateAndTotalAreBothSaved() async {
+    let server = ServerStub()
+    let model = await model(
+      [draft(total: nil, date: nil), draft(total: nil, date: nil)], budget: BudgetStub(["2026-12": "EUR"]), server: server
+    )
+    for index in 0 ... 1 { model.entries[index].lines[0].amount = "3" }
+    await model.commit()
+    XCTAssertEqual(server.saved.count, 2)
+  }
+
+  // MARK: - Repeats
+
+  /// Without an identity the server compares date, amount and title, also within
+  /// one batch.
+  func testARepeatedLineWithoutIdentityIsNotLost() async {
+    let beer = ReceiptLineItem(description: "Beer", amount: 2)
+    let server = ServerStub()
+    let model = await model(
+      [draft(nil, total: 6, items: [beer, ReceiptLineItem(description: "BEER ", amount: 2), beer]), draft(nil), draft(nil)],
+      budget: BudgetStub(["2026-12": "EUR"]), server: server
+    )
+    await model.commit()
+    XCTAssertEqual(server.saved.count, 5)
+    let ids = server.sent.map(\.externalId)
+    XCTAssertEqual(ids.map { $0 == nil }, [true, false, false, true, false], "Only the repeats have one")
+    XCTAssertEqual(ids[2], "\(model.entries[0].id.uuidString)#2")
+    XCTAssertTrue(ids.compactMap(\.self).allSatisfy { $0.count <= 255 })
+
+    // Sent again after a lost answer: the same expenses.
+    await model.commit()
+    XCTAssertEqual(server.sent.map(\.externalId), ids)
+    XCTAssertEqual(server.saved.count, 5)
+  }
+
+  func testOnlySelectedLinesThatTheServerTakesForTheSameAreRepeats() async throws {
+    let server = ServerStub()
+    let model = await model(
+      [draft(nil), draft(nil), draft(nil), draft(nil)], budget: BudgetStub(["2026-12": "EUR"]), server: server
+    )
+    model.entries[0].lines[0].isIncluded = false
+    model.entries[2].occurredOn = try day(2026, 12, 2)
+    model.entries[3].lines[0].amount = "12.51"
+    await model.commit()
+    XCTAssertEqual(server.sent.map(\.externalId), [nil, nil, nil])
+    XCTAssertEqual(server.saved.count, 3)
+  }
+
+  func testAReceiptPhotographedTwiceIsSkippedAndTheUserIsTold() async {
+    let server = ServerStub()
+    let model = await model([draft(), draft(), draft("Other")], budget: BudgetStub(["2026-12": "EUR"]), server: server)
+    XCTAssertEqual(model.entries.map(model.isRepeated), [false, true, false])
+    server.answer = ReceiptImportCommitResponse(imported: 2, skipped: 1, failed: 0)
+    await model.commit()
+    XCTAssertEqual(server.saved.count, 2)
+    XCTAssertEqual(model.commitSummary, "Added 2 expenses. 1 was skipped, because its receipt was scanned twice.")
+
+    // With the first one deselected, the second is saved.
+    model.entries[0].lines[0].isIncluded = false
+    XCTAssertEqual(model.entries.map(model.isRepeated), [false, false, false])
   }
 
   func testTwoReceiptsWithoutTaxIDBothCommit() async {
@@ -200,6 +267,103 @@ final class ReceiptBatchImportViewModelTests: XCTestCase {
     await model.checkBudgets()
     XCTAssertEqual(model.question, "EUR")
     XCTAssertEqual(model.questionMonths.count, 2)
+  }
+
+  /// October has no budget: the server makes it in the currency of the latest one,
+  /// so a Yes changes that.
+  func testAYesForAMonthWithoutABudgetChangesTheLatestOne() async {
+    let budget = BudgetStub(["2026-12": "USD"])
+    let server = ServerStub()
+    let model = await model(
+      [draft("A", total: 10, date: "2026-10-02"), draft("B", total: 20, currency: "USD")], budget: budget, server: server
+    )
+    XCTAssertEqual(model.question, "EUR")
+    await model.confirmBudgetCurrency()
+    XCTAssertNil(model.question)
+    XCTAssertEqual(budget.lookups.last, "2026-12 fresh")
+    XCTAssertEqual(model.entries.map(\.foreignCurrency), [nil, "USD"])
+    await model.commit()
+    XCTAssertEqual(server.commits, 0, "20 dollars were saved as 20 euros")
+    model.entries[1].exchangeRateText = "0.9"
+    await model.commit()
+    XCTAssertEqual(server.sent.map(\.expense.amount), [10, 18])
+  }
+
+  func testMonthsThatShareABudgetAreChangedOnce() async {
+    let budget = BudgetStub(["2026-12": "USD"])
+    let model = await model([draft("A", date: "2026-10-02"), draft("B", date: "2026-11-02"), draft("C")], budget: budget)
+    await model.confirmBudgetCurrency()
+    XCTAssertNil(model.question)
+    XCTAssertEqual(budget.changes, ["2026-10 EUR"])
+  }
+
+  /// Also when the other budgets cannot be looked up after the change.
+  func testCommitLooksUpWhatAYesMayHaveChanged() async {
+    let budget = BudgetStub(["2026-12": "USD"])
+    let server = ServerStub()
+    let model = await model(
+      [draft("A", total: 10, date: "2026-10-02"), draft("B", total: 20, currency: "USD")], budget: budget, server: server
+    )
+    budget.failsFreshLookup = true
+    await model.confirmBudgetCurrency()
+    await model.commit()
+    XCTAssertEqual(server.commits, 0)
+    XCTAssertEqual(model.currencyState(of: model.entries[1]), .unchecked)
+    budget.failsFreshLookup = false
+    await model.commit()
+    XCTAssertEqual(server.commits, 0)
+    XCTAssertEqual(model.entries[1].foreignCurrency, "USD")
+  }
+
+  func testAFailedYesMakesTheOtherMonthsUncertain() async {
+    let budget = BudgetStub(["2026-12": "USD"])
+    let server = ServerStub()
+    let model = await model(
+      [draft("A", total: 10, date: "2026-10-02"), draft("B", total: 20, currency: "USD")], budget: budget, server: server
+    )
+    budget.failingMonth = "2026-10"
+    await model.confirmBudgetCurrency()
+    XCTAssertEqual(model.question, "EUR")
+    // The change is stored late, after the lookups that followed it.
+    budget.currencies["2026-12"] = "EUR"
+    model.entries[0].lines[0].isIncluded = false
+    await model.commit()
+    XCTAssertEqual(server.commits, 0, "20 dollars were saved as 20 euros")
+    XCTAssertEqual(model.entries[1].foreignCurrency, "USD")
+  }
+
+  /// The date moves while a Yes is being saved, and the answer about the new
+  /// month is from before it.
+  func testALookupFromBeforeAYesIsDropped() async throws {
+    let budget = BudgetStub(["2026-12": "USD"])
+    let model = await model([draft("A", date: "2026-10-02"), draft("B", currency: "USD")], budget: budget)
+    let november = try day(2026, 11, 5)
+    var check: Task<Void, Never>?
+    budget.heldMonth = "2026-11"
+    budget.failsFreshLookup = true
+    budget.duringChange = {
+      model.entries[1].occurredOn = november
+      check = Task { await model.checkBudgets() }
+      for _ in 0 ..< 10_000 where budget.held == nil { await Task.yield() }
+    }
+    await model.confirmBudgetCurrency()
+    XCTAssertNotNil(budget.held)
+    budget.held?.resume()
+    await check?.value
+    XCTAssertEqual(model.currencyState(of: model.entries[1]), .unchecked)
+    budget.failsFreshLookup = false
+    await model.commit()
+    XCTAssertEqual(model.entries[1].foreignCurrency, "USD")
+  }
+
+  /// Not on the screen during the Yes, so it is looked up when it comes back.
+  func testAReceiptSelectedAgainAfterAYesIsLookedUpAgain() async {
+    let budget = BudgetStub(["2026-12": "USD"])
+    let model = await model([draft("A", date: "2026-10-02"), draft("B", currency: "USD")], budget: budget)
+    model.entries[1].lines[0].isIncluded = false
+    await model.confirmBudgetCurrency()
+    await asInTheSheet(model) { model.entries[1].lines[0].isIncluded = true }
+    XCTAssertEqual(model.currencyState(of: model.entries[1]), .foreign("USD"))
   }
 
   func testNoMakesTheReceiptsForeign() async throws {
@@ -397,18 +561,65 @@ final class ReceiptBatchImportViewModelTests: XCTestCase {
     XCTAssertEqual(server.sent.map(\.expense.occurredOn), ["2026-11-06", "2026-11-05"])
   }
 
+  /// The sheet checks the budgets when `budgetMonths` changes, and only then.
+  private func asInTheSheet(_ model: ReceiptBatchImportViewModel, _ change: () async -> Void) async {
+    let months = model.budgetMonths
+    await change()
+    if model.budgetMonths != months { await model.checkBudgets() }
+  }
+
+  func testAnotherReceiptInACheckedMonth() async {
+    let server = ServerStub()
+    let model = await model([draft("A", total: 10, currency: "USD")], budget: BudgetStub(["2026-12": "EUR"]), server: server)
+    model.entries[0].exchangeRateText = "0.9"
+    server.results = [ReceiptDraftResponse(recognized: true, draft: draft("B", total: 20, currency: "USD"))]
+    await model.scan([ScreenshotUploadImage(data: Data("photo".utf8))])
+    // At once: nothing has to run before the row is right.
+    XCTAssertEqual(model.entries[1].foreignCurrency, "USD")
+    XCTAssertEqual(model.entries[1].budgetCurrency, "EUR")
+    XCTAssertNil(model.convertedTotal(of: model.entries[1]))
+    model.entries[1].exchangeRateText = "0.8"
+    XCTAssertEqual(model.convertedTotal(of: model.entries[1]), 16)
+    await model.commit()
+    XCTAssertEqual(server.sent.map(\.expense.amount), [9, 16])
+  }
+
+  func testAReceiptMovedIntoACheckedMonth() async throws {
+    let server = ServerStub()
+    let model = await model(
+      [draft("A", total: 10, currency: "USD", date: "2026-11-20"), draft("B", date: "2026-11-21"), draft("C")],
+      budget: BudgetStub(["2026-11": "GBP", "2026-12": "EUR"]), server: server
+    )
+    model.entries[0].exchangeRateText = "0.8"
+    XCTAssertEqual(model.convertedTotal(of: model.entries[0]), 8)
+    let december = try day(2026, 12, 5)
+    await asInTheSheet(model) {
+      model.entries[0].occurredOn = december
+      XCTAssertNil(model.convertedTotal(of: model.entries[0]), "8 pounds are shown as euros")
+    }
+    XCTAssertEqual(model.entries[0].budgetCurrency, "EUR")
+    XCTAssertEqual(model.entries[0].exchangeRateText, "")
+    model.entries[0].exchangeRateText = "0.9"
+    XCTAssertEqual(model.convertedTotal(of: model.entries[0]), 9)
+  }
+
   func testNothingToCompareIsSavedAsItIs() async {
     let budget = BudgetStub(["2026-12": "USD"])
     let server = ServerStub()
     let model = await model(
-      [draft("No currency", currency: nil, date: "2026-09-02"), draft("No budget", date: "2026-10-02"), draft("Same", currency: "usd ")],
-      budget: budget, server: server
+      [draft("No currency", currency: nil, date: "2026-09-02"), draft("Same", currency: "usd ")], budget: budget, server: server
     )
     XCTAssertNil(model.question)
-    XCTAssertEqual(budget.lookups, ["2026-10", "2026-12"])
+    XCTAssertEqual(budget.lookups, ["2026-12"])
     await model.commit()
-    XCTAssertEqual(server.sent.map(\.expense.amount), [12.5, 12.5, 12.5])
-    for item in server.sent {
+
+    let noBudgets = ServerStub()
+    let first = await self.model([draft("First ever")], budget: BudgetStub([:]), server: noBudgets)
+    XCTAssertNil(first.question)
+    await first.commit()
+
+    XCTAssertEqual((server.sent + noBudgets.sent).map(\.expense.amount), [12.5, 12.5, 12.5])
+    for item in server.sent + noBudgets.sent {
       XCTAssertNil(item.expense.foreignAmount)
       XCTAssertNil(item.expense.foreignCurrency)
       XCTAssertNil(item.expense.exchangeRate)
@@ -500,13 +711,19 @@ final class ReceiptBatchImportViewModelTests: XCTestCase {
   }
 }
 
-/// The budgets by month, as "2026-12".
+/// The budgets by month, as "2026-12". As on the server, a month without one
+/// shares the latest.
 @MainActor
 private final class BudgetStub: ReceiptBudgetProviding {
   nonisolated deinit {}
 
   var currencies: [String: String]
   var failsLookup = false
+  var failsFreshLookup = false
+  /// The first answer about this month is held until `held` is resumed.
+  var heldMonth: String?
+  private(set) var held: CheckedContinuation<Void, Never>?
+  var duringChange: (() async -> Void)?
   /// A change of this month's budget fails.
   var failingMonth: String?
   /// It is stored all the same.
@@ -527,20 +744,31 @@ private final class BudgetStub: ReceiptBudgetProviding {
     return String(format: "%04d-%02d", parts.year ?? 0, parts.month ?? 0)
   }
 
+  private func budgetMonth(_ date: Date) -> String? {
+    currencies[month(date)] == nil ? currencies.keys.max() : month(date)
+  }
+
   func knownBudgetCurrency(on date: Date) -> String? { currencies[month(date)] }
 
   func lookUpBudgetCurrency(on date: Date, fresh: Bool) async throws -> String? {
     lookups.append(month(date) + (fresh ? " fresh" : ""))
-    if failsLookup { throw URLError(.timedOut) }
-    return currencies[month(date)]
+    if failsLookup || (fresh && failsFreshLookup) { throw URLError(.timedOut) }
+    let answer = budgetMonth(date).flatMap { currencies[$0] }
+    if month(date) == heldMonth {
+      heldMonth = nil
+      await withCheckedContinuation { held = $0 }
+    }
+    return answer
   }
 
   func changeBudgetCurrency(on date: Date, to currency: String) async throws -> String? {
     changes.append("\(month(date)) \(currency)")
+    await duringChange?()
+    guard let budget = budgetMonth(date) else { return nil }
     let fails = month(date) == failingMonth
-    if !fails || savesFailedChange { currencies[month(date)] = currency }
+    if !fails || savesFailedChange, currencies[budget] == "USD" { currencies[budget] = currency }
     if fails { throw URLError(.timedOut) }
-    return currency
+    return currencies[budget]
   }
 }
 
@@ -553,6 +781,9 @@ private final class ServerStub: ReceiptBatchServicing {
   private(set) var scannedImages: [Int] = []
   private(set) var commits = 0
   private(set) var sent: [ReceiptImportItem] = []
+  /// What the server has stored: as `commit` in the backend's receipts handler,
+  /// with `expenses.DedupKey`.
+  private(set) var saved: [ReceiptImportItem] = []
 
   func scanBatch(_ images: [ScreenshotUploadImage]) async throws -> ReceiptBatchScanResponse {
     scannedImages.append(images.count)
@@ -562,6 +793,12 @@ private final class ServerStub: ReceiptBatchServicing {
   func commitReceipts(_ payload: ReceiptImportCommitRequest) async throws -> ReceiptImportCommitResponse {
     commits += 1
     sent = payload.items
+    func content(_ item: ReceiptImportItem) -> String {
+      "\(item.expense.occurredOn)|\(item.expense.amount)|\(item.expense.title.lowercased())"
+    }
+    func key(_ item: ReceiptImportItem) -> String { item.externalId.map { "ext:\($0)" } ?? content(item) }
+    var keys = Set(saved.map(content) + saved.map(key))
+    for item in payload.items where keys.insert(key(item)).inserted { saved.append(item) }
     return answer
   }
 }

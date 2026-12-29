@@ -121,6 +121,8 @@ final class ReceiptBatchImportViewModel {
   private(set) var didCommit = false
   private(set) var importedCount = 0
   private(set) var skippedCount = 0
+  /// How many of the skipped came from a second photo of the same receipt.
+  private var repeatedCount = 0
 
   /// The answer to `question` is being saved or checked.
   private(set) var isAnswering = false
@@ -138,8 +140,11 @@ final class ReceiptBatchImportViewModel {
 
   /// By month. A month that is missing was not looked up yet.
   private var budgets: [DateComponents: BudgetAnswer] = [:]
-  /// Months in which a Yes failed. It may have been saved even so.
+  /// Months whose budget a Yes may have changed: one that failed can have been
+  /// saved even so, and months without a budget of their own share the latest one.
   private var uncertainMonths: Set<DateComponents> = []
+  /// Moves on with every change of a budget, so that an older answer is dropped.
+  @ObservationIgnored private var changeCount = 0
   /// The currencies that the user said the budget is not in.
   private var declinedCurrencies: Set<String> = []
   private var failedCurrency: String?
@@ -176,8 +181,12 @@ final class ReceiptBatchImportViewModel {
 
   var commitSummary: String {
     var parts = [String(localized: "Added \(importedCount) expenses.")]
-    if skippedCount > 0 {
-      parts.append(String(localized: "\(skippedCount) were already recorded and skipped."))
+    let repeated = min(repeatedCount, skippedCount)
+    if skippedCount > repeated {
+      parts.append(String(localized: "\(skippedCount - repeated) were already recorded and skipped."))
+    }
+    if repeated > 0 {
+      parts.append(String(localized: "\(repeated) were skipped, because their receipt was scanned twice."))
     }
     return parts.joined(separator: " ")
   }
@@ -256,6 +265,8 @@ final class ReceiptBatchImportViewModel {
         }
         entries.append(makeEntry(from: ReceiptScan(draft: draft, suggestion: result.suggestion)))
       }
+      // Its month can have been checked for another receipt.
+      settle()
       if entries.isEmpty {
         errorMessage = String(localized: "None of those photos could be read.")
       } else if unreadable > 0 {
@@ -321,21 +332,32 @@ final class ReceiptBatchImportViewModel {
   }
 
   /// What the server recognises a receipt by when it is scanned again: the
-  /// seller, the printed date and the printed total. The seller is the tax ID,
-  /// or else the name. Nil without either: the server then compares the date, the
-  /// amount and the title.
+  /// seller, the printed date and the printed total. The seller is the tax ID, or
+  /// else the name, which is not enough when the date or the total is missing. Nil
+  /// then: the server compares the date, the amount and the title.
   static func identity(for draft: ReceiptDraft) -> String? {
-    let merchant = draft.merchant?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-    guard let seller = draft.taxId?.nilIfBlank ?? merchant?.nilIfBlank else { return nil }
-    return [seller, draft.date ?? "", draft.total.map { String($0) } ?? ""].joined(separator: "|")
+    let total = draft.total.map { String($0) }
+    if let taxId = draft.taxId?.nilIfBlank {
+      return [taxId, draft.date ?? "", total ?? ""].joined(separator: "|")
+    }
+    guard let merchant = draft.merchant?.nilIfBlank, let date = draft.date?.nilIfBlank, let total else { return nil }
+    return [merchant.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), date, total].joined(separator: "|")
+  }
+
+  /// The same receipt was scanned before this one: the server skips what both have.
+  func isRepeated(_ entry: ReceiptBatchEntry) -> Bool {
+    func ids(_ entry: ReceiptBatchEntry) -> [String] { entry.lines.filter(\.isIncluded).compactMap(\.externalId) }
+    let earlier = Set(entries.prefix { $0.id != entry.id }.flatMap(ids))
+    return ids(entry).contains(where: earlier.contains)
   }
 
   // MARK: - Currency
 
-  /// The months whose budgets the receipts are compared with. When it changes,
-  /// the sheet calls `checkBudgets()`.
-  var budgetMonths: Set<DateComponents> {
-    Set(comparedEntries.map { month(of: $0.occurredOn) })
+  /// The month whose budget each receipt is compared with. When it changes, the
+  /// sheet calls `checkBudgets()`: also for a month that is known already, because
+  /// the receipt's own rate depends on it.
+  var budgetMonths: [UUID: DateComponents] {
+    Dictionary(uniqueKeysWithValues: comparedEntries.map { ($0.id, month(of: $0.occurredOn)) })
   }
 
   /// Without a currency, or with nothing to add, there is nothing to compare.
@@ -367,23 +389,33 @@ final class ReceiptBatchImportViewModel {
   }
 
   /// With `again`, also those that could not be looked up, or that may have
-  /// changed.
-  private func lookUpBudgets(again: Bool) async {
+  /// changed; except `month`.
+  private func lookUpBudgets(again: Bool, except skipped: DateComponents? = nil) async {
     for entry in comparedEntries {
       let month = month(of: entry.occurredOn)
-      let isUncertain = uncertainMonths.contains(month)
-      switch budgets[month] {
-      case nil: break
-      case .unavailable: if !again { continue }
-      case .known: if !again || !isUncertain { continue }
+      while month != skipped, needsLookup(month, again: again) {
+        let change = changeCount
+        // After a change, what the planner knows of other months can be old.
+        let isFresh = change > 0
+        let answer = await lookUp(entry.occurredOn, fresh: isFresh)
+        // The sheet went away, or another check has taken over.
+        guard !Task.isCancelled else { return }
+        // A budget was changed meanwhile, and the answer can be from before.
+        guard change == changeCount else { continue }
+        // Another lookup has answered already.
+        if !isFresh, case .known = budgets[month] { break }
+        budgets[month] = answer
+        if answer != .unavailable { uncertainMonths.remove(month) }
+        break
       }
-      let answer = await lookUp(entry.occurredOn, fresh: isUncertain)
-      // The sheet went away, or another check has taken over.
-      guard !Task.isCancelled else { return }
-      // A later lookup, or a Yes, has answered already.
-      if !isUncertain, case .known = budgets[month] { continue }
-      budgets[month] = answer
-      if answer != .unavailable { uncertainMonths.remove(month) }
+    }
+  }
+
+  private func needsLookup(_ month: DateComponents, again: Bool) -> Bool {
+    switch budgets[month] {
+    case nil: true
+    case .unavailable: again
+    case .known: again && uncertainMonths.contains(month)
     }
   }
 
@@ -447,19 +479,39 @@ final class ReceiptBatchImportViewModel {
 
     for date in questionMonths {
       let month = month(of: date)
+      // It shares a budget that was just changed, or could not be looked up since.
+      guard case let .known(currency) = budgets[month],
+            ReceiptCurrencyCheck.resolve(receipt: code, budget: currency) == .askBudgetCurrency(code)
+      else {
+        if budgets[month] == .known(code) { changedMonths.append(date) }
+        continue
+      }
       do {
         let now = MoneyFormatter.resolvedCode(try await budget.changeBudgetCurrency(on: date, to: code))
         budgets[month] = .known(now)
         uncertainMonths.remove(month)
         if now == code { changedMonths.append(date) }
+        await lookUpOtherBudgets(than: month)
       } catch {
-        uncertainMonths.insert(month)
         failedCurrency = code
+        await lookUpOtherBudgets(than: month)
+        // The change can still arrive, so nothing is certain until it is time to save.
+        uncertainMonths.formUnion(budgets.keys)
         break
       }
     }
     if failedCurrency == nil { changedMonths = [] }
     settle()
+  }
+
+  /// After a change, which can be of a budget that other months share.
+  private func lookUpOtherBudgets(than month: DateComponents) async {
+    changeCount += 1
+    uncertainMonths.formUnion(budgets.keys.filter { $0 != month })
+    // The others are looked up when a receipt needs them again.
+    let compared = Set(budgetMonths.values).union([month])
+    budgets = budgets.filter { compared.contains($0.key) }
+    await lookUpBudgets(again: true, except: month)
   }
 
   /// No. After a Yes that failed the budget may be in the new currency already,
@@ -479,12 +531,22 @@ final class ReceiptBatchImportViewModel {
 
   /// What a line is saved with, or nil when it cannot be saved yet.
   private func savedAmount(of line: ReceiptExpenseLine, in entry: ReceiptBatchEntry) -> ExpenseFormFields.SavedAmount? {
-    guard let amount = Self.parse(line.amount, locale: locale), amount > 0 else { return nil }
+    guard isSettled(entry), let amount = Self.parse(line.amount, locale: locale), amount > 0 else { return nil }
     guard let code = entry.foreignCurrency else { return .init(amount: amount) }
     guard let rate = rate(of: entry), let converted = ReceiptCurrencyCheck.converted(amount, at: rate), converted > 0 else {
       return nil
     }
     return .init(amount: converted, foreignAmount: amount, foreignCurrency: code, exchangeRate: rate)
+  }
+
+  /// Whether the rate is for the currencies that the amounts are converted between
+  /// now: the date can have moved a moment ago.
+  private func isSettled(_ entry: ReceiptBatchEntry) -> Bool {
+    switch currencyState(of: entry) {
+    case .asIs: entry.foreignCurrency == nil
+    case let .foreign(code): entry.foreignCurrency == code && budgets[month(of: entry.occurredOn)] == .known(entry.budgetCurrency)
+    case .checking, .unchecked, .question: false
+    }
   }
 
   private func rate(of entry: ReceiptBatchEntry) -> Double? {
@@ -519,6 +581,8 @@ final class ReceiptBatchImportViewModel {
     do {
       let response = try await client.commitReceipts(ReceiptImportCommitRequest(items: items))
       importedCount = response.imported
+      let ids = items.compactMap(\.externalId)
+      repeatedCount = ids.count - Set(ids).count
       skippedCount = response.skipped
       warnings = response.errors.map(\.message)
       didCommit = true
@@ -532,33 +596,33 @@ final class ReceiptBatchImportViewModel {
   /// line cannot be saved.
   private func makeItems() -> [ReceiptImportItem]? {
     var items: [ReceiptImportItem] = []
+    var contents: Set<Content> = []
     for entry in entries where entry.hasIncludedLines {
       if let problem = currencyProblem(of: entry) {
         errorMessage = problem
         return nil
       }
-      for line in entry.lines where line.isIncluded {
+      for (index, line) in entry.lines.enumerated() where line.isIncluded {
         guard let saved = savedAmount(of: line, in: entry), let title = line.title.nilIfBlank else {
           errorMessage = String(localized: "Give every selected expense a title and an amount above 0, or deselect it.")
           return nil
         }
-        items.append(
-          ReceiptImportItem(
-            externalId: line.externalId,
-            expense: ExpenseRequest(
-              title: title.trimmingCharacters(in: .whitespaces),
-              amount: saved.amount,
-              pillar: line.pillar,
-              occurredOn: dayText(entry.occurredOn),
-              categoryId: line.categoryId,
-              foreignAmount: saved.foreignAmount,
-              foreignCurrency: saved.foreignCurrency,
-              exchangeRate: saved.exchangeRate,
-              notes: entry.notes,
-              receiptMetadata: entry.metadata
-            )
-          )
+        let expense = ExpenseRequest(
+          title: title.trimmingCharacters(in: .whitespaces),
+          amount: saved.amount,
+          pillar: line.pillar,
+          occurredOn: dayText(entry.occurredOn),
+          categoryId: line.categoryId,
+          foreignAmount: saved.foreignAmount,
+          foreignCurrency: saved.foreignCurrency,
+          exchangeRate: saved.exchangeRate,
+          notes: entry.notes,
+          receiptMetadata: entry.metadata
         )
+        // The server would skip a second beer. The same ID is sent on a retry.
+        let isRepeat = !contents.insert(Content(expense)).inserted
+        let externalId = line.externalId ?? (isRepeat ? "\(entry.id.uuidString)#\(index)" : nil)
+        items.append(ReceiptImportItem(externalId: externalId, expense: expense))
       }
     }
     guard !items.isEmpty else {
@@ -566,6 +630,20 @@ final class ReceiptBatchImportViewModel {
       return nil
     }
     return items
+  }
+
+  /// What the server compares an expense without an ID by: `expenses.DedupKey`.
+  private struct Content: Hashable {
+    let occurredOn: String
+    let amount: Double
+    let title: [Unicode.Scalar]
+
+    init(_ expense: ExpenseRequest) {
+      occurredOn = expense.occurredOn
+      amount = expense.amount
+      // Go lowers each scalar into one, and does not normalise.
+      title = expense.title.unicodeScalars.map { $0.properties.lowercaseMapping.unicodeScalars.first ?? $0 }
+    }
   }
 
   private func currencyProblem(of entry: ReceiptBatchEntry) -> String? {
