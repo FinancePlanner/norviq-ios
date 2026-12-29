@@ -22,6 +22,8 @@ public struct ContentView: View {
   @State private var isAuthenticated: Bool
   @State private var requiresInitialStockImport: Bool
   @State private var requiresOnboardingQuestionnaire = false
+  /// False until it is known whether the signed-in user still owes onboarding.
+  @State private var isRouteKnown = false
   @State private var showSessionRecoveryAlert = false
   @State private var sessionRecoveryMessage = ""
   @State private var startWithSignup = false
@@ -188,6 +190,9 @@ public struct ContentView: View {
     .onChange(of: Container.shared.scanLaunchCoordinator().requestedAt) { _, _ in
       Container.shared.scanLaunchCoordinator().dropIfSignedOut(appCover.isSignedIn)
     }
+    .onChange(of: isHomeSettled, initial: true) { _, isSettled in
+      Container.shared.scanLaunchCoordinator().isHomeSettled = isSettled
+    }
     .onChange(of: launchCompleted) { _, _ in
       deliverPendingPushNotificationRouteIfPossible()
     }
@@ -265,6 +270,10 @@ public struct ContentView: View {
     }
   }
 
+  private var isHomeSettled: Bool {
+    isRouteKnown && !requiresInitialStockImport && !requiresOnboardingQuestionnaire
+  }
+
   private func syncSessionUsername() async {
     if isAuthenticated {
       let username = await sessionStore.currentUsername
@@ -276,6 +285,7 @@ public struct ContentView: View {
 
   private func applyAuthenticatedState() {
     isAuthenticated = true
+    isRouteKnown = false
     appCover.isSignedIn = true
     Task {
       // The prompt needs the app in front. Otherwise becoming active asks.
@@ -285,11 +295,16 @@ public struct ContentView: View {
       }
       let userID = await sessionStore.currentUserID
       let onboarding = Container.shared.onboardingStateStore()
+      let requiresQuestionnaire = await sessionStore.requiresOnboardingQuestionnaire(for: userID)
+      let hasImported = await sessionStore.hasCompletedInitialStockImport(for: userID)
+      isRouteKnown = OnboardingFunnelRouting.isHomeCertain(
+        localRequiresQuestionnaire: requiresQuestionnaire, localHasImported: hasImported, hasUserID: !userID.isEmpty
+      )
       let server = await onboarding.refresh()
       let route = OnboardingFunnelRouting.route(
         server: server,
-        localRequiresQuestionnaire: await sessionStore.requiresOnboardingQuestionnaire(for: userID),
-        localHasImported: await sessionStore.hasCompletedInitialStockImport(for: userID),
+        localRequiresQuestionnaire: requiresQuestionnaire,
+        localHasImported: hasImported,
         hasUserID: !userID.isEmpty
       )
       if server?.funnelCompletedAt != nil {
@@ -303,6 +318,7 @@ public struct ContentView: View {
       }
       requiresOnboardingQuestionnaire = route.requiresQuestionnaire
       requiresInitialStockImport = route.requiresImport
+      isRouteKnown = true
 
       let username = await sessionStore.currentUsername
       sessionManager.updateUsername(username)
@@ -339,6 +355,7 @@ public struct ContentView: View {
       pushNotificationsCoordinator.sessionDidEnd(whileSignedIn: isAuthenticated)
     }
     isAuthenticated = false
+    isRouteKnown = false
     appCover.isSignedIn = false
     requiresInitialStockImport = false
     requiresOnboardingQuestionnaire = false

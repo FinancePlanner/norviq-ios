@@ -225,4 +225,21 @@ final class AppCoverControllerTests: XCTestCase {
 
     XCTAssertFalse(host is AppCoverWindow)
   }
+
+  /// What keeps a scan asked for from Siri from opening over another screen.
+  func testAPresentedScreenIsNoticedUntilItHasClosed() async throws {
+    let app = try makeApp()
+    let root = try XCTUnwrap(app.appWindow.rootViewController)
+    XCTAssertFalse(AIConsentPresenter.isAnythingPresented)
+
+    await withCheckedContinuation { done in
+      root.present(UIViewController(), animated: false) { done.resume() }
+    }
+    XCTAssertTrue(AIConsentPresenter.isAnythingPresented)
+
+    await withCheckedContinuation { done in
+      root.dismiss(animated: false) { done.resume() }
+    }
+    XCTAssertFalse(AIConsentPresenter.isAnythingPresented)
+  }
 }

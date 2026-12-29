@@ -25,6 +25,9 @@ final class ScanLaunchCoordinator {
   private(set) var requestedAt: ContinuousClock.Instant?
   var isPending: Bool { requestedAt != nil }
 
+  /// False while the home screen may still give way to onboarding: right after
+  /// sign-in it is up before the app knows. Set by the root view.
+  @ObservationIgnored var isHomeSettled = true
   @ObservationIgnored private var isScannerShown = false
   @ObservationIgnored private let now: () -> ContinuousClock.Instant
 
@@ -48,13 +51,16 @@ final class ScanLaunchCoordinator {
   /// True once per request: the caller then shows the scanner. A locked or
   /// covered screen keeps the request for later, up to its maximum age.
   func consume(isSignedIn: Bool, isLocked: Bool, isCovered: Bool) -> Bool {
-    guard isSignedIn, let requestedAt, now() - requestedAt <= Self.maximumAge else {
-      requestedAt = nil
-      return false
-    }
-    guard !isLocked, !isCovered else { return false }
-    self.requestedAt = nil
+    if !isSignedIn { requestedAt = nil }
+    dropIfTooOld()
+    guard isPending, !isLocked, !isCovered else { return false }
+    requestedAt = nil
     return true
+  }
+
+  private func dropIfTooOld() {
+    guard let requestedAt, now() - requestedAt > Self.maximumAge else { return }
+    self.requestedAt = nil
   }
 
   /// Opens the scanner once nothing is in the way. It keeps looking, because
@@ -65,7 +71,8 @@ final class ScanLaunchCoordinator {
   ) async {
     while isPending, !Task.isCancelled {
       let screen = screen()
-      if let isSignedIn = screen.isSignedIn,
+      dropIfTooOld()
+      if isHomeSettled, let isSignedIn = screen.isSignedIn,
          consume(
            isSignedIn: isSignedIn,
            isLocked: screen.isLocked,

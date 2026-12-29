@@ -255,6 +255,73 @@ final class ScanLaunchCoordinatorTests: XCTestCase {
     XCTAssertTrue(coordinator.isPending)
   }
 
+  // MARK: - A home screen that may give way to onboarding
+
+  func testATemporaryHomeKeepsTheRequestForTheRealOne() async {
+    let coordinator = ScanLaunchCoordinator()
+    coordinator.request()
+    coordinator.isHomeSettled = false
+
+    var checks = 0
+    let result = await run(coordinator, [screen(), screen(), screen()]) {
+      checks += 1
+      // The server has answered: this user has finished onboarding.
+      if checks == 3 { coordinator.isHomeSettled = true }
+    }
+
+    XCTAssertEqual(result.looks, 3)
+    XCTAssertEqual(result.opened, 1)
+  }
+
+  func testATemporaryHomeDropsTheRequestAfterFiveMinutes() async {
+    let (coordinator, advance) = coordinatorWithClock()
+    coordinator.request()
+    coordinator.isHomeSettled = false
+
+    let result = await run(coordinator, [screen(), screen(), screen(), screen()]) { advance(.seconds(101)) }
+
+    XCTAssertEqual(result.looks, 3)
+    XCTAssertEqual(result.opened, 0)
+    XCTAssertFalse(coordinator.isPending)
+  }
+
+  /// Home, onboarding for a while, and Home again.
+  func testTheRequestOutlivesOnboardingForFiveMinutes() async {
+    for (minutes, opened) in [(4, 1), (6, 0)] {
+      let (coordinator, advance) = coordinatorWithClock()
+      coordinator.request()
+      coordinator.isHomeSettled = false
+      let temporaryHome = Task {
+        await coordinator.openWhenClear(checkEvery: .seconds(60), screen: { self.screen() }, open: {
+          XCTFail("Opened before onboarding")
+        })
+      }
+      for _ in 0..<10 { await Task.yield() }
+      temporaryHome.cancel()
+      await temporaryHome.value
+      XCTAssertTrue(coordinator.isPending)
+
+      advance(.seconds(minutes * 60))
+      coordinator.isHomeSettled = true
+      let result = await run(coordinator, [screen()])
+
+      XCTAssertEqual(result.opened, opened, "after \(minutes) minutes")
+      XCTAssertFalse(coordinator.isPending)
+    }
+  }
+
+  func testOnlyAUserWhoFinishedOnThisDeviceNeedsNoServer() {
+    func isCertain(requiresQuestionnaire: Bool = false, hasImported: Bool = true, hasUserID: Bool = true) -> Bool {
+      OnboardingFunnelRouting.isHomeCertain(
+        localRequiresQuestionnaire: requiresQuestionnaire, localHasImported: hasImported, hasUserID: hasUserID)
+    }
+
+    XCTAssertTrue(isCertain())
+    XCTAssertFalse(isCertain(requiresQuestionnaire: true))
+    XCTAssertFalse(isCertain(hasImported: false))
+    XCTAssertFalse(isCertain(hasUserID: false))
+  }
+
   // MARK: - Signed out
 
   func testOnlyASignedOutAppDropsTheRequest() {

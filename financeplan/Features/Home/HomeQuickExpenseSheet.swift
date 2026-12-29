@@ -25,8 +25,7 @@ struct HomeQuickExpenseSheet: View {
 
   @Environment(\.dismiss) private var dismiss
   @State private var fields: ExpenseFormFields
-  @State private var splitMode: ExpenseSplitMode = .personal
-  @State private var userSharePercent: Double
+  @State private var split: QuickExpenseSplit
   @State private var isSaving = false
   @State private var errorMessage: String?
   @State private var page: SpendSheetPage
@@ -42,7 +41,7 @@ struct HomeQuickExpenseSheet: View {
     self.onSave = onSave
     self.defaultSharePercent = defaultSharePercent
     _fields = State(initialValue: ExpenseFormFields(budget: budget))
-    _userSharePercent = State(initialValue: defaultSharePercent)
+    _split = State(initialValue: QuickExpenseSplit(defaultPercent: defaultSharePercent))
     _page = State(initialValue: SpendSheetPage(startsScanning: startsScanning))
   }
 
@@ -63,9 +62,7 @@ struct HomeQuickExpenseSheet: View {
     // Starts again after the form and the scanner have changed places.
     .task(id: fields.budgetCheckID) { await fields.checkBudget() }
     // Opened by Siri, the sheet can be up before the household's share has loaded.
-    .onChange(of: defaultSharePercent) { old, new in
-      if userSharePercent == old { userSharePercent = new }
-    }
+    .onChange(of: defaultSharePercent) { _, percent in split.shareDidLoad(percent) }
   }
 
   private var form: some View {
@@ -114,20 +111,20 @@ struct HomeQuickExpenseSheet: View {
             SuggestedCategoryRow(name: category) { fields.categoryId = nil }
           }
 
-          Picker("Split Mode", selection: $splitMode) {
+          Picker("Split Mode", selection: $split.mode) {
             ForEach(ExpenseSplitMode.allCases, id: \.self) { mode in
               Text(mode == .personal ? "Personal" : "Shared").tag(mode)
             }
           }
 
-          if splitMode == .shared {
+          if split.mode == .shared {
             HStack {
               Text("Your Share")
               Spacer()
-              Text("\(Int(userSharePercent.rounded()))%")
+              Text("\(Int(split.userPercent.rounded()))%")
                 .foregroundStyle(.secondary)
             }
-            Slider(value: $userSharePercent, in: 0...100, step: 1)
+            Slider(value: $split.userPercent, in: 0...100, step: 1)
           }
         }
 
@@ -219,8 +216,8 @@ struct HomeQuickExpenseSheet: View {
       amount: saved.amount,
       pillar: fields.pillar,
       occurredOn: fields.occurredOn,
-      splitMode: splitMode,
-      userSharePercent: splitMode == .shared ? userSharePercent : 100,
+      splitMode: split.mode,
+      userSharePercent: split.savedPercent,
       receiptMetadata: fields.receiptMetadata,
       categoryId: fields.categoryId,
       foreignAmount: saved.foreignAmount,
