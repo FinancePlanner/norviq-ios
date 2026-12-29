@@ -286,11 +286,11 @@ struct ExpensesPlannerScreen: View {
 
   // Separate items, not one stack: from iOS 26 on, a stack is one piece of
   // glass, in which the button in the middle cannot be seen.
+  // The icons have no font: the bar cuts off those that grow with the text size.
   @ViewBuilder
   private var toolbarActions: some View {
     Button(action: presentRecordSpend) {
       Image(systemName: "plus.circle")
-        .typography(.small, weight: .semibold)
     }
     .buttonStyle(.borderedProminent)
     .tint(AppTheme.Colors.tint(for: colorScheme))
@@ -300,7 +300,6 @@ struct ExpensesPlannerScreen: View {
     // No Pro check: a receipt's QR code is read for free.
     Button(action: presentReceiptScan) {
       Image(systemName: "doc.text.viewfinder")
-        .typography(.small, weight: .semibold)
     }
     .accessibilityLabel("Scan receipt")
     .accessibilityIdentifier("expenses.scanReceiptButton")
@@ -342,7 +341,6 @@ struct ExpensesPlannerScreen: View {
       Button("Delete this month plan", systemImage: "trash", role: .destructive, action: viewModel.deleteCurrentSnapshot)
     } label: {
       Image(systemName: "ellipsis.circle")
-        .typography(.small, weight: .semibold)
         .accessibilityLabel("More actions")
     }
     .accessibilityLabel("Expense actions")
