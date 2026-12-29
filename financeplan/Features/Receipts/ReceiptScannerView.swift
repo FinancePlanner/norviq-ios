@@ -52,12 +52,13 @@ struct ReceiptScannerView: View {
     .onChange(of: photo) { _, item in
       if item != nil { startReading() }
     }
-    // Both read the same pages again, now that they can be uploaded.
+    // Both read the same pages again, now that they can be uploaded; not when the
+    // user is taking new ones.
     .onChange(of: aiConsent.allowsAI) { _, isAllowed in
-      if isAllowed, model.state == .needsConsent { startReading() }
+      if isAllowed, !isCapturing, model.state == .needsConsent { startReading() }
     }
     .onChange(of: billingManager.isPro) { _, isPro in
-      if isPro, model.state == .needsPro { startReading() }
+      if isPro, !isCapturing, model.state == .needsPro { startReading() }
     }
     .aiConsentPrompt(isPresented: $asksForAIConsent)
     .sheet(isPresented: $isPaywallPresented) {
@@ -86,7 +87,11 @@ struct ReceiptScannerView: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
     case false?:
-      ReceiptScanMessage(title: "Scan receipt", systemImage: "doc.text.viewfinder") {
+      // A device without a camera has nothing to allow.
+      ReceiptScanMessage(
+        title: "Scan receipt", systemImage: "doc.text.viewfinder",
+        message: CameraCaptureView.isAvailable ? "The camera can’t be used. Allow it in Settings, or choose photos." : nil
+      ) {
         photoPicker
           .buttonStyle(.borderedProminent)
           .foregroundStyle(AppTheme.Colors.onTint)
@@ -103,6 +108,14 @@ struct ReceiptScannerView: View {
     .accessibilityIdentifier("receiptScanner.choosePhoto")
   }
 
+  private var newPhotoButton: some View {
+    Button { isCapturing = true } label: {
+      Text("Try again").frame(maxWidth: .infinity, minHeight: 32)
+    }
+    .buttonStyle(.bordered)
+    .accessibilityIdentifier("receiptScanner.tryAgain")
+  }
+
   private var enterManuallyButton: some View {
     Button { (onEnterManually ?? { dismiss() })() } label: {
       Text("Enter manually").frame(maxWidth: .infinity, minHeight: 32)
@@ -115,8 +128,9 @@ struct ReceiptScannerView: View {
 
   @ViewBuilder
   private var result: some View {
-    switch model.state {
-    // A photo from iCloud can take a while before there is anything to read.
+    // A photo from iCloud can take a while before there is anything to read. Until
+    // then `state` is about the photo before it.
+    switch photo == nil ? model.state : .reading {
     case .idle, .reading:
       VStack(spacing: 12) {
         ProgressView().accessibilityHidden(true)
@@ -130,6 +144,7 @@ struct ReceiptScannerView: View {
         message: "Reading photos is a Pro feature. QR codes are free."
       ) {
         actionButton("See Pro") { isPaywallPresented = true }
+        newPhotoButton
         enterManuallyButton
       }
     case .needsConsent:
@@ -139,6 +154,7 @@ struct ReceiptScannerView: View {
         message: "AI features are off. They need your permission to send data to Norviq's AI providers, Anthropic and OpenRouter."
       ) {
         actionButton("Review and allow") { asksForAIConsent = true }
+        newPhotoButton
         enterManuallyButton
       }
     case let .failed(failure):
