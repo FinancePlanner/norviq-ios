@@ -417,36 +417,3 @@ struct BudgetAlertPolicySheet: View {
     }
   }
 }
-
-struct ExpenseHistoryScreen: View {
-  let activities: [BudgetActivity]
-  @State private var search = ""
-  @State private var pillar: BudgetPillar?
-
-  private var filtered: [BudgetActivity] {
-    activities.filter { activity in
-      (search.isEmpty || activity.title.localizedStandardContains(search)) && (pillar == nil || activity.pillar == pillar)
-    }
-  }
-
-  var body: some View {
-    List {
-      ForEach(filtered) { activity in
-        VStack(alignment: .leading, spacing: 4) {
-          HStack { Text(activity.title); Spacer(); Text(activity.amount.currency).monospacedDigit() }
-          Text(activity.occurredOn, format: .dateTime.day().month().year()).font(.caption).foregroundStyle(.secondary)
-        }
-        .accessibilityElement(children: .combine)
-      }
-    }
-    .navigationTitle("Spending log")
-    .searchable(text: $search, prompt: "Search expenses")
-    .toolbar {
-      Menu("Filter", systemImage: "line.3.horizontal.decrease.circle") {
-        Button("All categories") { pillar = nil }
-        ForEach(BudgetPillar.allCases, id: \.rawValue) { value in Button(value.title) { pillar = value } }
-      }
-    }
-    .overlay { if filtered.isEmpty { ContentUnavailableView.search(text: search) } }
-  }
-}

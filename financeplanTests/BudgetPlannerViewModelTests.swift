@@ -121,13 +121,16 @@ final class BudgetPlannerViewModelTests: XCTestCase {
   private static let expenseID = "0E0C6B1B-3C52-4E8C-A9A9-0B8F9C6F3D11"
 
   /// 100 USD at 0.92, imported from a spreadsheet and matched with a receipt.
-  private func makeForeignExpense(amount: Double = 92, foreignAmount: Double? = 100, title: String = "Hotel") -> ExpenseResponse {
+  private func makeForeignExpense(
+    amount: Double = 92, foreignAmount: Double? = 100, title: String = "Hotel", linkedPlanItemID: UUID? = nil
+  ) -> ExpenseResponse {
     ExpenseResponse(
       id: Self.expenseID,
       title: title,
       amount: amount,
       pillar: .fun,
       occurredOn: "2026-04-02",
+      linkedPlanItemId: linkedPlanItemID?.uuidString,
       categoryId: "category-travel",
       splitMode: .shared,
       userSharePercent: 60,
@@ -135,13 +138,15 @@ final class BudgetPlannerViewModelTests: XCTestCase {
       foreignCurrency: foreignAmount == nil ? nil : "USD",
       exchangeRate: foreignAmount == nil ? nil : 0.92,
       notes: "Two nights",
-      receiptMetadata: ExpenseReceiptMetadata(source: .qr, merchant: "Hotel", taxIdentifier: "123456789", vatTotal: 5.2)
+      receiptMetadata: ExpenseReceiptMetadata(source: .qr, merchant: "Hotel", taxIdentifier: "500000001", vatTotal: 5.2)
     )
   }
 
   /// Opens the loaded expense the way the form does and saves it with `amount`.
+  /// `typedNotes` replaces what the Notes field opened with.
   private func requestAfterEditing(
-    _ expense: ExpenseResponse, title: String = "Hotel", amount: Double
+    _ expense: ExpenseResponse, title: String = "Hotel", amount: Double, typedNotes: String? = nil,
+    planItems: [BudgetPlanItem] = []
   ) async throws -> ExpenseRequest {
     let mock = BudgetPlannerServiceMock()
     mock.expensesResult = .success([expense])
@@ -156,10 +161,15 @@ final class BudgetPlannerViewModelTests: XCTestCase {
         amount: amount,
         pillar: activity.pillar,
         occurredOn: activity.occurredOn,
-        linkedPlanItemID: activity.linkedPlanItemID,
+        linkedPlanItemID: PlanLinkChoice(
+          itemID: activity.linkedPlanItemID, date: activity.occurredOn, pillar: activity.pillar
+        ).itemID(on: activity.occurredOn, pillar: activity.pillar, items: planItems),
         categoryId: RecordSpendSheet.initialCategoryID(editing: activity, prefill: nil),
         splitMode: activity.splitMode,
-        userSharePercent: activity.userSharePercent
+        userSharePercent: activity.userSharePercent,
+        notes: RecordSpendSheet.draftNotes(
+          typedNotes ?? RecordSpendSheet.initialNotes(editing: activity, prefill: nil), isEditing: true
+        )
       )
     )
     XCTAssertTrue(saved, viewModel.errorMessage ?? "")
@@ -201,6 +211,337 @@ final class BudgetPlannerViewModelTests: XCTestCase {
     XCTAssertNil(request.foreignCurrency)
     XCTAssertNil(request.exchangeRate)
     XCTAssertEqual(request.categoryId, "category-travel")
+  }
+
+  @MainActor
+  func testEditKeepsNotes() async throws {
+    let activity = BudgetActivity(title: "Hotel", amount: 92, pillar: .fun, occurredOn: makeDate(2026, 4, 2), notes: "Two nights")
+    XCTAssertEqual(RecordSpendSheet.initialNotes(editing: activity, prefill: nil), "Two nights")
+
+    let request = try await requestAfterEditing(makeForeignExpense(), amount: 46)
+    XCTAssertEqual(request.amount, 46)
+    XCTAssertEqual(request.notes, "Two nights")
+  }
+
+  @MainActor
+  func testClearingNotesSendsEmptyText() async throws {
+    let request = try await requestAfterEditing(makeForeignExpense(), amount: 92, typedNotes: "")
+    XCTAssertEqual(request.notes, "")
+  }
+
+  @MainActor
+  func testRecordExpense_ForwardsNotes() async throws {
+    let mock = BudgetPlannerServiceMock()
+    mock.createExpenseResult = .success(makeForeignExpense())
+    let viewModel = BudgetPlannerViewModel(monthlySnapshots: [], activities: [], expensesService: mock)
+    let saved = await viewModel.recordExpenseAndWait(
+      BudgetActivityDraft(
+        title: "Hotel", amount: 92, pillar: .fun, occurredOn: makeDate(2026, 4, 2),
+        notes: RecordSpendSheet.draftNotes("Two nights", isEditing: false)
+      )
+    )
+    XCTAssertTrue(saved, viewModel.errorMessage ?? "")
+    XCTAssertEqual(mock.createExpenseRequests.map(\.notes), ["Two nights"])
+  }
+
+  @MainActor
+  func testANewExpenseWithoutNotesSendsNone() {
+    XCTAssertNil(RecordSpendSheet.draftNotes("", isEditing: false))
+    XCTAssertNil(RecordSpendSheet.draftNotes(" \n", isEditing: false))
+  }
+
+  /// Only creating moves the planner: the log edits any month, and free users
+  /// cannot pick their way back.
+  @MainActor
+  func testEditingAnExpenseOfAnotherMonthKeepsTheSelectedMonth() async throws {
+    let mock = BudgetPlannerServiceMock()
+    mock.snapshotsResult = .success([
+      makeSnapshotResponse("2026-04-01", id: "6CC8C5FE-39A5-4E53-94B4-4BE6A7A66A7D"),
+      makeSnapshotResponse("2026-05-01", id: "7DD9D6EF-4AB6-4F64-A5C5-5CF7B8B77B8E")
+    ])
+    mock.expensesResult = .success([makeForeignExpense()])
+    mock.updateExpenseResult = .success(makeForeignExpense())
+    let viewModel = BudgetPlannerViewModel(monthlySnapshots: [], activities: [], expensesService: mock)
+    await viewModel.load(force: true)
+    viewModel.selectMonth(makeMonth(2026, 5))
+
+    let activity = try XCTUnwrap(viewModel.activities.first)
+    let saved = await viewModel.updateExpenseAndWait(
+      expenseID: activity.id,
+      BudgetActivityDraft(title: "Hotel", amount: 92, pillar: .fun, occurredOn: makeDate(2026, 4, 2))
+    )
+
+    XCTAssertTrue(saved, viewModel.errorMessage ?? "")
+    XCTAssertEqual(viewModel.selectedMonthStart, makeMonth(2026, 5))
+  }
+
+  /// The server's own pillars and salary go back, not what the planner shows:
+  /// it fills in standard pillars that the budget does not have.
+  @MainActor
+  func testChangingTheCurrencySendsTheBudgetBackUnchanged() async throws {
+    let mock = BudgetPlannerServiceMock()
+    mock.snapshotsResult = .success([makeSnapshot(currency: "USD")])
+    mock.updateSnapshotResult = .success(makeSnapshot(currency: "EUR"))
+    let viewModel = BudgetPlannerViewModel(monthlySnapshots: [], activities: [], expensesService: mock)
+    await viewModel.load(force: true)
+    XCTAssertEqual(viewModel.knownBudgetCurrency(on: makeDate(2026, 4, 20)), "USD")
+
+    let currency = try await viewModel.changeBudgetCurrency(on: makeDate(2026, 4, 20), to: "EUR")
+
+    XCTAssertEqual(currency, "EUR")
+    XCTAssertEqual(mock.updateSnapshotRequests, [
+      BudgetSnapshotRequest(monthStart: "2026-04-01", netSalary: 3100, targetShares: ["pets": 1], currencyCode: "EUR")
+    ])
+    XCTAssertEqual(viewModel.knownBudgetCurrency(on: makeDate(2026, 4, 1)), "EUR")
+  }
+
+  @MainActor
+  func testAfterAFailedCurrencyChangeTheServerIsAskedAgain() async throws {
+    let mock = BudgetPlannerServiceMock()
+    mock.snapshotsResult = .success([makeSnapshot(currency: "USD")])
+    let viewModel = BudgetPlannerViewModel(monthlySnapshots: [], activities: [], expensesService: mock)
+    await viewModel.load(force: true)
+    let day = makeDate(2026, 4, 20)
+    let known = try await viewModel.lookUpBudgetCurrency(on: day, fresh: false)
+    XCTAssertEqual(known, "USD")
+    XCTAssertEqual(mock.getSnapshotsCallCount, 1, "The planner knew the currency")
+
+    do {
+      _ = try await viewModel.changeBudgetCurrency(on: day, to: "EUR")
+      XCTFail("The change was reported as saved")
+    } catch {}
+    XCTAssertNil(viewModel.knownBudgetCurrency(on: day))
+
+    // It had been saved: only the answer was lost.
+    mock.snapshotsResult = .success([makeSnapshot(currency: "EUR")])
+    let now = try await viewModel.lookUpBudgetCurrency(on: day, fresh: false)
+    XCTAssertEqual(now, "EUR")
+    XCTAssertEqual(viewModel.knownBudgetCurrency(on: day), "EUR")
+    let changed = try await viewModel.changeBudgetCurrency(on: day, to: "EUR")
+    XCTAssertEqual(changed, "EUR")
+    XCTAssertEqual(mock.updateSnapshotRequests.count, 1)
+  }
+
+  /// The log lists every month, and each has a budget with its own currency.
+  @MainActor
+  func testAnExpenseIsInTheCurrencyOfItsOwnMonth() {
+    let viewModel = BudgetPlannerViewModel(
+      monthlySnapshots: [
+        MonthlyBudgetSnapshot(monthStart: makeMonth(2026, 4), netSalary: 3000, items: [], currencyCode: "USD"),
+        MonthlyBudgetSnapshot(monthStart: makeMonth(2026, 5), netSalary: 3000, items: [], currencyCode: "EUR")
+      ],
+      activities: []
+    )
+    viewModel.selectMonth(makeMonth(2026, 5))
+    func currency(_ month: Int) -> String? {
+      viewModel.currencyCode(for: BudgetActivity(
+        title: "Lunch", amount: 12, pillar: .fun, occurredOn: makeDate(2026, month, 20)
+      ))
+    }
+    XCTAssertEqual(currency(4), "USD")
+    XCTAssertEqual(currency(5), "EUR")
+  }
+
+  /// Saving made the month's budget from the latest one, whichever is selected.
+  @MainActor
+  func testAnExpenseInAMonthWithoutABudgetIsInTheLatestBudgetsCurrency() {
+    let viewModel = BudgetPlannerViewModel(
+      monthlySnapshots: [
+        MonthlyBudgetSnapshot(monthStart: makeMonth(2026, 4), netSalary: 3000, items: [], currencyCode: "USD"),
+        MonthlyBudgetSnapshot(monthStart: makeMonth(2026, 5), netSalary: 3000, items: [], currencyCode: "EUR")
+      ],
+      activities: []
+    )
+    viewModel.selectMonth(makeMonth(2026, 4))
+    // Typed in euros, and by chance the receipt's number of dollars.
+    let receipt = ExpenseReceiptMetadata(source: .qr, currency: "USD", total: 12.3)
+    for metadata in [nil, receipt] {
+      XCTAssertEqual(viewModel.currencyCode(for: BudgetActivity(
+        title: "Lunch", amount: 12.3, pillar: .fun, occurredOn: makeDate(2026, 3, 20), receiptMetadata: metadata
+      )), "EUR")
+    }
+  }
+
+  // MARK: - A receipt in a month without a budget
+
+  @MainActor
+  private func plannerWithoutAMarchBudget(_ mock: BudgetPlannerServiceMock) async -> BudgetPlannerViewModel {
+    mock.snapshotsResult = .success([
+      makeSnapshot(currency: "USD", month: "2026-05-01"), makeSnapshot(currency: "GBP")
+    ])
+    let viewModel = BudgetPlannerViewModel(monthlySnapshots: [], activities: [], expensesService: mock)
+    await viewModel.load(force: true)
+    mock.snapshotQueries = []
+    return viewModel
+  }
+
+  @MainActor
+  func testAMonthWithoutABudgetHasTheCurrencyOfTheLatest() async throws {
+    let mock = BudgetPlannerServiceMock()
+    let viewModel = await plannerWithoutAMarchBudget(mock)
+    // Changed on the web since.
+    mock.snapshotsResult = .success([
+      makeSnapshot(currency: "EUR", month: "2026-05-01"), makeSnapshot(currency: "GBP")
+    ])
+    let march = makeDate(2026, 3, 20)
+    let currency = try await viewModel.lookUpBudgetCurrency(on: march, fresh: false)
+    XCTAssertEqual(currency, "EUR")
+    XCTAssertEqual(mock.snapshotQueries, ["2026-3", "all"])
+    XCTAssertNil(viewModel.knownBudgetCurrency(on: march))
+    XCTAssertEqual(viewModel.knownBudgetCurrency(on: makeDate(2026, 5, 2)), "EUR")
+    XCTAssertEqual(viewModel.knownBudgetCurrency(on: makeDate(2026, 4, 2)), "GBP")
+
+    mock.allSnapshotsError = MockPlannerError.notConfigured
+    do {
+      _ = try await viewModel.lookUpBudgetCurrency(on: march, fresh: false)
+      XCTFail("The failure counted as no budget")
+    } catch {}
+
+    mock.allSnapshotsError = nil
+    mock.snapshotsResult = .success([])
+    let none = try await viewModel.lookUpBudgetCurrency(on: march, fresh: false)
+    XCTAssertNil(none)
+  }
+
+  @MainActor
+  func testChangingTheCurrencyInAMonthWithoutABudgetChangesTheLatest() async throws {
+    let mock = BudgetPlannerServiceMock()
+    let viewModel = await plannerWithoutAMarchBudget(mock)
+    let march = makeDate(2026, 3, 20)
+    let may = makeDate(2026, 5, 2)
+
+    // The answer is lost, so May's currency is not certain any more.
+    do {
+      _ = try await viewModel.changeBudgetCurrency(on: march, to: "EUR")
+      XCTFail("The change was reported as saved")
+    } catch {}
+    XCTAssertNil(viewModel.knownBudgetCurrency(on: may))
+    XCTAssertEqual(viewModel.knownBudgetCurrency(on: makeDate(2026, 4, 2)), "GBP")
+
+    mock.updateSnapshotResult = .success(makeSnapshot(currency: "EUR", month: "2026-05-01"))
+    let currency = try await viewModel.changeBudgetCurrency(on: march, to: "EUR")
+    XCTAssertEqual(currency, "EUR")
+    XCTAssertEqual(mock.updateSnapshotRequests.last, BudgetSnapshotRequest(
+      monthStart: "2026-05-01", netSalary: 3100, targetShares: ["pets": 1], currencyCode: "EUR"
+    ))
+    XCTAssertEqual(viewModel.knownBudgetCurrency(on: may), "EUR")
+    XCTAssertNil(viewModel.knownBudgetCurrency(on: march))
+  }
+
+  // MARK: - Link to plan
+
+  /// Plan items belong to one month's budget.
+  @MainActor
+  func testMovingAnExpenseToAnotherMonthDropsItsPlanLink() {
+    let rent = BudgetPlanItem(title: "Rent", plannedAmount: 900, pillar: .fundamentals)
+    let nextRent = BudgetPlanItem(title: "Rent", plannedAmount: 900, pillar: .fundamentals)
+    let day = makeDate(2026, 4, 20)
+    XCTAssertNil(ExpensePlanLink.itemID(rent.id, movedFrom: day, to: makeDate(2026, 5, 2), items: [nextRent]))
+    XCTAssertNil(ExpensePlanLink.itemID(rent.id, movedFrom: day, to: makeDate(2025, 4, 20), items: []))
+    XCTAssertNil(ExpensePlanLink.itemID(nil, movedFrom: day, to: makeDate(2026, 5, 2), items: [nextRent]))
+    // The list has it, so it can stay.
+    XCTAssertEqual(ExpensePlanLink.itemID(rent.id, movedFrom: day, to: makeDate(2026, 5, 2), items: [nextRent, rent]), rent.id)
+  }
+
+  /// The form only lists the items of the pillar, so another link could not be seen.
+  @MainActor
+  func testChangingThePillarDropsThePlanLinkOfTheOldOne() {
+    let rent = BudgetPlanItem(title: "Rent", plannedAmount: 900, pillar: .fundamentals)
+    XCTAssertNil(ExpensePlanLink.itemID(rent.id, changedTo: .fun, items: [rent]))
+    XCTAssertEqual(ExpensePlanLink.itemID(rent.id, changedTo: .fundamentals, items: [rent]), rent.id)
+    XCTAssertNil(ExpensePlanLink.itemID(rent.id, changedTo: .fun, items: []))
+  }
+
+  /// A slip in the date picker must not lose the link.
+  @MainActor
+  func testMovingAnExpenseBackToItsMonthBringsItsPlanLinkBack() {
+    let id = UUID()
+    let link = PlanLinkChoice(itemID: id, date: makeDate(2026, 4, 20), pillar: .fundamentals)
+    XCTAssertNil(link.itemID(on: makeDate(2026, 5, 2), pillar: .fundamentals, items: []))
+    XCTAssertEqual(link.itemID(on: makeDate(2026, 4, 3), pillar: .fundamentals, items: []), id)
+  }
+
+  /// Nor one in the pillar picker, whichever of the two goes back first.
+  @MainActor
+  func testChangingThePillarBackBringsThePlanLinkBack() {
+    let rent = BudgetPlanItem(title: "Rent", plannedAmount: 900, pillar: .fundamentals)
+    let (april, may) = (makeDate(2026, 4, 20), makeDate(2026, 5, 2))
+    let link = PlanLinkChoice(itemID: rent.id, date: april, pillar: .fundamentals)
+    XCTAssertNil(link.itemID(on: april, pillar: .fun, items: [rent]))
+    XCTAssertNil(link.itemID(on: may, pillar: .fun, items: []))
+    XCTAssertNil(link.itemID(on: may, pillar: .fundamentals, items: []))
+    XCTAssertEqual(link.itemID(on: april, pillar: .fundamentals, items: [rent]), rent.id)
+  }
+
+  /// Also when the plan is not loaded, or its item is in another pillar by now.
+  @MainActor
+  func testSavingAnExpenseWithoutChangesKeepsItsPlanLink() async throws {
+    let rent = BudgetPlanItem(title: "Rent", plannedAmount: 900, pillar: .fundamentals)
+    for items in [[], [rent]] {
+      let request = try await requestAfterEditing(
+        makeForeignExpense(linkedPlanItemID: rent.id), amount: 92, planItems: items
+      )
+      XCTAssertEqual(request.linkedPlanItemId, rent.id.uuidString)
+    }
+  }
+
+  /// Also when the month's plan has not been loaded, so its list is empty.
+  @MainActor
+  func testAnExpenseKeepsItsPlanLinkWithinTheMonth() {
+    let id = UUID()
+    for day in [1, 20, 30] {
+      XCTAssertEqual(
+        ExpensePlanLink.itemID(id, movedFrom: makeDate(2026, 4, 20), to: makeDate(2026, 4, day), items: []), id
+      )
+    }
+  }
+
+  private func makeSnapshot(currency: String, month: String = "2026-04-01") -> BudgetSnapshotResponse {
+    BudgetSnapshotResponse(
+      id: "6CC8C5FE-39A5-4E53-94B4-4BE6A7A66A7D", monthStart: month, netSalary: 3100,
+      targetShares: ["pets": 1], currencyCode: currency
+    )
+  }
+
+  @MainActor
+  func testAFailedDeleteRestoresTheExpenseAndSaysWhy() async throws {
+    let mock = BudgetPlannerServiceMock()
+    mock.expensesResult = .success([makeForeignExpense()])
+    mock.deleteExpenseError = MockPlannerError.notConfigured
+    let viewModel = BudgetPlannerViewModel(monthlySnapshots: [], activities: [], expensesService: mock)
+    await viewModel.load(force: true)
+    let activity = try XCTUnwrap(viewModel.activities.first)
+
+    let deleted = await viewModel.removeExpense(activity.id)
+
+    XCTAssertFalse(deleted)
+    XCTAssertEqual(viewModel.activities, [activity])
+    XCTAssertEqual(mock.getSnapshotsCallCount, 2, "The planner did not reload")
+    let message = try XCTUnwrap(viewModel.errorMessage, "The reload cleared the message")
+    XCTAssertTrue(message.contains("Not configured."), message)
+  }
+
+  /// Offline the reload fails too, so nothing but the rollback orders the list.
+  @MainActor
+  func testAFailedDeletePutsTheExpenseBackInItsPlace() async throws {
+    let mock = BudgetPlannerServiceMock()
+    mock.expensesResult = .success([
+      ExpenseResponse(id: "11111111-1111-4111-8111-111111111111", title: "Lunch", amount: 6, pillar: .fun, occurredOn: "2026-04-02"),
+      makeForeignExpense()
+    ])
+    let viewModel = BudgetPlannerViewModel(monthlySnapshots: [], activities: [], expensesService: mock)
+    await viewModel.load(force: true)
+    let titles = viewModel.activities.map(\.title)
+    XCTAssertEqual(titles.count, 2)
+    mock.deleteExpenseError = MockPlannerError.notConfigured
+    mock.snapshotsResult = .failure(MockPlannerError.notConfigured)
+    mock.expensesResult = .failure(MockPlannerError.notConfigured)
+
+    let last = try XCTUnwrap(viewModel.activities.last)
+    let deleted = await viewModel.removeExpense(last.id)
+
+    XCTAssertFalse(deleted)
+    XCTAssertEqual(viewModel.activities.map(\.title), titles)
   }
 
   /// Without the loaded expense there is nothing to keep, and the server would
@@ -1535,6 +1876,10 @@ private final class BudgetPlannerServiceMock: ExpensesServicing, @unchecked Send
   var getSnapshotsDelayNanos: UInt64 = 0
   var suggestionsDelayNanos: UInt64 = 0
   var getSnapshotsCallCount = 0
+  /// "2026-3", or "all".
+  var snapshotQueries: [String] = []
+  /// Fails the request for all budgets only.
+  var allSnapshotsError: Error?
   var createBudgetSnapshotRequests: [BudgetSnapshotRequest] = []
   var updateSnapshotRequests: [BudgetSnapshotRequest] = []
   var createPlanItemRequests: [BudgetPlanItemRequest] = []
@@ -1550,8 +1895,12 @@ private final class BudgetPlannerServiceMock: ExpensesServicing, @unchecked Send
     HouseholdPartnerProfileResponse(displayName: "Partner")
   }
 
-  func getSnapshots(year _: Int?, month _: Int?) async throws -> [BudgetSnapshotResponse] {
+  func getSnapshots(year: Int?, month: Int?) async throws -> [BudgetSnapshotResponse] {
     getSnapshotsCallCount += 1
+    if let year, let month { snapshotQueries.append("\(year)-\(month)") } else {
+      snapshotQueries.append("all")
+      if let allSnapshotsError { throw allSnapshotsError }
+    }
     if getSnapshotsDelayNanos > 0 {
       try? await Task.sleep(nanoseconds: getSnapshotsDelayNanos)
     }
@@ -1617,7 +1966,11 @@ private final class BudgetPlannerServiceMock: ExpensesServicing, @unchecked Send
     return try updateExpenseResult.get()
   }
 
-  func deleteExpense(expenseId _: String) async throws {}
+  var deleteExpenseError: Error?
+
+  func deleteExpense(expenseId _: String) async throws {
+    if let deleteExpenseError { throw deleteExpenseError }
+  }
 
   func getCategories() async throws -> [ExpenseCategoryResponse] {
     try categoriesResult.get()

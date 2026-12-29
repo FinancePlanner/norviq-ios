@@ -214,6 +214,7 @@ jobs:
             -only-testing:financeplanTests/MarketMoodAlertsStoreTests \
             -only-testing:financeplanTests/MarketMoodRoutingTests \
             -only-testing:financeplanTests/MarketMoodStringsTests \
+            -only-testing:financeplanTests/MarketShareTests \
             -only-testing:financeplanTests/CryptoViewModelTests \
             -only-testing:financeplanTests/CadenceStockTabModelTests \
             -only-testing:financeplanTests/CadenceZoneStyleTests \
@@ -275,6 +276,10 @@ jobs:
             -only-testing:financeplanTests/BudgetCurrencyTests \
             -only-testing:financeplanTests/ReceiptCaptureModelTests \
             -only-testing:financeplanTests/ScanLaunchCoordinatorTests \
+            -only-testing:financeplanTests/ReceiptFormFillTests \
+            -only-testing:financeplanTests/ReceiptScanStringsTests \
+            -only-testing:financeplanTests/ExpensesHTTPClientTests \
+            -only-testing:financeplanTests/BudgetPlannerViewModelTests \
             -parallel-testing-enabled NO \
             -quiet
 
@@ -291,6 +296,8 @@ jobs:
             -only-testing:financeplanUITests/NavigationUITests \
             -only-testing:financeplanUITests/TodayUITests \
             -only-testing:financeplanUITests/CadenceUITests \
+            -only-testing:financeplanUITests/ExpensesSmokeTests/testSpendingLogEditsAndDeletesAnExpense \
+            -only-testing:financeplanUITests/ExpensesSmokeTests/testAFreeAccountCanOpenTheReceiptScanner \
             -parallel-testing-enabled NO \
             -quiet
 

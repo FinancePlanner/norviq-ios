@@ -101,6 +101,18 @@ final class MoneyFormatterTests: XCTestCase {
     )
   }
 
+  func testSymbolIsTheOneInAFormattedAmount() {
+    let english = Locale(identifier: "en_US")
+    let portuguese = Locale(identifier: "pt_PT")
+    XCTAssertEqual(MoneyFormatter.symbol(for: "usd", locale: english), "$")
+    XCTAssertEqual(MoneyFormatter.symbol(for: "USD", locale: portuguese), "US$")
+    XCTAssertEqual(MoneyFormatter.symbol(for: "EUR", locale: english), "€")
+    XCTAssertEqual(MoneyFormatter.symbol(for: "EUR", locale: portuguese), "€")
+    XCTAssertEqual(MoneyFormatter.symbol(for: "CHF", locale: english), "CHF")
+    XCTAssertNil(MoneyFormatter.symbol(for: nil))
+    XCTAssertNil(MoneyFormatter.symbol(for: " "))
+  }
+
   func testNormaliseReplacesNarrowSpacesAndHyphens() {
     XCTAssertEqual(
       MoneyFormatter.normalise("-1\u{202F}234\u{2009}€"),

@@ -271,7 +271,9 @@ struct HomeScreen: View {
       )
     )
     .sheet(isPresented: $isCapturePresented, onDismiss: presentPendingAssistant) {
-      HomeQuickExpenseSheet(defaultSharePercent: budgetPlannerViewModel.seededUserSharePercent) { draft in
+      HomeQuickExpenseSheet(
+        budget: budgetPlannerViewModel, defaultSharePercent: budgetPlannerViewModel.seededUserSharePercent
+      ) { draft in
         await handleCaptureSave(draft)
       }
     }
@@ -395,8 +397,13 @@ struct HomeScreen: View {
         pillar: draft.pillar,
         occurredOn: draft.occurredOn,
         linkedPlanItemID: nil,
+        categoryId: draft.categoryId,
         splitMode: draft.splitMode,
         userSharePercent: draft.userSharePercent,
+        foreignAmount: draft.foreignAmount,
+        foreignCurrency: draft.foreignCurrency,
+        exchangeRate: draft.exchangeRate,
+        notes: draft.notes,
         receiptMetadata: draft.receiptMetadata
       )
     )

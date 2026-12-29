@@ -344,6 +344,14 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
         .first
   }
 
+  /// An expense is in the currency of its own month's budget, whichever month
+  /// is selected. The server makes a missing budget from the latest one, and
+  /// until the planner has loaded it that one's currency counts.
+  func currencyCode(for activity: BudgetActivity) -> String? {
+    let budget = snapshot(for: activity.occurredOn) ?? monthlySnapshots.last
+    return MoneyFormatter.resolvedCode(budget?.currencyCode) ?? budgetCurrencyCode
+  }
+
   /// The command deck lists the month on screen, not every expense ever.
   var commandDeckActivities: [BudgetActivity] {
     selectedMonthActivities
@@ -804,7 +812,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
   }
 
   func recordExpense(_ draft: BudgetActivityDraft) {
-    guard let prepared = prepareExpenseForSave(draft) else { return }
+    guard let prepared = prepareNewExpense(draft) else { return }
     Task {
       _ = await persistExpense(prepared)
     }
@@ -812,7 +820,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
 
   @discardableResult
   func recordExpenseAndWait(_ draft: BudgetActivityDraft) async -> Bool {
-    guard let prepared = prepareExpenseForSave(draft) else { return false }
+    guard let prepared = prepareNewExpense(draft) else { return false }
     return await persistExpense(prepared)
   }
 
@@ -826,23 +834,32 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
     return await persistExpenseUpdate(expenseID: expenseID, prepared: prepared)
   }
 
-  func removeExpense(_ expenseID: UUID) {
-    guard let removedIndex = activities.firstIndex(where: { $0.id == expenseID }) else { return }
-    let removedActivity = activities[removedIndex]
-    activities.remove(at: removedIndex)
-    Task {
-      do {
-        try await expensesService.deleteExpense(expenseId: expenseID.uuidString)
-        await load(force: true)
-        notifyDataDidChange()
-      } catch {
-        activities.removeAll { $0.id == removedActivity.id }
-        activities.insert(removedActivity, at: 0)
-        activities.sort { $0.occurredOn > $1.occurredOn }
-        self.errorMessage = "Could not delete expense: \(error.localizedDescription)"
-        await load(force: true)
-      }
+  /// False when the delete failed: the expense is back and `errorMessage` says why.
+  func removeExpense(_ expenseID: UUID) async -> Bool {
+    guard let removedIndex = activities.firstIndex(where: { $0.id == expenseID }) else { return true }
+    let removedActivity = activities.remove(at: removedIndex)
+    do {
+      try await expensesService.deleteExpense(expenseId: expenseID.uuidString)
+      await load(force: true)
+      notifyDataDidChange()
+      return true
+    } catch {
+      activities.removeAll { $0.id == removedActivity.id }
+      activities.insert(removedActivity, at: min(removedIndex, activities.count))
+      activities.sort { $0.occurredOn > $1.occurredOn }
+      // After the reload, which clears the message.
+      await load(force: true)
+      self.errorMessage = String(localized: "Could not delete expense: \(error.localizedDescription)")
+      return false
     }
+  }
+
+  /// A new expense also takes the planner to its month. An edit does not: the
+  /// log edits any month, and free users cannot pick their way back.
+  private func prepareNewExpense(_ draft: BudgetActivityDraft) -> (title: String, draft: BudgetActivityDraft)? {
+    guard let prepared = prepareExpenseForSave(draft) else { return nil }
+    selectMonth(draft.occurredOn)
+    return prepared
   }
 
   private func prepareExpenseForSave(_ draft: BudgetActivityDraft) -> (title: String, draft: BudgetActivityDraft)? {
@@ -852,8 +869,6 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
       return nil
     }
 
-    let activityMonth = calendar.startOfMonth(for: draft.occurredOn)
-    selectedMonthStart = activityMonth
     return (title: title, draft: draft)
   }
 
@@ -875,6 +890,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
         foreignAmount: prepared.draft.foreignAmount,
         foreignCurrency: prepared.draft.foreignCurrency,
         exchangeRate: prepared.draft.exchangeRate,
+        notes: prepared.draft.notes,
         receiptMetadata: prepared.draft.receiptMetadata
       )
       let created = try await expensesService.createExpense(request: req)
@@ -890,7 +906,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
       notifyDataDidChange()
       return true
     } catch {
-      let message = "Could not record spend: \(error.localizedDescription)"
+      let message = String(localized: "Could not record spend: \(error.localizedDescription)")
       self.errorMessage = message
       logger.error("Expense create failed: \(error.localizedDescription, privacy: .public)")
       return false
@@ -1025,7 +1041,8 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
       monthStart: createdMonthStart,
       netSalary: created.netSalary,
       targetShares: mapTargetShares(created.targetShares),
-      items: []
+      items: [],
+      currencyCode: created.currencyCode
     )
     monthlySnapshots.append(newSnapshot)
     monthlySnapshots.sort { $0.monthStart < $1.monthStart }
@@ -1057,7 +1074,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
     })
   }
 
-  private func snapshot(for monthStart: Date) -> MonthlyBudgetSnapshot? {
+  func snapshot(for monthStart: Date) -> MonthlyBudgetSnapshot? {
     monthlySnapshots.first {
       calendar.isDate($0.monthStart, equalTo: monthStart, toGranularity: .month)
     }
@@ -1336,6 +1353,54 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
     pillars.formUnion(snapshot.items.map(\.pillar))
     pillars.formUnion(activities.map(\.pillar))
     return BudgetPillar.sortedForDisplay(pillars)
+  }
+}
+
+extension BudgetPlannerViewModel: ReceiptBudgetProviding {
+  func knownBudgetCurrency(on date: Date) -> String? {
+    MoneyFormatter.resolvedCode(snapshot(for: date)?.currencyCode)
+  }
+
+  func lookUpBudgetCurrency(on date: Date, fresh: Bool) async throws -> String? {
+    if !fresh, let known = knownBudgetCurrency(on: date) { return known }
+    let service = expensesService
+    let budget = try await withTimeLimit(.seconds(5)) {
+      try await MonthBudget(service: service).snapshot(on: date)
+    }
+    if let budget { setCurrency(of: budget) }
+    return budget?.currencyCode
+  }
+
+  func changeBudgetCurrency(on date: Date, to currency: String) async throws -> String? {
+    let service = expensesService
+    do {
+      let budget = try await withTimeLimit(.seconds(10)) {
+        try await MonthBudget(service: service).changeCurrency(on: date, to: currency)
+      }
+      if let budget {
+        setCurrency(of: budget)
+        notifyDataDidChange()
+      }
+      return budget?.currencyCode
+    } catch {
+      // The change may have been saved even so. What the planner knew is not
+      // certain any more, so the next scan asks the server.
+      if let budget = snapshot(for: date) ?? monthlySnapshots.last { setCurrency(nil, on: budget.monthStart) }
+      throw error
+    }
+  }
+
+  /// It can be another month's than the one that was asked for.
+  private func setCurrency(of budget: BudgetSnapshotResponse) {
+    guard let monthStart = parseDayString(budget.monthStart) else { return }
+    setCurrency(budget.currencyCode, on: monthStart)
+  }
+
+  private func setCurrency(_ code: String?, on date: Date) {
+    guard let index = monthlySnapshots.firstIndex(where: {
+      calendar.isDate($0.monthStart, equalTo: date, toGranularity: .month)
+    }) else { return }
+    monthlySnapshots[index].currencyCode = code
   }
 }
 

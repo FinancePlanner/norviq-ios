@@ -181,7 +181,7 @@ struct BankingView: View {
       HStack {
         Menu {
           ForEach(BudgetPillar.allCases, id: \.self) { pillar in
-            Button(pillarTitle(pillar)) {
+            Button(pillar.title) {
               Task { await viewModel.importTransaction(transaction, pillar: pillar) }
             }
           }
@@ -232,14 +232,5 @@ struct BankingView: View {
     let amount = abs(transaction.amount)
     let code = transaction.currency ?? "USD"
     return amount.formatted(.currency(code: code))
-  }
-
-  private func pillarTitle(_ pillar: BudgetPillar) -> String {
-    switch pillar.rawValue {
-    case "fundamentals": "Fundamentals"
-    case "futureYou": "Future You"
-    case "fun": "Fun"
-    default: pillar.rawValue.capitalized
-    }
   }
 }

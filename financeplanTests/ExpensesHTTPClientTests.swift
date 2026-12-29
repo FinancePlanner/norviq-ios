@@ -163,6 +163,82 @@ final class ExpensesHTTPClientTests: XCTestCase {
     XCTAssertEqual(result.linkedPlanItemId, "AABBCCDD-1111-2222-3333-444455556666")
   }
 
+  /// Echoes an expense back once `check` has seen the body.
+  private func respondToExpense(checking check: @escaping ([String: Any]) throws -> Void) {
+    MockURLProtocol.handler = { request in
+      XCTAssertEqual(request.httpMethod, "POST")
+      try check(self.jsonBody(from: request))
+      let response = ExpenseResponse(id: "exp-1", title: "Lunch", amount: 12.5, pillar: .fun, occurredOn: "2026-04-05")
+      return (
+        try JSONEncoder.stockPlanShared.encode(response),
+        try XCTUnwrap(HTTPURLResponse(url: XCTUnwrap(request.url), statusCode: 201, httpVersion: nil, headerFields: nil))
+      )
+    }
+  }
+
+  func testCreateExpense_SendsNotesAndReceiptMetadata() async throws {
+    respondToExpense { json in
+      XCTAssertEqual(json["notes"] as? String, "Lunch")
+      let receipt = json["receipt_metadata"] as? [String: Any]
+      XCTAssertEqual(receipt?["tax_identifier"] as? String, "500000001")
+      XCTAssertNil(json["receiptMetadata"])
+    }
+
+    _ = try await client.createExpense(
+      request: ExpenseRequest(
+        title: "Lunch", amount: 12.5, pillar: .fun, occurredOn: "2026-04-05", notes: "Lunch",
+        receiptMetadata: ExpenseReceiptMetadata(source: .qr, taxIdentifier: "500000001")
+      )
+    )
+  }
+
+  func testCreateExpense_OmitsMissingOptionals() async throws {
+    respondToExpense { json in
+      XCTAssertEqual(
+        Set(json.keys), ["title", "amount", "pillar", "occurred_on", "split_mode", "user_share_percent"]
+      )
+    }
+
+    _ = try await client.createExpense(
+      request: ExpenseRequest(title: "Lunch", amount: 12.5, pillar: .fun, occurredOn: "2026-04-05")
+    )
+  }
+
+  // MARK: - Update Snapshot
+
+  func testASnapshotUpdateSendsTheCurrencyOnlyWhenItChanges() async throws {
+    var bodies: [[String: Any]] = []
+    MockURLProtocol.handler = { request in
+      XCTAssertEqual(request.httpMethod, "PATCH")
+      bodies.append(try self.jsonBody(from: request))
+      let response = BudgetSnapshotResponse(
+        id: "snap-123", monthStart: "2026-12-01", netSalary: 3000, targetShares: ["pets": 1], currencyCode: "EUR"
+      )
+      let url = try XCTUnwrap(request.url)
+      return (
+        try JSONEncoder.stockPlanShared.encode(response),
+        try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+      )
+    }
+
+    for currency in ["EUR", nil] {
+      _ = try await client.updateSnapshot(
+        snapshotId: "snap-123",
+        payload: BudgetSnapshotRequest(
+          monthStart: "2026-12-01", netSalary: 3000, targetShares: ["pets": 1], currencyCode: currency
+        )
+      )
+    }
+
+    XCTAssertEqual(bodies.map { $0["currency_code"] as? String }, ["EUR", nil])
+    XCTAssertFalse(try XCTUnwrap(bodies.last).keys.contains("currency_code"))
+    for body in bodies {
+      XCTAssertEqual(body["month_start"] as? String, "2026-12-01")
+      XCTAssertEqual(body["net_salary"] as? Double, 3000)
+      XCTAssertEqual(body["target_shares"] as? [String: Double], ["pets": 1])
+    }
+  }
+
   // MARK: - Create Plan Item (Pillar)
 
   func testCreatePlanItem_SendsCorrectSnakeCasePayload() async throws {
@@ -387,7 +463,7 @@ final class ExpensesHTTPClientTests: XCTestCase {
         "foreign_currency": "USD",
         "exchange_rate": 0.92,
         "notes": "Two nights",
-        "receipt_metadata": ["source": "qr", "merchant": "Hotel", "tax_identifier": "123456789", "vat_total": 5.2]
+        "receipt_metadata": ["source": "qr", "merchant": "Hotel", "tax_identifier": "500000001", "vat_total": 5.2]
       ] as NSDictionary)
       let response = ExpenseResponse(id: "exp-1", title: "Hotel", amount: 92, pillar: .fun, occurredOn: "2026-04-02")
       return (
@@ -402,7 +478,7 @@ final class ExpensesHTTPClientTests: XCTestCase {
         title: "Hotel", amount: 92, pillar: .fun, occurredOn: "2026-04-02",
         linkedPlanItemId: "item-1", categoryId: "category-travel", splitMode: .shared, userSharePercent: 60,
         foreignAmount: 100, foreignCurrency: "USD", exchangeRate: 0.92, notes: "Two nights",
-        receiptMetadata: ExpenseReceiptMetadata(source: .qr, merchant: "Hotel", taxIdentifier: "123456789", vatTotal: 5.2)
+        receiptMetadata: ExpenseReceiptMetadata(source: .qr, merchant: "Hotel", taxIdentifier: "500000001", vatTotal: 5.2)
       )
     )
   }
