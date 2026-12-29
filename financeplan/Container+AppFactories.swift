@@ -61,6 +61,10 @@ extension Container {
     self { @MainActor in EarningsAudioPlayer() }.singleton
   }
 
+  var scanLaunchCoordinator: Factory<ScanLaunchCoordinator> {
+    self { @MainActor in ScanLaunchCoordinator() }.singleton
+  }
+
   var securityCodeManager: Factory<SecurityCodeManaging> {
     self { @MainActor in
       SecurityCodeManager(

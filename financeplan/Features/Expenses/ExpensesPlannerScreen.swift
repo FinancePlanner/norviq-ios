@@ -1509,7 +1509,7 @@ private struct PlanItemEditorSheet: View {
 }
 
 /// How Record Spend was opened. The camera and the form are one sheet.
-private enum RecordSpendEntry: Identifiable {
+enum RecordSpendEntry: Identifiable {
   case form, scan
 
   var id: Self { self }
@@ -1532,9 +1532,7 @@ struct RecordSpendSheet: View {
   @State private var planLink: PlanLinkChoice
   @State private var splitMode: ExpenseSplitMode = .personal
   @State private var userSharePercent: Double = 100
-  @State private var isScanning: Bool
-  /// Cancelling the scanner closes the sheet when the form was never shown.
-  @State private var hasShownForm: Bool
+  @State private var page: SpendSheetPage
   @State private var isSaving = false
   @State private var saveErrorMessage: String?
   @State private var successFeedbackTrigger = 0
@@ -1581,16 +1579,15 @@ struct RecordSpendSheet: View {
       budget: budget
     ))
     _planLink = State(initialValue: PlanLinkChoice(itemID: editingActivity?.linkedPlanItemID, date: date, pillar: pillar))
-    _isScanning = State(initialValue: startsScanning)
-    _hasShownForm = State(initialValue: !startsScanning)
+    _page = State(initialValue: SpendSheetPage(startsScanning: startsScanning))
     _splitMode = State(initialValue: editingActivity?.splitMode ?? prefill?.splitMode ?? .personal)
     _userSharePercent = State(initialValue: editingActivity?.userSharePercent ?? prefill?.userSharePercent ?? defaultSharePercent)
   }
 
   var body: some View {
     Group {
-      if isScanning {
-        ReceiptScannerView(onScan: fill, onCancel: cancelScan, onEnterManually: showForm)
+      if page.isScanning {
+        ReceiptScannerView(onScan: fill, onCancel: cancelScan, onEnterManually: { page.showForm() })
       } else {
         form
       }
@@ -1619,7 +1616,7 @@ struct RecordSpendSheet: View {
           // An expense that is edited keeps the receipt it was saved with.
           if editingActivity == nil {
             FormCard {
-              Button { isScanning = true } label: {
+              Button { page.showScanner() } label: {
                 Label("Scan receipt", systemImage: "doc.text.viewfinder")
                   .typography(.label)
                   .padding(.vertical, 8)
@@ -1825,17 +1822,12 @@ struct RecordSpendSheet: View {
     fields.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
 
-  private func showForm() {
-    isScanning = false
-    hasShownForm = true
-  }
-
   private func cancelScan() {
-    if hasShownForm { showForm() } else { dismiss() }
+    if !page.cancelScan() { dismiss() }
   }
 
   private func fill(from scan: ReceiptScan) {
-    showForm()
+    page.showForm()
     saveErrorMessage = nil
     Task { await fields.fill(from: scan, pillars: availablePillars, categories: availableCategories) }
   }

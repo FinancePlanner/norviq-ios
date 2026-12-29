@@ -21,25 +21,28 @@ struct HomeQuickExpenseDraft: Equatable {
 
 struct HomeQuickExpenseSheet: View {
   let onSave: @MainActor (HomeQuickExpenseDraft) async -> String?
+  private let defaultSharePercent: Double
 
   @Environment(\.dismiss) private var dismiss
   @State private var fields: ExpenseFormFields
-  @State private var splitMode: ExpenseSplitMode = .personal
-  @State private var userSharePercent: Double
+  @State private var split: QuickExpenseSplit
   @State private var isSaving = false
   @State private var errorMessage: String?
-  @State private var isScanning = false
+  @State private var page: SpendSheetPage
 
   /// `defaultSharePercent` is the household's for a new shared expense; 100
   /// when none is set.
   init(
     budget: any ReceiptBudgetProviding,
     defaultSharePercent: Double = 100,
+    startsScanning: Bool = false,
     onSave: @escaping @MainActor (HomeQuickExpenseDraft) async -> String?
   ) {
     self.onSave = onSave
+    self.defaultSharePercent = defaultSharePercent
     _fields = State(initialValue: ExpenseFormFields(budget: budget))
-    _userSharePercent = State(initialValue: defaultSharePercent)
+    _split = State(initialValue: QuickExpenseSplit(defaultPercent: defaultSharePercent))
+    _page = State(initialValue: SpendSheetPage(startsScanning: startsScanning))
   }
 
   private var canSave: Bool {
@@ -50,14 +53,16 @@ struct HomeQuickExpenseSheet: View {
 
   var body: some View {
     Group {
-      if isScanning {
-        ReceiptScannerView(onScan: fill, onCancel: closeScanner, onEnterManually: closeScanner)
+      if page.isScanning {
+        ReceiptScannerView(onScan: fill, onCancel: cancelScan, onEnterManually: { page.showForm() })
       } else {
         form
       }
     }
     // Starts again after the form and the scanner have changed places.
     .task(id: fields.budgetCheckID) { await fields.checkBudget() }
+    // Opened by Siri, the sheet can be up before the household's share has loaded.
+    .onChange(of: defaultSharePercent) { _, percent in split.shareDidLoad(percent) }
   }
 
   private var form: some View {
@@ -65,7 +70,7 @@ struct HomeQuickExpenseSheet: View {
       Form {
         Section {
           Button {
-            isScanning = true
+            page.showScanner()
           } label: {
             Label("Scan receipt", systemImage: "doc.text.viewfinder")
           }
@@ -106,20 +111,20 @@ struct HomeQuickExpenseSheet: View {
             SuggestedCategoryRow(name: category) { fields.categoryId = nil }
           }
 
-          Picker("Split Mode", selection: $splitMode) {
+          Picker("Split Mode", selection: $split.mode) {
             ForEach(ExpenseSplitMode.allCases, id: \.self) { mode in
               Text(mode == .personal ? "Personal" : "Shared").tag(mode)
             }
           }
 
-          if splitMode == .shared {
+          if split.mode == .shared {
             HStack {
               Text("Your Share")
               Spacer()
-              Text("\(Int(userSharePercent.rounded()))%")
+              Text("\(Int(split.userPercent.rounded()))%")
                 .foregroundStyle(.secondary)
             }
-            Slider(value: $userSharePercent, in: 0...100, step: 1)
+            Slider(value: $split.userPercent, in: 0...100, step: 1)
           }
         }
 
@@ -177,12 +182,12 @@ struct HomeQuickExpenseSheet: View {
     }
   }
 
-  private func closeScanner() {
-    isScanning = false
+  private func cancelScan() {
+    if !page.cancelScan() { dismiss() }
   }
 
   private func fill(from scan: ReceiptScan) {
-    isScanning = false
+    page.showForm()
     errorMessage = nil
     Task {
       // This form has no list of the user's own pillars, nor of categories.
@@ -211,8 +216,8 @@ struct HomeQuickExpenseSheet: View {
       amount: saved.amount,
       pillar: fields.pillar,
       occurredOn: fields.occurredOn,
-      splitMode: splitMode,
-      userSharePercent: splitMode == .shared ? userSharePercent : 100,
+      splitMode: split.mode,
+      userSharePercent: split.savedPercent,
       receiptMetadata: fields.receiptMetadata,
       categoryId: fields.categoryId,
       foreignAmount: saved.foreignAmount,

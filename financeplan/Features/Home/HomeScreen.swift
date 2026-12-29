@@ -30,7 +30,7 @@ struct HomeScreen: View {
   @State private var pendingAutomationDestination: AutomationNavigationDestination?
   @State private var budgetPlannerViewModel = BudgetPlannerViewModel()
   @Environment(\.scenePhase) private var scenePhase
-  @State private var isCapturePresented = false
+  @State private var capture: RecordSpendEntry?
   /// The assistant opened by a push tap or deep link.
   @State private var assistantLaunch: AssistantLaunch?
   /// Held while one of this screen's own sheets closes; iOS ignores a sheet
@@ -82,6 +82,7 @@ struct HomeScreen: View {
       )
     }
     .aiSummaryPresentation(scope: $summaryScope)
+    .modifier(ScanLaunchPresentation(isHomeCovered: { isSheetOrCardCovering }, open: { capture = .scan }))
     // A guided step hides Q, as on the web; the bubble sits where Q does.
     .onChange(of: guided?.activeStep != nil, initial: true) { _, active in
       quickAssistant.setGuidedStepActive(active)
@@ -270,9 +271,10 @@ struct HomeScreen: View {
         isEnabled: socialStore.config.achievements
       )
     )
-    .sheet(isPresented: $isCapturePresented, onDismiss: presentPendingAssistant) {
+    .sheet(item: $capture, onDismiss: presentPendingAssistant) { entry in
       HomeQuickExpenseSheet(
-        budget: budgetPlannerViewModel, defaultSharePercent: budgetPlannerViewModel.seededUserSharePercent
+        budget: budgetPlannerViewModel, defaultSharePercent: budgetPlannerViewModel.seededUserSharePercent,
+        startsScanning: entry == .scan
       ) { draft in
         await handleCaptureSave(draft)
       }
@@ -337,19 +339,19 @@ struct HomeScreen: View {
   }
 
   private var isSheetOrCardCovering: Bool {
-    isPaywallPresented || isCapturePresented || assistantLaunch != nil
+    isPaywallPresented || capture != nil || assistantLaunch != nil
       || quickAssistant.isPresented || summaryScope != nil
   }
 
   private func openAssistant(conversationID: String?) {
     let launch = AssistantLaunch(conversationID: conversationID)
-    guard isPaywallPresented || isCapturePresented else {
+    guard isPaywallPresented || capture != nil else {
       assistantLaunch = launch
       return
     }
     pendingAssistantLaunch = launch
     isPaywallPresented = false
-    isCapturePresented = false
+    capture = nil
   }
 
   private func presentPendingAssistant() {
@@ -365,7 +367,7 @@ struct HomeScreen: View {
       DashboardRoot(
         selectedTab: $selectedTab,
         path: $todayPath,
-        isCapturePresented: $isCapturePresented,
+        isCapturePresented: Binding(get: { capture != nil }, set: { capture = $0 ? .form : nil }),
         budgetStore: budgetPlannerViewModel,
         onNavigate: openFromToday
       )
