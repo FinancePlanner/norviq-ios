@@ -546,9 +546,10 @@ final class BudgetPlannerViewModelTests: XCTestCase {
   func testABudgetChangedElsewhereIsNotOverwritten() async throws {
     let april = ShownBudget(id: Self.aprilID, currency: "EUR", netSalary: 3100)
     let recreated = "7dd9d6ef-4ab6-4f64-a5c5-5cf7b8b77b8e"
-    // Another currency, made again, deleted.
+    // Another currency, another salary, made again, deleted.
     let changes: [(snapshot: BudgetSnapshotResponse, now: ShownBudget)] = [
       (makeSnapshot(currency: "EUR"), april),
+      (makeSnapshot(currency: "USD", salary: 3500), ShownBudget(id: Self.aprilID, currency: "USD", netSalary: 3500)),
       (makeSnapshotResponse("2026-04-01", id: recreated), ShownBudget(id: recreated, currency: "USD", netSalary: 3000)),
       (makeSnapshot(currency: "GBP", month: "2026-05-01"), ShownBudget(id: nil, currency: "GBP", netSalary: 0))
     ]
@@ -695,6 +696,186 @@ final class BudgetPlannerViewModelTests: XCTestCase {
     XCTAssertEqual(mock.updateSnapshotRequests.map(\.currencyCode), ["EUR"])
   }
 
+  /// The sheet would show the old amount in the new currency, as the stored budget.
+  func testALookUpTakesOverTheWholeBudget() async throws {
+    let recreated = "7dd9d6ef-4ab6-4f64-a5c5-5cf7b8b77b8e"
+    for id in [Self.aprilID, recreated] {
+      let mock = BudgetPlannerServiceMock()
+      let viewModel = await plannerWithAprilInUSD(mock)
+      mock.snapshotsResult = .success([
+        BudgetSnapshotResponse(id: id, monthStart: "2026-04-01", netSalary: 1800, targetShares: ["fun": 1], currencyCode: "EUR")
+      ])
+      let currency = try await viewModel.lookUpBudgetCurrency(on: makeDate(2026, 4, 20), fresh: true)
+      XCTAssertEqual(currency, "EUR")
+      XCTAssertEqual(viewModel.shownBudget(on: makeMonth(2026, 4)), ShownBudget(id: id, currency: "EUR", netSalary: 1800))
+      XCTAssertEqual(viewModel.selectedMonthSnapshot?.targetShares[.fun], 1)
+    }
+  }
+
+  /// A reload that read the budgets before a save brings the old ones. The one
+  /// after it repairs that, unless it fails.
+  func testAReloadFromBeforeASaveDoesNotBringTheOldBudgetBack() async throws {
+    for followUpFails in [true, false] {
+      let mock = BudgetPlannerServiceMock()
+      let viewModel = await plannerWithAprilInUSD(mock)
+      mock.updateSnapshotResult = .success(makeSnapshot(currency: "EUR", salary: 2600))
+      let slow = await startSlowReload(viewModel, mock)
+      let outcome = try await save(currency: "EUR", in: viewModel)
+      XCTAssertEqual(outcome, .saved)
+      if followUpFails { mock.allSnapshotsError = MockPlannerError.notConfigured }
+      mock.isHoldingAllSnapshots = false
+      await slow.value
+      XCTAssertEqual(mock.snapshotQueries.filter { $0 == "all" }.count, 2, "It was not loaded again")
+      XCTAssertEqual(
+        viewModel.shownBudget(on: makeMonth(2026, 4)), ShownBudget(id: Self.aprilID, currency: "EUR", netSalary: 2600)
+      )
+    }
+  }
+
+  func testAReloadFromBeforeALostAnswerLeavesTheCurrencyUncertain() async throws {
+    for isScan in [true, false] {
+      let mock = BudgetPlannerServiceMock()
+      let viewModel = await plannerWithAprilInUSD(mock)
+      let slow = await startSlowReload(viewModel, mock)
+      do {
+        if isScan {
+          _ = try await viewModel.changeBudgetCurrency(on: makeDate(2026, 4, 20), to: "EUR")
+        } else {
+          _ = try await save(currency: "EUR", in: viewModel)
+        }
+        XCTFail("The failure was reported as saved")
+      } catch {}
+      mock.allSnapshotsError = MockPlannerError.notConfigured
+      mock.isHoldingAllSnapshots = false
+      await slow.value
+      XCTAssertNil(viewModel.knownBudgetCurrency(on: makeMonth(2026, 4)))
+    }
+  }
+
+  private func startSlowReload(_ viewModel: BudgetPlannerViewModel, _ mock: BudgetPlannerServiceMock) async -> Task<Void, Never> {
+    mock.isHoldingAllSnapshots = true
+    let reload = Task { await viewModel.load(force: true) }
+    while !mock.snapshotQueries.contains("all") { await Task.yield() }
+    return reload
+  }
+
+  func testAfterALostAnswerThePlannerShowsWhatTheServerHas() async throws {
+    let mock = BudgetPlannerServiceMock()
+    let viewModel = await plannerWithAprilInUSD(mock)
+    mock.updateSnapshotResult = .success(makeSnapshot(currency: "USD", salary: 3500))
+    mock.losesUpdateAnswers = true
+    do {
+      _ = try await save(3500, in: viewModel)
+      XCTFail("The lost answer was reported as saved")
+    } catch { XCTAssertEqual(error as? NetSalaryUpdateError, .notSaved) }
+    await waitUntil { viewModel.selectedMonthSnapshot?.netSalary == 3500 }
+  }
+
+  /// From the user's side: Save, an error, Save again, and the sheet closes.
+  func testSavingAgainAfterALostAnswerWritesNothingTwice() async throws {
+    let mock = BudgetPlannerServiceMock()
+    let viewModel = await plannerWithAprilInUSD(mock)
+    let editor = MonthlyBudgetEditor(month: makeMonth(2026, 4), store: viewModel, locale: Locale(identifier: "en_US"))
+    editor.amountText = "3500"
+    editor.currency = "EUR"
+    mock.updateSnapshotResult = .success(makeSnapshot(currency: "EUR", salary: 3500))
+    mock.losesUpdateAnswers = true
+    await editor.save()
+    await waitUntil { viewModel.selectedMonthSnapshot?.netSalary == 3500 }
+    XCTAssertEqual(editor.problem, .notSaved, "The reload hid the error")
+    await editor.save()
+    XCTAssertTrue(editor.isSaved)
+    XCTAssertEqual(mock.updateSnapshotRequests.count, 1)
+  }
+
+  private func waitUntil(_ isDone: () -> Bool, line: UInt = #line) async {
+    for _ in 0..<100 where !isDone() { try? await Task.sleep(for: .milliseconds(10)) }
+    XCTAssertTrue(isDone(), line: line)
+  }
+
+  /// Today is about this month, whichever one the planner shows.
+  func testTheCurrentMonthsCurrencyIsNotTheSelectedMonths() async {
+    let mock = BudgetPlannerServiceMock()
+    mock.snapshotsResult = .success([makeSnapshot(currency: "EUR", month: "2026-03-01"), makeSnapshot(currency: "USD")])
+    let april = makeDate(2026, 4, 20)
+    let viewModel = BudgetPlannerViewModel(monthlySnapshots: [], activities: [], expensesService: mock, now: { april })
+    XCTAssertNil(viewModel.currentMonthCurrencyCode)
+    await viewModel.load(force: true)
+    viewModel.selectMonth(makeMonth(2026, 3))
+    XCTAssertEqual(viewModel.budgetCurrencyCode, "EUR")
+    XCTAssertEqual(viewModel.currentMonthCurrencyCode, "USD")
+  }
+
+  // MARK: - Adjust pillar targets
+
+  private static let targets: [BudgetPillar: Double] = [.fundamentals: 0.25, .futureYou: 0.25, .fun: 0.5]
+  private static let sentTargets = ["fundamentals": 0.25, "futureYou": 0.25, "fun": 0.5]
+
+  /// The planner shows 3100 USD, and the server has 1800 EUR.
+  func testPillarTargetsGoWithTheSalaryTheServerHas() async throws {
+    let mock = BudgetPlannerServiceMock()
+    let viewModel = await plannerWithAprilInUSD(mock)
+    mock.snapshotsResult = .success([makeSnapshot(currency: "EUR", salary: 1800)])
+    mock.updateSnapshotResult = .success(makeSnapshot(currency: "EUR", salary: 1800, shares: Self.sentTargets))
+    viewModel.updateTargetShares(Self.targets)
+    await waitUntil { viewModel.selectedMonthSnapshot?.targetShares[.fun] == 0.5 }
+    XCTAssertEqual(mock.updateSnapshotRequests, [
+      BudgetSnapshotRequest(monthStart: "2026-04-01", netSalary: 1800, targetShares: Self.sentTargets)
+    ])
+    XCTAssertEqual(viewModel.budgetCurrencyCode, "EUR")
+  }
+
+  func testPillarTargetsAreNotSavedWithoutALookup() async throws {
+    let mock = BudgetPlannerServiceMock()
+    let viewModel = await plannerWithAprilInUSD(mock)
+    mock.snapshotsResult = .failure(MockPlannerError.notConfigured)
+    viewModel.updateTargetShares(Self.targets)
+    await waitUntil { viewModel.errorMessage != nil && !viewModel.isLoading }
+    XCTAssertEqual(mock.updateSnapshotRequests, [])
+    XCTAssertEqual(mock.createBudgetSnapshotRequests, [])
+  }
+
+  func testPillarTargetsOfAMonthWithoutABudgetMakeOne() async throws {
+    let mock = BudgetPlannerServiceMock()
+    let viewModel = await plannerWithoutAMarchBudget(mock)
+    viewModel.selectedMonthStart = makeMonth(2026, 3)
+    mock.createSnapshotResult = .success(makeSnapshot(currency: "USD", month: "2026-03-01", shares: Self.sentTargets))
+    viewModel.updateTargetShares(Self.targets)
+    await waitUntil { viewModel.snapshot(for: self.makeMonth(2026, 3)) != nil }
+    XCTAssertEqual(mock.createBudgetSnapshotRequests, [
+      BudgetSnapshotRequest(monthStart: "2026-03-01", netSalary: 3100, targetShares: Self.sentTargets)
+    ])
+    XCTAssertEqual(mock.updateSnapshotRequests, [])
+  }
+
+  /// Each sends what it did not change as well, so one would undo the other.
+  func testTheBudgetAndItsPillarTargetsAreNotSavedAtTheSameTime() async throws {
+    for targetsFirst in [true, false] {
+      let mock = BudgetPlannerServiceMock()
+      let viewModel = await plannerWithAprilInUSD(mock)
+      mock.updateSnapshotResult = .success(makeSnapshot(currency: "USD"))
+      mock.isHoldingUpdates = true
+      if targetsFirst {
+        viewModel.updateTargetShares([.fun: 1])
+        await waitUntil { mock.updateSnapshotRequests.count == 1 }
+        do {
+          _ = try await save(in: viewModel)
+          XCTFail("Two saves at once")
+        } catch { XCTAssertEqual(error as? NetSalaryUpdateError, .notSaved) }
+        mock.isHoldingUpdates = false
+      } else {
+        let first = Task { try await self.save(in: viewModel) }
+        await waitUntil { mock.updateSnapshotRequests.count == 1 }
+        viewModel.updateTargetShares([.fun: 1])
+        await waitUntil { viewModel.errorMessage != nil }
+        mock.isHoldingUpdates = false
+        let outcome = try await first.value
+        XCTAssertEqual(outcome, .saved)
+      }
+      XCTAssertEqual(mock.updateSnapshotRequests.count, 1)
+    }
+  }
+
   // MARK: - Link to plan
 
   /// Plan items belong to one month's budget.
@@ -764,10 +945,10 @@ final class BudgetPlannerViewModelTests: XCTestCase {
   }
 
   private func makeSnapshot(
-    currency: String, month: String = "2026-04-01", shares: [String: Double] = ["pets": 1]
+    currency: String, month: String = "2026-04-01", salary: Double = 3100, shares: [String: Double] = ["pets": 1]
   ) -> BudgetSnapshotResponse {
     BudgetSnapshotResponse(
-      id: "6CC8C5FE-39A5-4E53-94B4-4BE6A7\(month.prefix(7).replacing("-", with: ""))", monthStart: month, netSalary: 3100,
+      id: "6CC8C5FE-39A5-4E53-94B4-4BE6A7\(month.prefix(7).replacing("-", with: ""))", monthStart: month, netSalary: salary,
       targetShares: shares, currencyCode: currency
     )
   }
@@ -2157,6 +2338,12 @@ private final class BudgetPlannerServiceMock: ExpensesServicing, @unchecked Send
   var snapshotQueries: [String] = []
   /// Fails the request for all budgets only.
   var allSnapshotsError: Error?
+  /// The answer for all budgets is read, but only arrives once this is false.
+  var isHoldingAllSnapshots = false
+  /// Updates wait before they reach the server.
+  var isHoldingUpdates = false
+  /// Updates are stored, and then answered with an error.
+  var losesUpdateAnswers = false
   var createBudgetSnapshotRequests: [BudgetSnapshotRequest] = []
   var updateSnapshotRequests: [BudgetSnapshotRequest] = []
   var updatedSnapshotIDs: [String] = []
@@ -2179,10 +2366,13 @@ private final class BudgetPlannerServiceMock: ExpensesServicing, @unchecked Send
       snapshotQueries.append("all")
       if let allSnapshotsError { throw allSnapshotsError }
     }
+    // What the server had when it was asked, even when the answer takes its time.
+    let answer = snapshotsResult
     if getSnapshotsDelayNanos > 0 {
       try? await Task.sleep(nanoseconds: getSnapshotsDelayNanos)
     }
-    return try snapshotsResult.get()
+    while month == nil, isHoldingAllSnapshots { await Task.yield() }
+    return try answer.get()
   }
 
   func createBudgetSnapshot(request: BudgetSnapshotRequest) async throws -> BudgetSnapshotResponse {
@@ -2195,6 +2385,7 @@ private final class BudgetPlannerServiceMock: ExpensesServicing, @unchecked Send
   func updateSnapshot(snapshotId: String, payload: BudgetSnapshotRequest) async throws -> BudgetSnapshotResponse {
     updateSnapshotRequests.append(payload)
     updatedSnapshotIDs.append(snapshotId)
+    while isHoldingUpdates { await Task.yield() }
     let updated = try updateSnapshotResult.get()
     // A real backend returns the updated snapshot on the next list too. Without
     // this, the reload that follows every mutation served the stale
@@ -2204,6 +2395,7 @@ private final class BudgetPlannerServiceMock: ExpensesServicing, @unchecked Send
       snapshots.append(updated)
       snapshotsResult = .success(snapshots)
     }
+    if losesUpdateAnswers { throw URLError(.timedOut) }
     return updated
   }
 

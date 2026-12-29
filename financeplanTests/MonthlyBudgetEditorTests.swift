@@ -157,6 +157,86 @@ final class MonthlyBudgetEditorTests: XCTestCase {
     }
   }
 
+  /// It was filled in by the sheet, so it follows the server. Written another way
+  /// it is still the same amount.
+  func testAnAmountTheUserDidNotChangeFollowsTheServer() async {
+    let none = ShownBudget(id: nil, currency: "USD", netSalary: 0)
+    for (known, typed) in [(Self.dollars, nil), (Self.dollars, "3,000.00"), (none, nil)] {
+      let store = StubBudgetStore(known: known)
+      store.outcome = .success(.changedElsewhere(Self.euros))
+      let editor = makeEditor(store)
+      if let typed { editor.amountText = typed }
+      await editor.save()
+      XCTAssertEqual(editor.problem, .changedElsewhere)
+      XCTAssertEqual(editor.amountText, "1800")
+      XCTAssertEqual(editor.currency, "EUR")
+
+      store.outcome = .success(.saved)
+      await editor.save()
+      XCTAssertEqual(store.saves.last, .init(amount: 1800, currency: nil, month: Self.month, shown: Self.euros))
+    }
+  }
+
+  /// Also when it is what the sheet had filled in before.
+  func testAnAmountOfTheUsersOwnStaysHoweverOftenTheBudgetChanges() async {
+    let store = StubBudgetStore(known: Self.dollars)
+    store.outcome = .success(.changedElsewhere(Self.euros))
+    let editor = makeEditor(store)
+    editor.amountText = "2500"
+    await editor.save()
+    editor.amountText = "3000"
+    store.outcome = .success(.changedElsewhere(ShownBudget(id: "april", currency: "EUR", netSalary: 1900)))
+    await editor.save()
+    XCTAssertEqual(editor.amountText, "3000")
+    XCTAssertEqual(store.saves.last?.amount, 3000)
+  }
+
+  // MARK: - After a lost answer
+
+  func testABudgetThatWasSavedAfterAllCountsAsSaved() async {
+    let store = StubBudgetStore(known: Self.dollars)
+    store.outcome = .failure(.notSaved)
+    let editor = makeEditor(store)
+    editor.amountText = "1800"
+    editor.currency = "EUR"
+    await editor.save()
+    XCTAssertEqual(editor.problem, .notSaved)
+    // Still lost while it cannot be looked up.
+    store.outcome = .failure(.lookupFailed)
+    await editor.save()
+    store.outcome = .success(.changedElsewhere(Self.euros))
+    await editor.save()
+    XCTAssertTrue(editor.isSaved)
+    XCTAssertNil(editor.problem)
+  }
+
+  func testAnotherBudgetAfterALostAnswerIsNotTakenForTheSavedOne() async {
+    for (amount, currency) in [("1900", "EUR"), ("1800", "GBP")] {
+      let store = StubBudgetStore(known: Self.dollars)
+      store.outcome = .failure(.notSaved)
+      let editor = makeEditor(store)
+      editor.amountText = amount
+      editor.currency = currency
+      await editor.save()
+      store.outcome = .success(.changedElsewhere(Self.euros))
+      await editor.save()
+      XCTAssertFalse(editor.isSaved)
+      XCTAssertEqual(editor.problem, .changedElsewhere)
+      XCTAssertEqual(editor.amountText, amount)
+    }
+  }
+
+  func testWithoutALostAnswerTheUserIsAskedToSaveAgain() async {
+    let store = StubBudgetStore(known: Self.dollars)
+    store.outcome = .success(.changedElsewhere(Self.euros))
+    let editor = makeEditor(store)
+    editor.amountText = "1800"
+    editor.currency = "EUR"
+    await editor.save()
+    XCTAssertFalse(editor.isSaved)
+    XCTAssertEqual(editor.problem, .changedElsewhere)
+  }
+
   func testAnUnreadableAmountIsNotSent() async {
     let store = StubBudgetStore(known: Self.dollars)
     let editor = makeEditor(store)

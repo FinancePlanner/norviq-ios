@@ -2335,18 +2335,18 @@
         }
       }
     },
-    "This month’s budget was changed elsewhere. Check the currency and save again." : {
+    "This month’s budget was changed elsewhere. Check the amount and the currency, then save again." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This month’s budget was changed elsewhere. Check the currency and save again."
+            "value" : "This month’s budget was changed elsewhere. Check the amount and the currency, then save again."
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O orçamento deste mês foi alterado noutro local. Verifique a moeda e guarde novamente."
+            "value" : "O orçamento deste mês foi alterado noutro local. Verifique o montante e a moeda e guarde novamente."
           }
         }
       }

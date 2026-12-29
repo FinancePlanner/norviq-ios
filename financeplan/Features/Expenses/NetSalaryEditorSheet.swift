@@ -81,6 +81,9 @@ struct NetSalaryEditorSheet: View {
       successFeedbackTrigger += 1
       dismiss()
     }
+    .onChange(of: editor.didLoadFail) { _, didFail in
+      if didFail { AccessibilityNotification.Announcement(String(localized: "Couldn’t load your budget’s currency.")).post() }
+    }
     .onChange(of: editor.problem) { _, problem in
       guard let problem else { return }
       problemFeedbackTrigger += 1

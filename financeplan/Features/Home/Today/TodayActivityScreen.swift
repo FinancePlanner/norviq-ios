@@ -34,7 +34,7 @@ struct TodayActivityScreen: View {
         isFinancialHealthLoading: isHealthLoading,
         financialHealthUnavailable: healthFailed,
         portfolioCurrencyCode: portfolioCurrencyCode,
-        spendingCurrencyCode: budgetStore.budgetCurrencyCode,
+        spendingCurrencyCode: budgetStore.currentMonthCurrencyCode,
         expenseCurrencyCode: budgetStore.currencyCode(for:),
         limit: nil
       )

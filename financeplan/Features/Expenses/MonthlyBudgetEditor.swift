@@ -10,11 +10,6 @@ nonisolated struct ShownBudget: Equatable {
   /// For such a month the one a new budget gets: the latest budget's, or USD.
   let currency: String
   let netSalary: Double
-
-  /// Another salary is not another budget: the sheet replaces it anyway.
-  func isSameBudget(as other: ShownBudget) -> Bool {
-    id == other.id && currency == other.currency
-  }
 }
 
 nonisolated enum NetSalaryUpdate: Equatable {
@@ -60,13 +55,13 @@ extension ExpensesServicing {
   /// what `MonthBudget.snapshot(on:)` gave, and has to be fresh: a `POST` replaces
   /// a budget the month already has, and both empty shares they are not sent.
   func saveBudget(
-    _ netSalary: Double, currency: String?, on month: Date, over budget: BudgetSnapshotResponse?
+    _ netSalary: Double, shares: [String: Double]? = nil, currency: String?, on month: Date, over budget: BudgetSnapshotResponse?
   ) async throws -> BudgetSnapshotResponse {
     if let budget, MonthBudget.isOwn(budget, on: month) {
       return try await updateSnapshot(
         snapshotId: budget.id,
         payload: BudgetSnapshotRequest(
-          monthStart: budget.monthStart, netSalary: netSalary, targetShares: budget.targetShares, currencyCode: currency
+          monthStart: budget.monthStart, netSalary: netSalary, targetShares: shares ?? budget.targetShares, currencyCode: currency
         )
       )
     }
@@ -75,8 +70,8 @@ extension ExpensesServicing {
       request: BudgetSnapshotRequest(
         monthStart: MonthBudget.monthStart(of: month),
         netSalary: netSalary,
-        targetShares: budget?.targetShares ?? defaults,
-        currencyCode: currency ?? ShownBudget(budget, on: month).currency
+        targetShares: shares ?? budget?.targetShares ?? defaults,
+        currencyCode: currency
       )
     )
   }
@@ -129,7 +124,7 @@ final class MonthlyBudgetEditor {
       case .lookupFailed:
         String(localized: "Couldn’t check this month’s budget, so nothing was saved. Try again.")
       case .changedElsewhere:
-        String(localized: "This month’s budget was changed elsewhere. Check the currency and save again.")
+        String(localized: "This month’s budget was changed elsewhere. Check the amount and the currency, then save again.")
       case .notSaved:
         String(localized: "Couldn’t save your monthly budget. Try again.")
       }
@@ -155,15 +150,19 @@ final class MonthlyBudgetEditor {
   private var shown: ShownBudget?
   @ObservationIgnored private let store: any MonthlyBudgetStore
   @ObservationIgnored private let locale: Locale
-  @ObservationIgnored private let startText: String
+  /// What the sheet put in the amount field, until the user made it their own.
+  @ObservationIgnored private var filledText: String?
+  /// The last save may have been stored all the same.
+  @ObservationIgnored private var isAnswerLost = false
 
   init(month: Date, store: any MonthlyBudgetStore, locale: Locale = .current) {
     self.month = month
     self.store = store
     self.locale = locale
     let known = store.shownBudget(on: month)
-    startText = Self.amountText(for: known?.netSalary ?? 0, locale: locale)
-    amountText = startText
+    let text = Self.amountText(for: known?.netSalary ?? 0, locale: locale)
+    filledText = text
+    amountText = text
     if let known { show(known) }
   }
 
@@ -193,7 +192,6 @@ final class MonthlyBudgetEditor {
     do {
       let budget = try await store.lookUpShownBudget(on: month)
       guard shown == nil else { return }
-      if amountText == startText { amountText = Self.amountText(for: budget.netSalary, locale: locale) }
       show(budget)
     } catch {
       didLoadFail = true
@@ -216,7 +214,11 @@ final class MonthlyBudgetEditor {
       switch update {
       case .saved:
         isSaved = true
+      case let .changedElsewhere(budget) where isAnswerLost && budget.netSalary == amount && budget.currency == currency:
+        // Not elsewhere, but by the save whose answer was lost.
+        isSaved = true
       case let .changedElsewhere(budget):
+        isAnswerLost = false
         let choice = isCurrencyChanged ? currency : nil
         show(budget)
         if let choice { currency = choice }
@@ -225,12 +227,28 @@ final class MonthlyBudgetEditor {
     } catch NetSalaryUpdateError.lookupFailed {
       problem = .lookupFailed
     } catch {
+      isAnswerLost = true
       problem = .notSaved
     }
   }
 
+  /// An amount the user did not change follows the budget.
   private func show(_ budget: ShownBudget) {
     shown = budget
     currency = budget.currency
+    if isAmountChanged {
+      filledText = nil
+    } else {
+      let text = Self.amountText(for: budget.netSalary, locale: locale)
+      filledText = text
+      amountText = text
+    }
+  }
+
+  /// Written another way it is still the same amount.
+  private var isAmountChanged: Bool {
+    guard let filledText else { return true }
+    return amountText != filledText
+      && MoneyInputParser.parse(amountText, locale: locale) != MoneyInputParser.parse(filledText, locale: locale)
   }
 }
