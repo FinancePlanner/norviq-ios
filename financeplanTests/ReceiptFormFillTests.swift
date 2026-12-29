@@ -296,6 +296,55 @@ final class ReceiptFormFillTests: XCTestCase {
     XCTAssertNil(form.amountCurrency)
   }
 
+  /// Saving in such a month makes its budget, in the currency of the latest one.
+  func testAMonthWithoutABudgetCountsAsTheLatestBudgets() async throws {
+    // December has none. The latest can be in a month still to come.
+    for latest in ["2026-11", "2027-02"] {
+      let budget = BudgetStub(december: nil, november: "EUR")
+      if latest != "2026-11" {
+        budget.snapshots["2026-11"] = BudgetStub.snapshot("2026-11", "GBP")
+        budget.snapshots[latest] = BudgetStub.snapshot(latest, "EUR")
+      }
+      let foreign = try fields(budget)
+      await fill(foreign, scan(currency: "USD"))
+      XCTAssertEqual(foreign.amountState, .foreign("USD"), latest)
+      XCTAssertNil(foreign.savedAmount, latest)
+      foreign.exchangeRateText = "0.5"
+      XCTAssertEqual(foreign.savedAmount?.amount, 6.15, latest)
+      XCTAssertEqual(foreign.budgetCurrency, "EUR", latest)
+
+      let same = try fields(budget)
+      await fill(same, scan())
+      XCTAssertEqual(same.savedAmount, .init(amount: 12.3), latest)
+      XCTAssertNil(same.currencyNote, latest)
+      XCTAssertEqual(same.amountCurrency, "EUR", latest)
+    }
+  }
+
+  func testYesInAMonthWithoutABudgetChangesTheLatest() async throws {
+    let budget = BudgetStub(december: nil, november: "GBP")
+    budget.snapshots["2027-02"] = BudgetStub.snapshot("2027-02", "USD", salary: 3200, shares: ["pets": 1])
+    let form = try fields(budget)
+    await fill(form, scan())
+    XCTAssertEqual(form.amountState, .question("EUR"))
+    XCTAssertNil(form.savedAmount)
+    await form.confirmBudgetCurrency()
+    XCTAssertEqual(budget.patches, [
+      BudgetSnapshotRequest(monthStart: "2027-02-01", netSalary: 3200, targetShares: ["pets": 1], currencyCode: "EUR")
+    ])
+    XCTAssertEqual(form.savedAmount, .init(amount: 12.3))
+  }
+
+  func testAFailedLookupOfTheLatestBudgetIsNoMissingBudget() async throws {
+    let budget = BudgetStub(december: nil, november: "EUR")
+    budget.loadAllError = URLError(.timedOut)
+    let form = try fields(budget)
+    await fill(form, scan())
+    XCTAssertEqual(form.currencyNote, .unchecked("EUR"))
+    XCTAssertEqual(form.amountText, "")
+    XCTAssertNil(form.savedAmount)
+  }
+
   func testAFailedLookupLeavesTheAmountToTheUser() async throws {
     let budget = BudgetStub("EUR")
     budget.loadError = URLError(.notConnectedToInternet)
@@ -381,8 +430,8 @@ final class ReceiptFormFillTests: XCTestCase {
     XCTAssertEqual(form.savedAmount, .init(amount: 6, foreignAmount: 12, foreignCurrency: "USD", exchangeRate: 0.5))
   }
 
-  /// 12 dollars stay dollars in a month without a budget, and in one whose
-  /// budget is in dollars.
+  /// 12 dollars stay dollars without any budget, and in a month whose budget is
+  /// in dollars.
   func testACorrectedForeignAmountStaysForeignWhenTheMonthMovesAwayAndBack() async throws {
     for other in [nil, "USD"] as [String?] {
       let budget = BudgetStub("EUR")
@@ -390,9 +439,11 @@ final class ReceiptFormFillTests: XCTestCase {
       let form = try fields(budget)
       await fill(form, scan(total: 10, currency: "USD"))
       form.amountText = "12"
+      budget.isEmpty = other == nil
       form.occurredOn = try day(2026, 11, 30)
       await form.checkBudget()
       XCTAssertEqual(form.savedAmount, .init(amount: 12), other ?? "no budget")
+      budget.isEmpty = false
       form.occurredOn = try day(2026, 12, 28)
       await form.checkBudget()
       XCTAssertEqual(form.amountState, .foreign("USD"), other ?? "no budget")
@@ -409,10 +460,12 @@ final class ReceiptFormFillTests: XCTestCase {
     for own in ["USD", nil] as [String?] {
       let budget = BudgetStub(own)
       budget.snapshots["2026-11"] = BudgetStub.snapshot("2026-11", "EUR")
+      budget.isEmpty = own == nil
       let form = try fields(budget)
       await fill(form, scan(total: 10, currency: "USD"))
       form.amountText = "12"
       XCTAssertEqual(form.savedAmount, .init(amount: 12), own ?? "no budget")
+      budget.isEmpty = false
       form.occurredOn = try day(2026, 11, 30)
       await form.checkBudget()
       XCTAssertEqual(form.amountState, .foreign("USD"), own ?? "no budget")
@@ -451,10 +504,16 @@ final class ReceiptFormFillTests: XCTestCase {
     form.occurredOn = try day(2026, 10, 30)
     await form.checkBudget()
     XCTAssertEqual(form.amountState, .foreign("EUR"))
-    // Without a budget the note is still about the receipt.
+    // September has no budget, and will get December's currency.
     form.occurredOn = try day(2026, 9, 30)
     await form.checkBudget()
+    XCTAssertEqual(form.savedAmount, .init(amount: 9))
+    // Without any budget the note is still about the receipt.
+    budget.isEmpty = true
+    form.occurredOn = try day(2026, 8, 30)
+    await form.checkBudget()
     XCTAssertEqual(form.currencyNote, .receipt("USD"))
+    budget.isEmpty = false
     form.occurredOn = try day(2026, 12, 28)
     await form.checkBudget()
     XCTAssertEqual(form.savedAmount, .init(amount: 9))
@@ -648,15 +707,18 @@ final class ReceiptFormFillTests: XCTestCase {
   }
 
   /// "This receipt is in GBP." stands under the field, and no other currency.
-  func testANewNumberInAMonthWithoutABudgetIsInTheReceiptsCurrency() async throws {
-    let form = try fields(BudgetStub(december: "EUR", november: "GBP"))
+  func testANewNumberWithoutAnyBudgetIsInTheReceiptsCurrency() async throws {
+    let budget = BudgetStub(december: "EUR", november: "GBP")
+    let form = try fields(budget)
     form.amountText = "21"
     await fill(form, scan(total: 11, currency: "GBP"))
+    budget.isEmpty = true
     form.occurredOn = try day(2026, 9, 30)
     await form.checkBudget()
     XCTAssertEqual(form.currencyNote, .receipt("GBP"))
     XCTAssertNil(form.amountCurrency)
     form.amountText = "22"
+    budget.isEmpty = false
     form.occurredOn = try day(2026, 12, 28)
     await form.checkBudget()
     XCTAssertEqual(form.amountState, .foreign("GBP"))
@@ -667,16 +729,19 @@ final class ReceiptFormFillTests: XCTestCase {
     XCTAssertEqual(form.savedAmount, .init(amount: 22))
   }
 
-  func testAnUnchangedNumberKeepsItsCurrencyInAMonthWithoutABudget() async throws {
+  func testAnUnchangedNumberKeepsItsCurrencyWithoutAnyBudget() async throws {
     for text in ["21", "21.00"] {
-      let form = try fields(BudgetStub(december: "EUR", november: "GBP"))
+      let budget = BudgetStub(december: "EUR", november: "GBP")
+    let form = try fields(budget)
       form.amountText = "21"
       await fill(form, scan(total: 11, currency: "GBP"))
+      budget.isEmpty = true
       form.occurredOn = try day(2026, 9, 30)
       await form.checkBudget()
       // Changed, and changed back.
       form.amountText = "22"
       form.amountText = text
+      budget.isEmpty = false
       form.occurredOn = try day(2026, 11, 30)
       await form.checkBudget()
       XCTAssertEqual(form.amountState, .foreign("EUR"), text)
@@ -687,14 +752,16 @@ final class ReceiptFormFillTests: XCTestCase {
   }
 
   /// The amount the form was opened with comes back, and "45.00" is no other number.
-  func testAnOpenedAmountKeepsItsCurrencyInAMonthWithoutABudget() async throws {
+  func testAnOpenedAmountKeepsItsCurrencyWithoutAnyBudget() async throws {
     let budget = BudgetStub(december: "EUR", november: "USD")
     let form = try fields(budget, amountText: "45")
     await fill(form, scan(total: nil, currency: "USD"))
+    budget.isEmpty = true
     form.occurredOn = try day(2026, 9, 30)
     await form.checkBudget()
     XCTAssertEqual(form.amountText, "45")
     form.amountText = "45.00"
+    budget.isEmpty = false
     form.occurredOn = try day(2026, 11, 30)
     await form.checkBudget()
     XCTAssertEqual(form.amountState, .foreign("EUR"))
@@ -713,13 +780,16 @@ final class ReceiptFormFillTests: XCTestCase {
     XCTAssertEqual(unscanned.budgetCheckID, 0)
 
     // The receipt says nothing, so the number is still a correction of the euros.
-    let form = try fields(BudgetStub(december: "EUR", november: "GBP"))
+    let budget = BudgetStub(december: "EUR", november: "GBP")
+    let form = try fields(budget)
     form.amountText = "21"
     await fill(form, scan(currency: nil))
+    budget.isEmpty = true
     form.occurredOn = try day(2026, 9, 30)
     await form.checkBudget()
     XCTAssertNil(form.currencyNote)
     form.amountText = "22"
+    budget.isEmpty = false
     form.occurredOn = try day(2026, 12, 28)
     await form.checkBudget()
     XCTAssertEqual(form.savedAmount, .init(amount: 22))
@@ -779,7 +849,7 @@ final class ReceiptFormFillTests: XCTestCase {
 
   // MARK: - Every way through the form
 
-  /// What a user can do in the form. The months are those of `Walk.budgets`.
+  /// What a user can do in the form. The months are those of the `Budgets`.
   private enum Step: Equatable, CustomStringConvertible {
     case type, typeReceiptTotal, clear
     case month(String)
@@ -804,38 +874,57 @@ final class ReceiptFormFillTests: XCTestCase {
     }
   }
 
-  /// The number the user put in the field, and what it can be in. Nobody knows
-  /// when `currencies` is empty.
-  private struct TypedNumber {
+  /// The number the user put in the field, or opened the form with, and what it
+  /// can be in. Nobody knows when `currencies` is empty.
+  private struct EnteredNumber {
     let number: Double
     let month: String
     var currencies: Set<String>
+
+    func canBe(in currency: String) -> Bool { currencies.isEmpty || currencies.contains(currency) }
+  }
+
+  /// The user's budgets, and the months to go to. September never has one.
+  private struct Budgets {
+    let currencies: [String: String]
+    let months: [String]
+
+    static let latestInEUR = Budgets(
+      currencies: ["2026-12": "EUR", "2026-11": "GBP", "2026-10": "USD", "2026-08": "EUR"],
+      months: ["2026-12", "2026-11", "2026-10", "2026-09"]
+    )
+    static let latestInUSD = Budgets(
+      currencies: ["2027-01": "USD", "2026-12": "EUR", "2026-11": "GBP"],
+      months: ["2027-01", "2026-12", "2026-11", "2026-09"]
+    )
+    static let none = Budgets(currencies: [:], months: ["2026-12", "2026-09"])
   }
 
   /// The user's side of the form: which currency each number was typed or
   /// printed in. It knows nothing about how the form decides.
   @MainActor
   private struct Walk {
-    static let budgets = ["2026-12": "EUR", "2026-11": "GBP", "2026-10": "USD", "2026-08": "EUR"]
-    static let months = ["2026-12", "2026-11", "2026-10", "2026-09"]
     static let totals = ["EUR": 11.0, "GBP": 12, "USD": 13]
 
     let budget: BudgetStub
     let form: ExpenseFormFields
     var month: String
-    var typed: TypedNumber?
-    /// The number the form was opened with, which can come back.
-    var opened: (number: Double, currency: String?)?
+    var typed: EnteredNumber?
+    /// It can come back.
+    var opened: EnteredNumber?
     var receipt: (number: Double?, currency: String?)?
     var count = 0
 
-    /// Nil in a month without a budget.
-    var budgetCurrency: String? { budget.snapshots[month]?.currencyCode }
+    /// What the expense is saved in. Nil without any budget.
+    var budgetCurrency: String? { budget.budgetMonth(month).flatMap { budget.snapshots[$0]?.currencyCode } }
 
-    /// What stands beside the field. Without a budget only the receipt says.
+    /// What stands beside the field. The month's own budget is known, the latest
+    /// one is only looked up for a receipt with a currency. Without any budget the
+    /// receipt says.
     var shown: String? {
       if case let .foreign(code) = form.amountState { return code }
-      return budgetCurrency ?? receipt?.currency
+      let isLookedUp = receipt?.currency != nil || form.amountCurrency != nil
+      return budget.snapshots[month]?.currencyCode ?? (isLookedUp ? budgetCurrency : nil) ?? receipt?.currency
     }
 
     /// Why the form must not be saved like this. Nil when all is well.
@@ -845,27 +934,27 @@ final class ReceiptFormFillTests: XCTestCase {
       let number = saved.foreignAmount ?? saved.amount
       // Without a budget there is no currency it could wrongly be saved in.
       guard let currency = saved.foreignCurrency ?? budgetCurrency else { return nil }
-      if let typed, typed.number == number {
-        return typed.currencies.isEmpty || typed.currencies.contains(currency) ? nil
-          : "\(number) was typed in \(typed.currencies.sorted()) and is saved as \(currency)"
+      if let entered = [typed, opened].compactMap({ $0 }).first(where: { $0.number == number }) {
+        return entered.canBe(in: currency) ? nil
+          : "\(number) was entered in \(entered.currencies.sorted()) and is saved as \(currency)"
       }
-      guard opened?.number == number || receipt?.number == number else { return "\(number) is saved, and nobody entered it" }
-      let source = opened?.number == number ? opened?.currency : receipt?.currency
-      return source == nil || source == currency ? nil : "\(number) \(source ?? "") is saved as \(currency)"
+      guard let receipt, receipt.number == number else { return "\(number) is saved, and nobody entered it" }
+      return receipt.currency == nil || receipt.currency == currency ? nil
+        : "\(number) \(receipt.currency ?? "") is saved as \(currency)"
     }
   }
 
   /// Nil when a step was not possible.
-  private func walk(_ steps: [Step], from month: String, openedWith start: Double?) async throws -> Walk? {
+  private func walk(_ steps: [Step], _ budgets: Budgets, from month: String, openedWith start: Double?) async throws -> Walk? {
     let budget = BudgetStub(nil)
     budget.isLoaded = true
-    for (month, currency) in Walk.budgets { budget.snapshots[month] = BudgetStub.snapshot(month, currency) }
+    for (month, currency) in budgets.currencies { budget.snapshots[month] = BudgetStub.snapshot(month, currency) }
     let form = ExpenseFormFields(
       amountText: start.map { MoneyInputParser.text(for: $0, locale: english) } ?? "", occurredOn: try firstDay(of: month),
       budget: budget, locale: english
     )
     var walk = Walk(budget: budget, form: form, month: month)
-    walk.opened = start.map { ($0, walk.budgetCurrency) }
+    walk.opened = start.map { .init(number: $0, month: month, currencies: Set([walk.shown].compactMap { $0 })) }
     for step in steps where try await !take(step, &walk) { return nil }
     return walk
   }
@@ -918,8 +1007,14 @@ final class ReceiptFormFillTests: XCTestCase {
       if step == .failedYes { walk.budget.patchError = URLError(.timedOut) }
       await form.confirmBudgetCurrency()
       walk.budget.patchError = nil
-      // The budget was in the receipt's currency all along, and so was the amount.
-      if step == .yes, walk.typed?.month == walk.month, let now = walk.budgetCurrency { walk.typed?.currencies.insert(now) }
+      // The budget was in the receipt's currency all along, and so were its amounts.
+      guard step == .yes, let now = walk.budgetCurrency else { break }
+      let changed = walk.budget.budgetMonth(walk.month)
+      for entered in [\Walk.typed, \Walk.opened] {
+        guard let number = walk[keyPath: entered], !number.currencies.isEmpty,
+              walk.budget.budgetMonth(number.month) == changed else { continue }
+        walk[keyPath: entered]?.currencies.insert(now)
+      }
     case .no:
       guard isQuestion else { return false }
       await form.declineBudgetCurrency()
@@ -927,8 +1022,10 @@ final class ReceiptFormFillTests: XCTestCase {
     return true
   }
 
-  private func fault(after steps: [Step], from month: String, openedWith start: Double?, isPossible: inout Bool) async throws -> String? {
-    guard let walk = try await walk(steps, from: month, openedWith: start) else {
+  private func fault(
+    after steps: [Step], _ budgets: Budgets, from month: String, openedWith start: Double?, isPossible: inout Bool
+  ) async throws -> String? {
+    guard let walk = try await walk(steps, budgets, from: month, openedWith: start) else {
       isPossible = false
       return nil
     }
@@ -942,19 +1039,23 @@ final class ReceiptFormFillTests: XCTestCase {
     let steps: [Step] = [
       .type, .typeReceiptTotal, .clear, .instead, .rate, .yes, .no, .failedYes,
       .scan("EUR"), .scan("GBP"), .scan("USD"), .scan(nil), .scan("USD", hasTotal: false), .scan("GBP", month: "2026-11")
-    ] + Walk.months.map(Step.month)
+    ]
     var faults: [String] = []
 
-    func explore(_ path: [Step], from month: String, openedWith start: Double?) async throws {
+    func explore(_ path: [Step], _ budgets: Budgets, from month: String, openedWith start: Double?) async throws {
       var isPossible = true
-      if let fault = try await fault(after: path, from: month, openedWith: start, isPossible: &isPossible) {
+      if let fault = try await fault(after: path, budgets, from: month, openedWith: start, isPossible: &isPossible) {
         faults.append(fault)
       } else if isPossible, path.count < 3 {
-        for step in steps { try await explore(path + [step], from: month, openedWith: start) }
+        for step in steps + budgets.months.map(Step.month) {
+          try await explore(path + [step], budgets, from: month, openedWith: start)
+        }
       }
     }
-    for month in Walk.months {
-      for start in [nil, 45] as [Double?] { try await explore([], from: month, openedWith: start) }
+    for budgets in [Budgets.latestInEUR, .latestInUSD, .none] {
+      for month in budgets.months {
+        for start in [nil, 45] as [Double?] { try await explore([], budgets, from: month, openedWith: start) }
+      }
     }
     XCTAssertTrue(faults.isEmpty, "\(faults.count) ways:\n" + faults.prefix(20).joined(separator: "\n"))
   }
@@ -970,19 +1071,31 @@ final class ReceiptFormFillTests: XCTestCase {
       // A failed "Yes" made the planner forget what the amount was in.
       (("2026-10", nil), [.type, .scan("EUR"), .failedYes, .month("2026-11")]),
       (("2026-10", 45), [.scan("EUR", hasTotal: false), .failedYes, .month("2026-12")]),
-      // The number typed without a budget is the receipt's, not the euros from before.
+      // The number typed in September was taken for the receipt's.
       (("2026-12", nil), [.type, .scan("GBP"), .month("2026-09"), .type, .month("2026-12")]),
       (("2026-12", nil), [.type, .scan("GBP"), .month("2026-09"), .typeReceiptTotal, .month("2026-12")]),
       (("2026-12", nil), [.type, .scan("GBP"), .month("2026-09"), .type, .scan("EUR", month: "2026-12"), .month("2026-12")]),
-      (("2026-12", nil), [.type, .scan("GBP"), .month("2026-09"), .type, .month("2026-10"), .no, .month("2026-12")]),
+      (("2026-12", nil), [.type, .scan("GBP"), .month("2026-09"), .type, .month("2026-10"), .month("2026-12")]),
       // Euros that happen to be the receipt's number of dollars.
       (("2026-12", nil), [.type, .scan("USD"), .typeReceiptTotal, .month("2026-08"), .month("2026-10")])
     ]
-    for way in ways {
-      var isPossible = true
-      let fault = try await fault(after: way.steps, from: way.from.month, openedWith: way.from.start, isPossible: &isPossible)
-      XCTAssertNil(fault)
-      XCTAssertTrue(isPossible, "\(way.steps)")
+    // A failed "Yes" in September is about January's budget, the latest.
+    let waysToJanuary: [(from: (month: String, start: Double?), steps: [Step])] = [
+      (("2027-01", nil), [.type, .month("2026-09"), .scan("EUR"), .failedYes, .month("2026-12")]),
+      (("2027-01", nil), [.type, .scan("EUR", month: "2026-09"), .failedYes, .month("2026-12")]),
+      (("2027-01", nil), [.type, .scan("EUR", month: "2026-09"), .failedYes, .scan("GBP", month: "2026-11")]),
+      (("2027-01", nil), [.type, .scan("EUR", month: "2026-09"), .failedYes, .no, .month("2026-12")]),
+      (("2027-01", 45), [.scan("EUR", hasTotal: false, month: "2026-09"), .failedYes, .month("2026-12")])
+    ]
+    for (budgets, ways) in [(Budgets.latestInEUR, ways), (.latestInUSD, waysToJanuary)] {
+      for way in ways {
+        var isPossible = true
+        let fault = try await fault(
+          after: way.steps, budgets, from: way.from.month, openedWith: way.from.start, isPossible: &isPossible
+        )
+        XCTAssertNil(fault)
+        XCTAssertTrue(isPossible, "\(way.steps)")
+      }
     }
   }
 
@@ -1130,7 +1243,11 @@ private final class BudgetStub: ReceiptBudgetProviding, BudgetSnapshotServicing 
   var snapshots: [String: BudgetSnapshotResponse] = [:]
   /// The planner has the budgets, and knows their currencies without asking.
   var isLoaded = false
+  /// The server has no budget at all. The planner still knows those it loaded.
+  var isEmpty = false
   var loadError: (any Error)?
+  /// Only the request for all budgets fails.
+  var loadAllError: (any Error)?
   var patchError: (any Error)?
   /// The change is stored, but the app never hears of it.
   var losesAnswer = false
@@ -1172,10 +1289,21 @@ private final class BudgetStub: ReceiptBudgetProviding, BudgetSnapshotServicing 
     held = []
   }
 
-  func getSnapshots(year _: Int?, month _: Int?) async throws -> [BudgetSnapshotResponse] {
+  func getSnapshots(year: Int?, month: Int?) async throws -> [BudgetSnapshotResponse] {
     if hold { await withCheckedContinuation { held.append($0) } }
     if let loadError { throw loadError }
-    return Array(snapshots.values)
+    if isEmpty { return [] }
+    guard let year, let month else {
+      if let loadAllError { throw loadAllError }
+      return Array(snapshots.values)
+    }
+    return snapshots[String(format: "%04d-%02d", year, month)].map { [$0] } ?? []
+  }
+
+  /// The month whose budget an expense is saved under: the server makes a missing
+  /// one from the latest.
+  func budgetMonth(_ month: String) -> String? {
+    snapshots[month] == nil ? snapshots.keys.max() : month
   }
 
   func updateSnapshot(snapshotId _: String, payload: BudgetSnapshotRequest) async throws -> BudgetSnapshotResponse {
@@ -1201,17 +1329,17 @@ private final class BudgetStub: ReceiptBudgetProviding, BudgetSnapshotServicing 
 
   func lookUpBudgetCurrency(on date: Date, fresh _: Bool) async throws -> String? {
     let currency = try await MonthBudget(service: self).snapshot(on: date)?.currencyCode
-    forgotten.remove(Self.month(of: date))
+    budgetMonth(Self.month(of: date)).map { _ = forgotten.remove($0) }
     return currency
   }
 
   func changeBudgetCurrency(on date: Date, to currency: String) async throws -> String? {
     do {
       let now = try await MonthBudget(service: self).changeCurrency(on: date, to: currency)?.currencyCode
-      forgotten.remove(Self.month(of: date))
+      budgetMonth(Self.month(of: date)).map { _ = forgotten.remove($0) }
       return now
     } catch {
-      forgotten.insert(Self.month(of: date))
+      budgetMonth(Self.month(of: date)).map { _ = forgotten.insert($0) }
       throw error
     }
   }

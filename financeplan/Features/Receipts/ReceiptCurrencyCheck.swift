@@ -13,7 +13,7 @@ nonisolated enum ReceiptCurrencyCheck: Equatable {
   /// There is nothing to compare the receipt with.
   case noBudget(String)
 
-  /// `budget` is nil when the month has no budget. A budget that could not be
+  /// `budget` is nil when the user has none at all. A budget that could not be
   /// loaded is not a nil budget, and must not come here.
   static func resolve(receipt: String?, budget: String?) -> ReceiptCurrencyCheck {
     guard let receipt = MoneyFormatter.resolvedCode(receipt) else { return .same }

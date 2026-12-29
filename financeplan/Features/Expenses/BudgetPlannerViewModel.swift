@@ -345,20 +345,11 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
   }
 
   /// An expense is in the currency of its own month's budget, whichever month
-  /// is selected.
+  /// is selected. The server makes a missing budget from the latest one, and
+  /// until the planner has loaded it that one's currency counts.
   func currencyCode(for activity: BudgetActivity) -> String? {
-    knownBudgetCurrency(on: activity.occurredOn) ?? unconvertedReceiptCurrency(of: activity) ?? budgetCurrencyCode
-  }
-
-  /// In a month without a budget, a scanned total is saved as it is, in the
-  /// receipt's own currency. With another amount nobody knows what it is in.
-  private func unconvertedReceiptCurrency(of activity: BudgetActivity) -> String? {
-    guard snapshot(for: activity.occurredOn) == nil,
-          activity.foreignAmount == nil, activity.foreignCurrency == nil, activity.exchangeRate == nil,
-          let receipt = activity.receiptMetadata, let total = receipt.total,
-          // The form saves cents, and the receipt keeps what was read.
-          (total * 100).rounded() == (activity.amount * 100).rounded() else { return nil }
-    return MoneyFormatter.resolvedCode(receipt.currency)
+    let budget = snapshot(for: activity.occurredOn) ?? monthlySnapshots.last
+    return MoneyFormatter.resolvedCode(budget?.currencyCode) ?? budgetCurrencyCode
   }
 
   /// The command deck lists the month on screen, not every expense ever.
@@ -1376,7 +1367,7 @@ extension BudgetPlannerViewModel: ReceiptBudgetProviding {
     let budget = try await withTimeLimit(.seconds(5)) {
       try await MonthBudget(service: service).snapshot(on: date)
     }
-    if let budget { setCurrency(budget.currencyCode, on: date) }
+    if let budget { setCurrency(of: budget) }
     return budget?.currencyCode
   }
 
@@ -1387,16 +1378,22 @@ extension BudgetPlannerViewModel: ReceiptBudgetProviding {
         try await MonthBudget(service: service).changeCurrency(on: date, to: currency)
       }
       if let budget {
-        setCurrency(budget.currencyCode, on: date)
+        setCurrency(of: budget)
         notifyDataDidChange()
       }
       return budget?.currencyCode
     } catch {
       // The change may have been saved even so. What the planner knew is not
       // certain any more, so the next scan asks the server.
-      setCurrency(nil, on: date)
+      if let budget = snapshot(for: date) ?? monthlySnapshots.last { setCurrency(nil, on: budget.monthStart) }
       throw error
     }
+  }
+
+  /// It can be another month's than the one that was asked for.
+  private func setCurrency(of budget: BudgetSnapshotResponse) {
+    guard let monthStart = parseDayString(budget.monthStart) else { return }
+    setCurrency(budget.currencyCode, on: monthStart)
   }
 
   private func setCurrency(_ code: String?, on date: Date) {

@@ -144,7 +144,7 @@ final class ExpenseFormFields {
   // MARK: - Private state
 
   private enum BudgetAnswer: Equatable {
-    /// Nil when the month has no budget.
+    /// Nil when the user has no budget at all.
     case known(String?)
     case unavailable
   }
@@ -182,7 +182,7 @@ final class ExpenseFormFields {
   /// The currency of the number in the amount field, as of the last check. Nil
   /// before the first one, and when it was not found out.
   @ObservationIgnored private var fieldCurrency: String?
-  /// Set in a month without a budget, where only the receipt's currency is
+  /// Set when there is no budget at all, where only the receipt's currency is
   /// named: a number typed there that differs from this amount is in it.
   @ObservationIgnored private var withoutBudget: (amountText: String, currency: String)?
   /// The date the form showed when the amount was entered.
@@ -480,8 +480,8 @@ final class ExpenseFormFields {
   func confirmBudgetCurrency() async {
     guard case let .question(code) = amountState, !isAnswering else { return }
     let run = run
-    let month = Self.month(of: currentDate)
-    let before = budgetCurrency(on: currentDate)
+    // Without a budget in this month another month's is changed.
+    let before = [currentDate, amountDate, startDate].map { ($0, budgetCurrency(on: $0)) }
     isAnswering = true
     didAnswerFail = false
     do {
@@ -490,9 +490,9 @@ final class ExpenseFormFields {
       isAnswering = false
       settle(.known(MoneyFormatter.resolvedCode(now)))
     } catch {
-      if let before {
-        currenciesBeforeFailure[month] = before
-        if month == Self.month(of: amountDate) { isTypedAfterFailure = false }
+      for case let (date, code?) in before where budgetCurrency(on: date) == nil {
+        currenciesBeforeFailure[Self.month(of: date)] = code
+        if Self.month(of: date) == Self.month(of: amountDate) { isTypedAfterFailure = false }
       }
       guard run == self.run else { return }
       isAnswering = false
