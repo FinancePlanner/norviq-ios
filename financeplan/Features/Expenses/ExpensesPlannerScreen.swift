@@ -1770,10 +1770,10 @@ struct RecordSpendSheet: View {
       FormActionBar(
         primaryLabel: editingActivity == nil ? String(localized: "Save") : String(localized: "Save changes"),
         isLoading: isSaving,
-        isDisabled: fields.savedAmount == nil || (isTitleBlank && linkedPlanItemID == nil),
+        isDisabled: !fields.canSaveAmount || (isTitleBlank && linkedPlanItemID == nil),
         accessibilityIdentifier: "expenses.expenseSaveButton"
       ) {
-        guard !isSaving, let saved = fields.savedAmount else { return }
+        guard !isSaving, fields.canSaveAmount, let saved = fields.savedAmount else { return }
 
         let resolvedTitle = isTitleBlank
           ? filteredItems.first(where: { $0.id == linkedPlanItemID })?.title ?? ""

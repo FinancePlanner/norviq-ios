@@ -279,6 +279,19 @@ final class ReceiptFormFillTests: XCTestCase {
     XCTAssertEqual(form.savedAmount, .init(amount: 7))
   }
 
+  /// One yen is less than a cent. The form still says what it would be saved as.
+  func testAnAmountThatConvertsToNothingCannotBeSaved() async throws {
+    let form = try fields(BudgetStub("EUR"))
+    await fill(form, scan(total: 1, currency: "JPY"))
+    XCTAssertFalse(form.canSaveAmount)
+    form.exchangeRateText = "0.001"
+    XCTAssertEqual(form.savedAmount?.amount, 0)
+    XCTAssertFalse(form.canSaveAmount)
+    form.exchangeRateText = "0.006"
+    XCTAssertEqual(form.savedAmount?.amount, 0.01)
+    XCTAssertTrue(form.canSaveAmount)
+  }
+
   func testAReceiptWithoutABudgetFillsTheTotal() async throws {
     let form = try fields(BudgetStub(nil))
     await fill(form, scan())
