@@ -80,8 +80,9 @@ final class ExpenseFormFields {
       let isOtherMonth = !Calendar(identifier: .gregorian).isDate(newValue, equalTo: currentDate, toGranularity: .month)
       currentDate = newValue
       isDateChosen = true
-      // Every month has its own budget, which can be in another currency.
-      if isOtherMonth, receiptMetadata != nil || pendingScan != nil { startCheck() }
+      // Every month has its own budget, which can be in another currency. A scan
+      // that still waits may be looking up the receipt's month instead of this one.
+      if pendingScan != nil || (isOtherMonth && receiptMetadata != nil) { startCheck() }
     }
   }
 
@@ -97,8 +98,8 @@ final class ExpenseFormFields {
   /// The answer to the open question is being saved or checked.
   private(set) var isAnswering = false
   private(set) var didAnswerFail = false
-  /// Moves on when the date moves to another month after a scan. The form then
-  /// calls `checkBudget()`.
+  /// Moves on when the date moves to another month after a scan, or to another
+  /// day during one. The form then calls `checkBudget()`.
   private(set) var budgetCheckID = 0
 
   /// The currency of the budget the expense is saved to. Nil when unknown.
@@ -171,15 +172,16 @@ final class ExpenseFormFields {
   @ObservationIgnored private var pendingScan: PendingScan?
   /// The total of the last receipt, in its own currency.
   @ObservationIgnored private var receiptTotal = ""
-  /// The currency of the text in the amount field, when it is not the budget's.
-  @ObservationIgnored private var foreignCurrency: String?
+  /// The currency of the number in the amount field, as of the last check. Nil
+  /// when unknown, which without a scan means the budget's.
+  @ObservationIgnored private var fieldCurrency: String?
   /// The user would rather enter the budget's currency than an exchange rate.
   @ObservationIgnored private var isBudgetCurrencyChosen = false
   /// The two currencies the exchange rate is for.
   @ObservationIgnored private var rateCurrencies = ""
   /// Moves on with every check, so that an answer that comes late is dropped.
   @ObservationIgnored private var run = 0
-  /// Until a check that a new month started has come to an end.
+  /// Until a check that a new date started has come to an end.
   @ObservationIgnored private var needsCheck = false
   @ObservationIgnored private let budget: any ReceiptBudgetProviding
   @ObservationIgnored private let locale: Locale
@@ -224,7 +226,7 @@ final class ExpenseFormFields {
     await check()
   }
 
-  /// Finishes the check that a new month started. Does nothing without one.
+  /// Finishes the check that a new date started. Does nothing without one.
   func checkBudget() async {
     guard needsCheck else { return }
     await check()
@@ -252,7 +254,7 @@ final class ExpenseFormFields {
     let run = run
     let fill = pendingScan.map { ReceiptFormFill($0.scan, budgetCurrency: nil, locale: locale) }
     let date = isDateChosen ? currentDate : fill?.occurredOn ?? currentDate
-    let currency = typedForeignCurrency ?? MoneyFormatter.resolvedCode((fill?.metadata ?? receiptMetadata)?.currency)
+    let currency = typedCurrency ?? MoneyFormatter.resolvedCode((fill?.metadata ?? receiptMetadata)?.currency)
 
     // A receipt that names no currency needs no budget to compare with.
     let answer: BudgetAnswer? = currency == nil ? nil : await lookUp(on: date, fresh: false)
@@ -328,42 +330,50 @@ final class ExpenseFormFields {
     !Self.isBlank(amountText) && amountText != written.amountText
   }
 
-  /// A foreign amount the user typed stays in the currency it was typed in,
-  /// whatever the next receipt is in.
-  private var typedForeignCurrency: String? {
-    isAmountTyped ? foreignCurrency : nil
+  /// An amount the user typed stays in the currency it was typed in, whatever the
+  /// next receipt or the next month's budget is in.
+  private var typedCurrency: String? {
+    isAmountTyped ? fieldCurrency : nil
+  }
+
+  private var receiptCurrency: String? {
+    MoneyFormatter.resolvedCode(receiptMetadata?.currency)
   }
 
   private func settle(_ answer: BudgetAnswer?, isDeclined: Bool = false) {
-    let typedForeign = typedForeignCurrency
+    let typed = typedCurrency
     budgetAnswer = answer
     currencyNote = nil
     didAnswerFail = false
-    guard let currency = typedForeign ?? MoneyFormatter.resolvedCode(receiptMetadata?.currency) else {
-      return useBudgetCurrency()
+    guard let currency = typed ?? receiptCurrency else {
+      return useBudgetCurrency(nil)
     }
     guard case let .known(budgetCode)? = answer else {
-      currencyNote = .unchecked(currency)
-      if typedForeign != nil { return useForeignCurrency(currency) }
+      currencyNote = .unchecked(receiptCurrency ?? currency)
+      if typed != nil { return useForeignCurrency(currency) }
       write("", to: \.amountText, \.amountText)
-      foreignCurrency = nil
+      fieldCurrency = nil
       amountState = .budget
       return
     }
 
-    switch ReceiptCurrencyCheck.resolve(receipt: currency, budget: budgetCode) {
+    // Typed in this budget's currency, only the receipt can be foreign.
+    let typedForeign = typed == budgetCode ? nil : typed
+    switch ReceiptCurrencyCheck.resolve(receipt: typedForeign ?? receiptCurrency, budget: budgetCode) {
     case .same:
-      useBudgetCurrency()
+      useBudgetCurrency(budgetCode)
     case let .noBudget(code):
-      currencyNote = .receipt(code)
-      useBudgetCurrency()
-    case let .askBudgetCurrency(code) where !isDeclined:
+      currencyNote = receiptCurrency.map { .receipt($0) }
+      useBudgetCurrency(code)
+    // The question is about the receipt.
+    case let .askBudgetCurrency(code) where !isDeclined && code == receiptCurrency:
       write("", to: \.amountText, \.amountText)
       amountState = .question(code)
     case let .askBudgetCurrency(code), let .foreign(code):
-      if isBudgetCurrencyChosen || (isAmountTyped && typedForeign == nil && !isReceiptTotal(amountText)) {
+      if typedForeign == nil, isBudgetCurrencyChosen || (isAmountTyped && !isReceiptTotal(amountText)) {
         // Typed in the budget's currency, so there is nothing to convert.
         currencyNote = .enterAmount(receipt: code, budget: budgetCode ?? "")
+        fieldCurrency = budgetCode
         amountState = .budget
       } else {
         write(receiptTotal, to: \.amountText, \.amountText)
@@ -372,9 +382,11 @@ final class ExpenseFormFields {
     }
   }
 
-  private func useBudgetCurrency() {
+  /// Nothing to convert: the amount is in `currency`, the budget's or, without a
+  /// budget, its own.
+  private func useBudgetCurrency(_ currency: String?) {
     write(receiptTotal.isEmpty ? start.amountText : receiptTotal, to: \.amountText, \.amountText)
-    foreignCurrency = nil
+    fieldCurrency = currency
     amountState = .budget
   }
 
@@ -382,7 +394,7 @@ final class ExpenseFormFields {
     let currencies = "\(code) \(budgetCurrency ?? "")"
     if currencies != rateCurrencies { exchangeRateText = "" }
     rateCurrencies = currencies
-    foreignCurrency = code
+    fieldCurrency = code
     amountState = .foreign(code)
   }
 
@@ -394,9 +406,10 @@ final class ExpenseFormFields {
     amountText = ""
     written.amountText = ""
     exchangeRateText = ""
-    foreignCurrency = nil
+    fieldCurrency = budgetCurrency
     amountState = .budget
-    currencyNote = budgetCurrency.map { .enterAmount(receipt: code, budget: $0) } ?? .unchecked(code)
+    let receipt = receiptCurrency ?? code
+    currencyNote = budgetCurrency.map { .enterAmount(receipt: receipt, budget: $0) } ?? .unchecked(receipt)
   }
 
   private func isReceiptTotal(_ text: String) -> Bool {

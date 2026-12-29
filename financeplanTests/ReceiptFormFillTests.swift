@@ -381,6 +381,96 @@ final class ReceiptFormFillTests: XCTestCase {
     XCTAssertEqual(form.savedAmount, .init(amount: 6, foreignAmount: 12, foreignCurrency: "USD", exchangeRate: 0.5))
   }
 
+  /// 12 dollars stay dollars in a month without a budget, and in one whose
+  /// budget is in dollars.
+  func testACorrectedForeignAmountStaysForeignWhenTheMonthMovesAwayAndBack() async throws {
+    for other in [nil, "USD"] as [String?] {
+      let budget = BudgetStub("EUR")
+      if let other { budget.snapshots["2026-11"] = BudgetStub.snapshot("2026-11", other) }
+      let form = try fields(budget)
+      await fill(form, scan(total: 10, currency: "USD"))
+      form.amountText = "12"
+      form.occurredOn = try day(2026, 11, 30)
+      await form.checkBudget()
+      XCTAssertEqual(form.savedAmount, .init(amount: 12), other ?? "no budget")
+      form.occurredOn = try day(2026, 12, 28)
+      await form.checkBudget()
+      XCTAssertEqual(form.amountState, .foreign("USD"), other ?? "no budget")
+      XCTAssertNil(form.savedAmount, other ?? "no budget")
+      form.exchangeRateText = "0.5"
+      XCTAssertEqual(
+        form.savedAmount, .init(amount: 6, foreignAmount: 12, foreignCurrency: "USD", exchangeRate: 0.5), other ?? "no budget"
+      )
+    }
+  }
+
+  func testAnAmountCorrectedInItsOwnCurrencyNeedsARateInAnotherMonth() async throws {
+    // With a dollar budget, and without any budget: the receipt says what the amount is in.
+    for own in ["USD", nil] as [String?] {
+      let budget = BudgetStub(own)
+      budget.snapshots["2026-11"] = BudgetStub.snapshot("2026-11", "EUR")
+      let form = try fields(budget)
+      await fill(form, scan(total: 10, currency: "USD"))
+      form.amountText = "12"
+      XCTAssertEqual(form.savedAmount, .init(amount: 12), own ?? "no budget")
+      form.occurredOn = try day(2026, 11, 30)
+      await form.checkBudget()
+      XCTAssertEqual(form.amountState, .foreign("USD"), own ?? "no budget")
+      XCTAssertEqual(form.amountText, "12", own ?? "no budget")
+      XCTAssertNil(form.savedAmount, own ?? "no budget")
+    }
+  }
+
+  func testACorrectedAmountStaysInItsCurrencyWhenTheOtherBudgetIsUnknown() async throws {
+    let budget = BudgetStub("USD")
+    let form = try fields(budget)
+    await fill(form, scan(total: 10, currency: "USD"))
+    form.amountText = "12"
+    budget.loadError = URLError(.timedOut)
+    form.occurredOn = try day(2026, 11, 30)
+    await form.checkBudget()
+    XCTAssertEqual(form.amountState, .foreign("USD"))
+    XCTAssertNil(form.savedAmount)
+  }
+
+  /// "Enter the amount in EUR instead" makes the amount euros, not whatever the
+  /// next month's budget is in.
+  func testAnAmountEnteredInTheBudgetCurrencyKeepsThatCurrency() async throws {
+    let budget = BudgetStub("EUR")
+    budget.snapshots["2026-10"] = BudgetStub.snapshot("2026-10", "USD")
+    budget.snapshots["2026-11"] = BudgetStub.snapshot("2026-11", "GBP")
+    let form = try fields(budget)
+    await fill(form, scan(total: 10, currency: "USD"))
+    form.enterAmountInBudgetCurrency()
+    form.amountText = "9"
+    form.occurredOn = try day(2026, 11, 30)
+    await form.checkBudget()
+    XCTAssertEqual(form.amountState, .foreign("EUR"))
+    XCTAssertNil(form.savedAmount)
+    // The receipt is in dollars, so nothing asks whether this budget is in euros.
+    form.occurredOn = try day(2026, 10, 30)
+    await form.checkBudget()
+    XCTAssertEqual(form.amountState, .foreign("EUR"))
+    // Without a budget the note is still about the receipt.
+    form.occurredOn = try day(2026, 9, 30)
+    await form.checkBudget()
+    XCTAssertEqual(form.currencyNote, .receipt("USD"))
+    form.occurredOn = try day(2026, 12, 28)
+    await form.checkBudget()
+    XCTAssertEqual(form.savedAmount, .init(amount: 9))
+    XCTAssertEqual(form.currencyNote, .enterAmount(receipt: "USD", budget: "EUR"))
+  }
+
+  func testAnAmountTypedWithoutAScanNeedsNoRate() async throws {
+    let budget = BudgetStub("USD")
+    budget.snapshots["2026-11"] = BudgetStub.snapshot("2026-11", "EUR")
+    let form = try fields(budget)
+    form.amountText = "12"
+    form.occurredOn = try day(2026, 11, 30)
+    await form.checkBudget()
+    XCTAssertEqual(form.savedAmount, .init(amount: 12))
+  }
+
   func testMovingToAnotherMonthChecksItsBudget() async throws {
     let budget = BudgetStub("EUR")
     budget.snapshots["2026-11"] = BudgetStub.snapshot("2026-11", "GBP")
@@ -424,6 +514,27 @@ final class ReceiptFormFillTests: XCTestCase {
     XCTAssertNil(form.savedAmount)
     await form.checkBudget()
     XCTAssertEqual(form.amountState, .foreign("EUR"))
+  }
+
+  /// The lookup is for the receipt's month until the user picks another day.
+  func testPickingADayDuringTheLookupChecksThatDaysBudget() async throws {
+    let budget = BudgetStub("EUR")
+    budget.snapshots["2026-11"] = BudgetStub.snapshot("2026-11", "GBP")
+    let form = try fields(budget)
+    budget.hold = true
+    let first = Task { await fill(form, scan(currency: "GBP", date: "2026-11-03")) }
+    try await budget.waitForLookup()
+    // The month the form already shows.
+    form.occurredOn = try day(2026, 12, 21)
+    budget.hold = false
+    await form.checkBudget()
+    budget.release()
+    await first.value
+    XCTAssertEqual(form.occurredOn, try day(2026, 12, 21))
+    XCTAssertEqual(form.title, "Shop")
+    XCTAssertEqual(form.amountState, .foreign("GBP"))
+    XCTAssertEqual(form.budgetCurrency, "EUR")
+    XCTAssertNil(form.savedAmount)
   }
 
   func testAReplacedScanIsDropped() async throws {
