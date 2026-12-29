@@ -65,7 +65,7 @@ In this order. Each is its own branch from `main`.
 
 - [x] **Merge the scan** (#203). A push to `main` uploads a build to TestFlight.
 - [ ] **Try it on a real iPhone** with the list above.
-- [ ] **Currency choice in "Adjust monthly budget".** A wrong "Yes" to "Is your budget in EUR?" cannot be undone on the iPhone yet; the website already can. Rules: amounts are never converted and the form says so; send the currency only when the user changed it; look the budget up again before every save and save nothing if it changed meanwhile, because the server's `POST` replaces an existing month's settings. Plan: `2026-12-29-budget-currency-choice.md`. Ships in the same version as the scan.
+- [ ] **Currency choice in "Adjust monthly budget".** The code is complete on `feat/ios-budget-currency`, with unit tests; it has not been looked at in the simulator yet. Until it is merged, a wrong "Yes" to "Is your budget in EUR?" cannot be undone on the iPhone; the website already can. Rules: amounts are never converted and the form says so; send the currency only when the user changed it; look the budget up again before every save and save nothing if it changed meanwhile, because the server's `POST` replaces an existing month's settings. Plan: `2026-12-29-budget-currency-choice.md`. Ships in the same version as the scan.
 - [ ] **Clean-up when a session ends.** Files, steps and tests are in the private docs repository: `2026-12-29-ios-session-end-cleanup.md`.
 - [ ] **The new look for Markets.** The mockups are approved. First add the new style to `DESIGN.md`, then write the plan.
 - [ ] **Update the Android notes** (`android/DS2-INPUTS.md`, "2.1 features") with what shipped. Android waits for it.
