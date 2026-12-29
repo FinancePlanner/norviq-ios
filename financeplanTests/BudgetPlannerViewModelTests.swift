@@ -428,6 +428,27 @@ final class BudgetPlannerViewModelTests: XCTestCase {
     XCTAssertNil(viewModel.knownBudgetCurrency(on: march))
   }
 
+  /// Only scans must not rely on it any more: the log has nothing better.
+  @MainActor
+  func testAfterAFailedCurrencyChangeTheLogKeepsTheLastKnownCurrency() async throws {
+    let mock = BudgetPlannerServiceMock()
+    let viewModel = await plannerWithoutAMarchBudget(mock)
+    viewModel.selectMonth(makeMonth(2026, 4))
+    do {
+      _ = try await viewModel.changeBudgetCurrency(on: makeDate(2026, 3, 20), to: "EUR")
+      XCTFail("The change was reported as saved")
+    } catch {}
+    let may = makeDate(2026, 5, 2)
+    let lunch = BudgetActivity(title: "Lunch", amount: 12, pillar: .fun, occurredOn: may)
+    XCTAssertEqual(viewModel.currencyCode(for: lunch), "USD")
+    XCTAssertNil(viewModel.knownBudgetCurrency(on: may))
+    // It had been saved. A reload settles it.
+    mock.snapshotsResult = .success([makeSnapshot(currency: "EUR", month: "2026-05-01"), makeSnapshot(currency: "GBP")])
+    await viewModel.load(force: true)
+    XCTAssertEqual(viewModel.knownBudgetCurrency(on: may), "EUR")
+    XCTAssertEqual(viewModel.currencyCode(for: lunch), "EUR")
+  }
+
   // MARK: - Link to plan
 
   /// Plan items belong to one month's budget.
@@ -498,7 +519,7 @@ final class BudgetPlannerViewModelTests: XCTestCase {
 
   private func makeSnapshot(currency: String, month: String = "2026-04-01") -> BudgetSnapshotResponse {
     BudgetSnapshotResponse(
-      id: "6CC8C5FE-39A5-4E53-94B4-4BE6A7A66A7D", monthStart: month, netSalary: 3100,
+      id: "6CC8C5FE-39A5-4E53-94B4-4BE6A7\(month.prefix(7).replacing("-", with: ""))", monthStart: month, netSalary: 3100,
       targetShares: ["pets": 1], currencyCode: currency
     )
   }

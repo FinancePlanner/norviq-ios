@@ -27,8 +27,9 @@ final class ExpenseFormFields {
   enum CurrencyNote: Equatable {
     case receipt(String)
     case enterAmount(receipt: String, budget: String)
-    /// The budget's currency could not be found out.
-    case unchecked(String)
+    /// The budget's currency could not be found out. Nil when the receipt does
+    /// not say what it is in.
+    case unchecked(String?)
   }
 
   /// What is sent when the form is saved.
@@ -182,9 +183,8 @@ final class ExpenseFormFields {
   /// The currency of the number in the amount field, as of the last check. Nil
   /// before the first one, and when it was not found out.
   @ObservationIgnored private var fieldCurrency: String?
-  /// Set when there is no budget at all, where only the receipt's currency is
-  /// named: a number typed there that differs from this amount is in it.
-  @ObservationIgnored private var withoutBudget: (amountText: String, currency: String)?
+  /// What the server said about months the planner does not know. By month.
+  @ObservationIgnored private var lookedUpCurrencies: [DateComponents: String] = [:]
   /// The date the form showed when the amount was entered.
   @ObservationIgnored private var amountDate: Date
   /// What budgets were in before a "Yes" that failed, after which the planner
@@ -273,11 +273,14 @@ final class ExpenseFormFields {
     let run = run
     let fill = pendingScan.map { ReceiptFormFill($0.scan, budgetCurrency: nil, locale: locale) }
     let date = isDateChosen ? currentDate : fill?.occurredOn ?? currentDate
-    let currency = typedCurrency ?? startCurrency(ifNoTotalIn: fill?.amountText ?? receiptTotal)
+    let total = fill?.amountText ?? receiptTotal
+    let isKnown = await lookUpEnteredCurrency(ifNoTotalIn: total, unlessIn: date)
+    guard run == self.run else { return }
+    let currency = typedCurrency ?? startCurrency(ifNoTotalIn: total)
       ?? MoneyFormatter.resolvedCode((fill?.metadata ?? receiptMetadata)?.currency)
 
     // Without any currency there is nothing to compare the budget with.
-    let answer: BudgetAnswer? = currency == nil ? nil : await lookUp(on: date, fresh: false)
+    let answer: BudgetAnswer? = !isKnown ? .unavailable : currency == nil ? nil : await lookUp(on: date, fresh: false)
     guard run == self.run else { return }
     // The form went away or shows the camera again, and calls again when it is back.
     guard !Task.isCancelled else { return }
@@ -287,6 +290,20 @@ final class ExpenseFormFields {
       pendingScan = nil
     }
     settle(answer)
+  }
+
+  /// An amount typed in another month, or that the form was opened with, can be
+  /// in another currency. The planner does not know it when that month has no
+  /// budget. False when it could not be found out.
+  private func lookUpEnteredCurrency(ifNoTotalIn total: String, unlessIn date: Date) async -> Bool {
+    let isStart = isStartAmount(ifNoTotalIn: total)
+    guard isAmountTyped || isStart, typedCurrency ?? startCurrency(ifNoTotalIn: total) == nil else { return true }
+    let enteredOn = isStart ? startDate : amountDate
+    let month = Self.month(of: enteredOn)
+    guard month != Self.month(of: date) else { return true }
+    guard case let .known(code) = await lookUp(on: enteredOn, fresh: false) else { return false }
+    lookedUpCurrencies[month] = code
+    return true
   }
 
   private func lookUp(on date: Date, fresh: Bool) async -> BudgetAnswer {
@@ -354,18 +371,17 @@ final class ExpenseFormFields {
   /// next receipt or the next month's budget is in. Typed before the first scan,
   /// that is the budget's of the month the form showed. Nil when unknown.
   private var typedCurrency: String? {
-    isAmountTyped ? currencyTypedWithoutBudget ?? fieldCurrency
+    isAmountTyped ? fieldCurrency
       ?? (isTypedAfterFailure ? budgetCurrency(on: amountDate) : enteredCurrency(on: amountDate)) : nil
-  }
-
-  private var currencyTypedWithoutBudget: String? {
-    guard let withoutBudget, !isSameNumber(amountText, withoutBudget.amountText) else { return nil }
-    return withoutBudget.currency
   }
 
   /// The amount the form was opened with comes back when a receipt has no total.
   private func startCurrency(ifNoTotalIn total: String) -> String? {
-    total.isEmpty && !Self.isBlank(start.amountText) && !isAmountTyped ? enteredCurrency(on: startDate) : nil
+    isStartAmount(ifNoTotalIn: total) ? enteredCurrency(on: startDate) : nil
+  }
+
+  private func isStartAmount(ifNoTotalIn total: String) -> Bool {
+    total.isEmpty && !Self.isBlank(start.amountText) && !isAmountTyped
   }
 
   /// The currency of an amount entered under the budget of that month. In the
@@ -376,7 +392,7 @@ final class ExpenseFormFields {
   }
 
   private func budgetCurrency(on date: Date) -> String? {
-    MoneyFormatter.resolvedCode(budget.knownBudgetCurrency(on: date))
+    MoneyFormatter.resolvedCode(budget.knownBudgetCurrency(on: date)) ?? lookedUpCurrencies[Self.month(of: date)]
   }
 
   private var receiptCurrency: String? {
@@ -385,21 +401,19 @@ final class ExpenseFormFields {
 
   private func settle(_ answer: BudgetAnswer?, isDeclined: Bool = false) {
     let typed = typedCurrency
-    if currencyTypedWithoutBudget != nil { fieldCurrency = typed }
-    withoutBudget = nil
     budgetAnswer = answer
     currencyNote = nil
     didAnswerFail = false
-    guard let currency = typed ?? receiptCurrency else {
-      return useBudgetCurrency(nil)
-    }
-    guard case let .known(budgetCode)? = answer else {
-      currencyNote = .unchecked(receiptCurrency ?? currency)
-      if typed != nil { return useForeignCurrency(currency) }
+    if answer == .unavailable {
+      currencyNote = .unchecked(receiptCurrency)
+      if let typed { return useForeignCurrency(typed) }
       write("", to: \.amountText, \.amountText)
       fieldCurrency = nil
       amountState = .budget
       return
+    }
+    guard case let .known(budgetCode)? = answer, typed != nil || receiptCurrency != nil else {
+      return useBudgetCurrency(nil)
     }
 
     // Typed in this budget's currency, only the receipt can be foreign.
@@ -410,7 +424,6 @@ final class ExpenseFormFields {
     case let .noBudget(code):
       currencyNote = receiptCurrency.map { .receipt($0) }
       useBudgetCurrency(code)
-      withoutBudget = receiptCurrency.map { (amountText, $0) }
     // The question is about the receipt.
     case let .askBudgetCurrency(code) where !isDeclined && code == receiptCurrency:
       write("", to: \.amountText, \.amountText)
@@ -466,12 +479,8 @@ final class ExpenseFormFields {
   }
 
   private func isReceiptTotal(_ text: String) -> Bool {
-    isSameNumber(text, receiptTotal)
-  }
-
-  private func isSameNumber(_ text: String, _ other: String) -> Bool {
     guard let number = MoneyInputParser.parse(text, locale: locale) else { return false }
-    return MoneyInputParser.parse(other, locale: locale) == number
+    return MoneyInputParser.parse(receiptTotal, locale: locale) == number
   }
 
   // MARK: - "Is your budget in EUR?"
@@ -482,13 +491,17 @@ final class ExpenseFormFields {
     let run = run
     // Without a budget in this month another month's is changed.
     let before = [currentDate, amountDate, startDate].map { ($0, budgetCurrency(on: $0)) }
+    lookedUpCurrencies = [:]
     isAnswering = true
     didAnswerFail = false
     do {
       let now = try await budget.changeBudgetCurrency(on: currentDate, to: code)
       guard run == self.run else { return }
+      // The amount can be from a month whose budget has not changed.
+      let isKnown = await lookUpEnteredCurrency(ifNoTotalIn: receiptTotal, unlessIn: currentDate)
+      guard run == self.run else { return }
       isAnswering = false
-      settle(.known(MoneyFormatter.resolvedCode(now)))
+      settle(isKnown ? .known(MoneyFormatter.resolvedCode(now)) : .unavailable)
     } catch {
       for case let (date, code?) in before where budgetCurrency(on: date) == nil {
         currenciesBeforeFailure[Self.month(of: date)] = code

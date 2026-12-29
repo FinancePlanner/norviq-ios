@@ -85,8 +85,10 @@ struct ExpenseCurrencyRow: View {
       Text("This receipt is in \(currency).")
     case let .enterAmount(receipt, budget):
       Text("This receipt is in \(receipt). Enter the amount in \(budget).")
-    case let .unchecked(currency):
+    case let .unchecked(currency?):
       Text("This receipt is in \(currency). We couldn’t check your budget’s currency, so enter the amount yourself.")
+    case .unchecked(nil):
+      Text("We couldn’t check your budget’s currency, so enter the amount yourself.")
     }
   }
 
