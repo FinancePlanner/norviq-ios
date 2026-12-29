@@ -227,7 +227,9 @@ final class UnreadableNumberTests: XCTestCase {
       ReceiptExpenseLine(title: " ", amount: "3", pillar: .fundamentals, externalId: nil)
     ] {
       let session = CountingSession()
-      let viewModel = ReceiptBatchImportViewModel(client: ReceiptsHTTPClient(baseURL: Self.stubURL, session: session))
+      let viewModel = ReceiptBatchImportViewModel(
+        client: ReceiptsHTTPClient(baseURL: Self.stubURL, session: session), budget: NoBudgets()
+      )
       let bread = ReceiptExpenseLine(title: "Bread", amount: "2", pillar: .fundamentals, externalId: nil)
       viewModel.entries = [ReceiptBatchEntry(merchant: "Shop", lines: [bread, line])]
       await viewModel.commit()
@@ -408,6 +410,13 @@ private extension RecurringTemplateResponse {
   static func amount(_ amount: Double) -> RecurringTemplateResponse {
     RecurringTemplateResponse(id: "t1", title: "Rent", amount: amount, pillar: .fundamentals, frequency: .monthly)
   }
+}
+
+@MainActor
+private struct NoBudgets: ReceiptBudgetProviding {
+  func knownBudgetCurrency(on _: Date) -> String? { nil }
+  func lookUpBudgetCurrency(on _: Date, fresh _: Bool) async throws -> String? { nil }
+  func changeBudgetCurrency(on _: Date, to _: String) async throws -> String? { nil }
 }
 
 /// Counts requests and answers none.

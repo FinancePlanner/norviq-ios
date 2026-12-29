@@ -214,7 +214,9 @@ struct ExpensesPlannerScreen: View {
       }
       .sheet(item: $recordSpendEntry, onDismiss: resetRecordSpendInitialPillar, content: recordSpendSheet)
       .sheet(isPresented: $isReceiptBatchPresented) {
-        ReceiptBatchImportSheet {
+        ReceiptBatchImportSheet(
+          budget: viewModel, pillars: viewModel.selectedMonthPillars, categories: viewModel.categories
+        ) {
           // force: the expenses were written server-side by the import
           // endpoint, so a cached month would not show them.
           await viewModel.load(force: true)

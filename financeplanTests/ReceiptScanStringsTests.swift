@@ -3,7 +3,7 @@ import XCTest
 
 @testable import financeplan
 
-/// Every text of the receipt scanner and of the forms it fills in has a pt-PT
+/// Every text of the receipt scanners and of the forms they fill in has a pt-PT
 /// translation. The texts are read from the sources, so a new one can't slip
 /// through.
 @MainActor
@@ -14,6 +14,8 @@ final class ReceiptScanStringsTests: XCTestCase {
     "Features/Receipts/ReceiptScannerView.swift",
     "Features/Receipts/ReceiptFormFill.swift",
     "Features/Receipts/ExpenseFormViews.swift",
+    "Features/Receipts/ReceiptBatchImportSheet.swift",
+    "Features/Receipts/ReceiptBatchImportViewModel.swift",
     "Features/Home/HomeQuickExpenseSheet.swift"
   ]
 
@@ -26,6 +28,15 @@ final class ReceiptScanStringsTests: XCTestCase {
     return Set(code.replacing(interpolation, with: "§").matches(of: literal).map { String($0.1) })
   }
 
+  /// One text, or one for each number: both have to be there.
+  private static func isTranslated(_ localization: [String: Any]?) -> Bool {
+    func hasText(_ entry: [String: Any]?) -> Bool { (entry?["stringUnit"] as? [String: Any])?["value"] is String }
+    guard let plural = (localization?["variations"] as? [String: Any])?["plural"] as? [String: [String: Any]] else {
+      return hasText(localization)
+    }
+    return hasText(plural["one"]) && hasText(plural["other"])
+  }
+
   func testEveryScanTextHasPortuguese() throws {
     let repo = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     let catalogData = try Data(contentsOf: repo.appending(path: "financeplan/Localizable.xcstrings"))
@@ -33,7 +44,7 @@ final class ReceiptScanStringsTests: XCTestCase {
     let strings = try XCTUnwrap(catalog["strings"] as? [String: [String: Any]])
     let translated = strings.filter { _, entry in
       let portuguese = (entry["localizations"] as? [String: Any])?["pt-PT"] as? [String: Any]
-      return (portuguese?["stringUnit"] as? [String: Any])?["value"] is String
+      return Self.isTranslated(portuguese)
     }
     let keys = Set(translated.keys.map(CadenceStringsTests.normalized))
 

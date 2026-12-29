@@ -1,0 +1,563 @@
+import Foundation
+import StockPlanShared
+import XCTest
+
+@testable import financeplan
+
+/// Several receipts at once: what each expense is saved with, and in which
+/// currency. Amounts on screen stay in the receipt's currency, and are
+/// converted once, when they are sent.
+@MainActor
+final class ReceiptBatchImportViewModelTests: XCTestCase {
+  nonisolated deinit {}
+
+  private let english = Locale(identifier: "en_US")
+  private let portuguese = Locale(identifier: "pt_PT")
+  private let snacks = ExpenseCategoryResponse(id: "c1", name: "Snacks", pillar: .fun)
+  private let other = ExpenseCategoryResponse(id: "c2", name: "Other")
+  private let past = ReceiptSuggestion(pillar: .fun, categoryId: "c1", categoryName: "Snacks", basis: "history")
+
+  private func draft(
+    _ merchant: String? = "Shop", total: Double? = 12.5, currency: String? = "EUR", date: String? = "2026-12-01",
+    taxId: String? = nil, items: [ReceiptLineItem] = []
+  ) -> ReceiptDraft {
+    ReceiptDraft(
+      merchant: merchant, total: total, currency: currency, date: date, taxId: taxId, lineItems: items,
+      confidence: 1, source: .ocr, rawPayload: "B:999999990"
+    )
+  }
+
+  /// A model that has read these receipts and checked their budgets.
+  private func model(
+    _ drafts: [ReceiptDraft], budget: BudgetStub, server: ServerStub = ServerStub(), suggestion: ReceiptSuggestion? = nil,
+    pillars: [BudgetPillar] = BudgetPillar.allCases, locale: Locale? = nil, timeZone: TimeZone = .current, now: Date = .now
+  ) async -> ReceiptBatchImportViewModel {
+    server.results = drafts.map { ReceiptDraftResponse(recognized: true, draft: $0, suggestion: suggestion) }
+    let model = ReceiptBatchImportViewModel(
+      client: server, budget: budget, pillars: pillars, categories: [snacks, other], locale: locale ?? english,
+      timeZone: timeZone, now: { now }
+    )
+    await model.scan([ScreenshotUploadImage(data: Data("photo".utf8))])
+    await model.checkBudgets()
+    XCTAssertEqual(model.entries.count, drafts.count)
+    return model
+  }
+
+  private func day(_ year: Int, _ month: Int, _ day: Int, hour: Int = 12, in zone: TimeZone = .current) throws -> Date {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = zone
+    return try XCTUnwrap(calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour)))
+  }
+
+  // MARK: - Identity
+
+  func testIdentity() {
+    XCTAssertEqual(ReceiptBatchImportViewModel.identity(for: draft(taxId: "500000001")), "500000001|2026-12-01|12.5")
+    XCTAssertEqual(ReceiptBatchImportViewModel.identity(for: draft(" Corner SHOP ")), "corner shop|2026-12-01|12.5")
+    XCTAssertEqual(ReceiptBatchImportViewModel.identity(for: draft(taxId: " ")), "shop|2026-12-01|12.5")
+    XCTAssertNil(ReceiptBatchImportViewModel.identity(for: draft(nil)))
+    XCTAssertNil(ReceiptBatchImportViewModel.identity(for: draft("  ", taxId: "")))
+  }
+
+  func testTwoReceiptsWithoutTaxIDBothCommit() async {
+    let server = ServerStub()
+    let model = await model([draft("Bakery"), draft("Butcher")], budget: BudgetStub(["2026-12": "EUR"]), server: server)
+    await model.commit()
+    let ids = server.sent.compactMap(\.externalId)
+    XCTAssertEqual(ids, ["bakery|2026-12-01|12.5", "butcher|2026-12-01|12.5"])
+    XCTAssertTrue(model.didCommit)
+  }
+
+  /// The identity is the receipt's, whatever the user changes before adding it.
+  func testAnEditedReceiptKeepsItsIdentity() async throws {
+    let server = ServerStub()
+    let model = await model([draft(taxId: "500000001")], budget: BudgetStub(["2026-12": "EUR"]), server: server)
+    model.entries[0].occurredOn = try day(2026, 12, 3)
+    model.entries[0].lines[0].title = "Lunch"
+    model.entries[0].lines[0].amount = "11"
+    await model.commit()
+    XCTAssertEqual(server.sent.map(\.externalId), ["500000001|2026-12-01|12.5"])
+    XCTAssertEqual(server.sent.map(\.expense.amount), [11])
+  }
+
+  // MARK: - Pillar and category
+
+  private let items = [ReceiptLineItem(description: "Milk", amount: 2.5), ReceiptLineItem(description: "TV", amount: 10)]
+
+  func testSuggestionAppliesToEveryLine() async {
+    let server = ServerStub()
+    let model = await model(
+      [draft(items: items)], budget: BudgetStub(["2026-12": "EUR"]), server: server, suggestion: past
+    )
+    XCTAssertEqual(model.entries[0].lines.map(\.pillar), [.fun, .fun])
+    XCTAssertEqual(model.entries[0].lines.map(\.categoryId), ["c1", "c1"])
+
+    model.entries[0].lines[1].setPillar(.futureYou, categories: model.categories)
+    model.entries[0].lines[1].categoryId = "c2"
+    await model.commit()
+    XCTAssertEqual(server.sent.map(\.expense.pillar), [.fun, .futureYou])
+    XCTAssertEqual(server.sent.map(\.expense.categoryId), ["c1", "c2"])
+    XCTAssertEqual(server.sent.map(\.expense.title), ["Milk", "TV"])
+  }
+
+  func testASuggestionThatCannotBeShownIsIgnored() async {
+    let budget = BudgetStub(["2026-12": "EUR"])
+    let pets = await model(
+      [draft()], budget: budget, suggestion: ReceiptSuggestion(pillar: "petCare", categoryId: "c2", basis: "history")
+    )
+    XCTAssertEqual(pets.entries[0].lines[0].pillar, .fundamentals)
+    XCTAssertNil(pets.entries[0].lines[0].categoryId)
+
+    // The category is of another pillar, or was deleted.
+    for id in ["c1", "gone"] {
+      let model = await model(
+        [draft()], budget: budget, suggestion: ReceiptSuggestion(pillar: .futureYou, categoryId: id, basis: "model")
+      )
+      XCTAssertEqual(model.entries[0].lines[0].pillar, .futureYou)
+      XCTAssertNil(model.entries[0].lines[0].categoryId, id)
+    }
+  }
+
+  func testChangingThePillarClearsACategoryThatNoLongerFits() {
+    var line = ReceiptExpenseLine(title: "Milk", amount: "2", pillar: .fun, categoryId: "c1", externalId: nil)
+    XCTAssertEqual([snacks, other].fitting(.fun).map(\.id), ["c1", "c2"])
+    XCTAssertEqual([snacks, other].fitting(.fundamentals).map(\.id), ["c2"])
+    line.setPillar(.fundamentals, categories: [snacks, other])
+    XCTAssertNil(line.categoryId)
+    line.categoryId = "c2"
+    line.setPillar(.futureYou, categories: [snacks, other])
+    XCTAssertEqual(line.categoryId, "c2")
+  }
+
+  // MARK: - Date
+
+  func testEditedDateIsCommitted() async throws {
+    let server = ServerStub()
+    let model = await model([draft()], budget: BudgetStub(["2026-12": "EUR"]), server: server)
+    XCTAssertEqual(model.entries[0].occurredOn, try day(2026, 12, 1))
+    model.entries[0].occurredOn = try day(2026, 12, 9)
+    await model.commit()
+    XCTAssertEqual(server.sent.map(\.expense.occurredOn), ["2026-12-09"])
+    XCTAssertEqual(server.sent.first?.expense.receiptMetadata?.issuedOn, "2026-12-01")
+  }
+
+  func testAReceiptWithoutADateIsToday() async throws {
+    let server = ServerStub()
+    let now = try day(2026, 12, 29)
+    let model = await model(
+      [draft(date: nil), draft("B", date: "01/12/26")], budget: BudgetStub(["2026-12": "EUR"]), server: server, now: now
+    )
+    XCTAssertEqual(model.entries.map(\.occurredOn), [now, now])
+    await model.commit()
+    XCTAssertEqual(server.sent.map(\.expense.occurredOn), ["2026-12-29", "2026-12-29"])
+  }
+
+  func testDatesInSaoPaulo() async throws {
+    let zone = try XCTUnwrap(TimeZone(identifier: "America/Sao_Paulo"))
+    let server = ServerStub()
+    // 23:00 on the 31st there is the 1st of January in UTC.
+    let now = try day(2026, 12, 31, hour: 23, in: zone)
+    let model = await model(
+      [draft(date: "2026-12-28"), draft("B", date: nil)], budget: BudgetStub(["2026-12": "EUR"], timeZone: zone),
+      server: server, timeZone: zone, now: now
+    )
+    XCTAssertEqual(model.entries[0].occurredOn, try day(2026, 12, 28, in: zone))
+    await model.commit()
+    XCTAssertEqual(server.sent.map(\.expense.occurredOn), ["2026-12-28", "2026-12-31"])
+  }
+
+  // MARK: - "Is your budget in EUR?"
+
+  func testUSDBudgetIsAskedOnce() async {
+    let budget = BudgetStub(["2026-11": "USD", "2026-12": "USD"])
+    let server = ServerStub()
+    let model = await model(
+      [draft("A"), draft("B"), draft("C", date: "2026-11-20"), draft("D", currency: "USD")], budget: budget, server: server
+    )
+    XCTAssertEqual(model.question, "EUR")
+    await model.commit()
+    XCTAssertNotNil(model.errorMessage)
+    XCTAssertEqual(server.commits, 0)
+
+    await model.confirmBudgetCurrency()
+    XCTAssertNil(model.question)
+    XCTAssertEqual(budget.changes, ["2026-12 EUR", "2026-11 EUR"])
+    // The dollars are foreign now.
+    XCTAssertEqual(model.entries.map(\.foreignCurrency), [nil, nil, nil, "USD"])
+    model.entries[3].exchangeRateText = "0.9"
+    await model.commit()
+    XCTAssertEqual(server.sent.map(\.expense.amount), [12.5, 12.5, 12.5, 11.25])
+    XCTAssertEqual(server.sent.map(\.expense.foreignCurrency), [nil, nil, nil, "USD"])
+  }
+
+  /// Not before all months are known, or it would come back for the last one.
+  func testTheQuestionWaitsForEveryMonth() async throws {
+    let budget = BudgetStub(["2026-11": "USD", "2026-12": "USD"])
+    let model = await model([draft("A"), draft("B")], budget: budget)
+    model.entries[1].occurredOn = try day(2026, 11, 5)
+    XCTAssertNil(model.question)
+    await model.checkBudgets()
+    XCTAssertEqual(model.question, "EUR")
+    XCTAssertEqual(model.questionMonths.count, 2)
+  }
+
+  func testNoMakesTheReceiptsForeign() async throws {
+    let budget = BudgetStub(["2026-11": "USD", "2026-12": "USD"])
+    let server = ServerStub()
+    let model = await model([draft("A", total: 10), draft("B", total: 20)], budget: budget, server: server)
+    await model.declineBudgetCurrency()
+    XCTAssertNil(model.question)
+    XCTAssertEqual(budget.changes, [])
+    XCTAssertEqual(model.entries.map(\.foreignCurrency), ["EUR", "EUR"])
+
+    // The answer holds for another month of the batch.
+    model.entries[1].occurredOn = try day(2026, 11, 5)
+    await model.checkBudgets()
+    XCTAssertNil(model.question)
+
+    model.entries[0].exchangeRateText = "1.1"
+    await model.commit()
+    XCTAssertEqual(server.commits, 0)
+    model.entries[1].exchangeRateText = "1.2"
+    await model.commit()
+    XCTAssertEqual(server.sent.map(\.expense.amount), [11, 24])
+    XCTAssertEqual(server.sent.map(\.expense.foreignAmount), [10, 20])
+  }
+
+  /// A Yes changes the months it was asked about. Another one is asked about first.
+  func testAYesIsNotForMonthsThatCameLater() async throws {
+    let budget = BudgetStub(["2026-11": "USD", "2026-12": "USD"])
+    let model = await model([draft()], budget: budget)
+    await model.confirmBudgetCurrency()
+    model.entries[0].occurredOn = try day(2026, 11, 5)
+    await model.checkBudgets()
+    XCTAssertEqual(model.question, "EUR")
+    XCTAssertEqual(budget.changes, ["2026-12 EUR"])
+  }
+
+  func testAFailedYesKeepsTheQuestionOpen() async {
+    let budget = BudgetStub(["2026-11": "USD", "2026-12": "USD"])
+    let server = ServerStub()
+    let model = await model([draft("A"), draft("B", date: "2026-11-20")], budget: budget, server: server)
+    budget.failingMonth = "2026-11"
+    await model.confirmBudgetCurrency()
+    XCTAssertEqual(model.question, "EUR")
+    XCTAssertTrue(model.didAnswerFail)
+    // December was changed, and the sheet says so.
+    XCTAssertEqual(model.changedMonths.count, 1)
+    XCTAssertEqual(budget.currencies["2026-12"], "EUR")
+    await model.commit()
+    XCTAssertEqual(server.commits, 0)
+
+    budget.failingMonth = nil
+    await model.confirmBudgetCurrency()
+    XCTAssertNil(model.question)
+    XCTAssertFalse(model.didAnswerFail)
+    XCTAssertEqual(model.changedMonths, [])
+    XCTAssertEqual(budget.changes, ["2026-12 EUR", "2026-11 EUR", "2026-11 EUR"])
+    await model.commit()
+    XCTAssertEqual(server.sent.map(\.expense.amount), [12.5, 12.5])
+    XCTAssertEqual(server.sent.map(\.expense.foreignCurrency), [nil, nil])
+  }
+
+  /// The change can have been saved although its answer never came.
+  func testNoAfterAFailedYesLooksAgain() async {
+    let budget = BudgetStub(["2026-12": "USD"])
+    let model = await model([draft()], budget: budget)
+    budget.failingMonth = "2026-12"
+    budget.savesFailedChange = true
+    await model.confirmBudgetCurrency()
+    XCTAssertEqual(model.question, "EUR")
+    await model.declineBudgetCurrency()
+    XCTAssertEqual(budget.lookups.last, "2026-12 fresh")
+    XCTAssertNil(model.question)
+    XCTAssertNil(model.entries[0].foreignCurrency)
+  }
+
+  /// Also for a receipt the question was not about.
+  func testCommitLooksAgainAfterAFailedYes() async {
+    let budget = BudgetStub(["2026-12": "USD"])
+    let server = ServerStub()
+    let model = await model([draft("A"), draft("B", currency: "USD")], budget: budget, server: server)
+    budget.failingMonth = "2026-12"
+    budget.savesFailedChange = true
+    await model.confirmBudgetCurrency()
+    model.entries[0].lines[0].isIncluded = false
+    await model.commit()
+    XCTAssertEqual(server.commits, 0, "Dollars were sent to a budget in euros")
+    XCTAssertEqual(model.entries[1].foreignCurrency, "USD")
+  }
+
+  func testADeselectedReceiptAsksNothing() async {
+    let budget = BudgetStub(["2026-11": "USD", "2026-12": "EUR"])
+    let server = ServerStub()
+    let model = await model([draft("A", date: "2026-11-20"), draft("B")], budget: budget, server: server)
+    XCTAssertEqual(model.question, "EUR")
+    model.entries[0].lines[0].isIncluded = false
+    XCTAssertNil(model.question)
+    await model.commit()
+    XCTAssertEqual(server.sent.map(\.expense.title), ["B"])
+    XCTAssertEqual(budget.changes, [])
+  }
+
+  // MARK: - Receipts in another currency
+
+  func testForeignReceiptNeedsRate() async {
+    let server = ServerStub()
+    let model = await model([draft(total: 10, currency: "USD")], budget: BudgetStub(["2026-12": "EUR"]), server: server)
+    XCTAssertEqual(model.entries[0].foreignCurrency, "USD")
+    for text in ["", "0", "-1", "abc"] {
+      model.entries[0].exchangeRateText = text
+      await model.commit()
+      XCTAssertNotNil(model.errorMessage, text)
+      XCTAssertEqual(server.commits, 0, text)
+    }
+    model.entries[0].exchangeRateText = "0.9"
+    XCTAssertEqual(model.convertedTotal(of: model.entries[0]), 9)
+    await model.commit()
+    let expense = server.sent.first?.expense
+    XCTAssertEqual(expense?.amount, 9)
+    XCTAssertEqual(expense?.foreignAmount, 10)
+    XCTAssertEqual(expense?.foreignCurrency, "USD")
+    XCTAssertEqual(expense?.exchangeRate, 0.9)
+    XCTAssertEqual(expense?.receiptMetadata?.total, 10)
+  }
+
+  func testEveryLineOfAForeignReceiptIsConverted() async {
+    let server = ServerStub()
+    let model = await model(
+      [draft(currency: "USD", items: items)], budget: BudgetStub(["2026-12": "EUR"]), server: server
+    )
+    // Edited: still in the receipt's dollars.
+    model.entries[0].lines[0].amount = "1.35"
+    model.entries[0].exchangeRateText = "0.9"
+    XCTAssertEqual(model.convertedTotal(of: model.entries[0]), 10.22)
+    await model.commit()
+    XCTAssertEqual(server.sent.map(\.expense.foreignAmount), [1.35, 10])
+    XCTAssertEqual(server.sent.map(\.expense.amount), [1.22, 9], "1.215 is rounded up")
+    XCTAssertEqual(server.sent.map(\.externalId), ["shop|2026-12-01|12.5#0", "shop|2026-12-01|12.5#1"])
+  }
+
+  func testConversionIsRoundedInDecimal() {
+    XCTAssertEqual(ReceiptCurrencyCheck.converted(1.005, at: 1), 1.01)
+    XCTAssertEqual(ReceiptCurrencyCheck.converted(15.03, at: 0.9), 13.53)
+    XCTAssertNil(ReceiptCurrencyCheck.converted(.infinity, at: 1))
+  }
+
+  /// One cent of a currency can be nothing in another.
+  func testAnAmountThatConvertsToNothingIsNotSent() async {
+    let server = ServerStub()
+    let model = await model([draft(total: 1, currency: "JPY")], budget: BudgetStub(["2026-12": "EUR"]), server: server)
+    model.entries[0].exchangeRateText = "0.001"
+    await model.commit()
+    XCTAssertNotNil(model.errorMessage)
+    XCTAssertEqual(server.commits, 0)
+  }
+
+  func testTwoMonthsWithBudgetsInDifferentCurrencies() async {
+    let server = ServerStub()
+    let model = await model(
+      [draft("A", total: 10), draft("B", total: 10, date: "2026-11-20")],
+      budget: BudgetStub(["2026-11": "GBP", "2026-12": "EUR"]), server: server
+    )
+    XCTAssertNil(model.question)
+    XCTAssertEqual(model.entries.map(\.foreignCurrency), [nil, "EUR"])
+    XCTAssertEqual(model.entries.map(\.budgetCurrency), ["EUR", "GBP"])
+    model.entries[1].exchangeRateText = "0.8"
+    await model.commit()
+    XCTAssertEqual(server.sent.map(\.expense.amount), [10, 8])
+    XCTAssertEqual(server.sent.map(\.expense.foreignCurrency), [nil, "EUR"])
+    XCTAssertEqual(server.sent.map(\.expense.exchangeRate), [nil, 0.8])
+  }
+
+  func testADateEditedIntoAMonthInAnotherCurrency() async throws {
+    let server = ServerStub()
+    let model = await model(
+      [draft("A", total: 10), draft("B", total: 10, currency: "USD")],
+      budget: BudgetStub(["2026-11": "GBP", "2026-12": "EUR"]), server: server
+    )
+    model.entries[1].exchangeRateText = "0.9"
+    for index in 0 ... 1 { model.entries[index].occurredOn = try day(2026, 11, 5) }
+
+    // Without waiting for the check. A rate to euros is not one to pounds.
+    await model.commit()
+    XCTAssertEqual(server.commits, 0)
+    XCTAssertEqual(model.entries.map(\.foreignCurrency), ["EUR", "USD"])
+    XCTAssertEqual(model.entries.map(\.budgetCurrency), ["GBP", "GBP"])
+    XCTAssertEqual(model.entries.map(\.exchangeRateText), ["", ""])
+    XCTAssertEqual(model.entries.map(\.lines[0].amount), ["10", "10"])
+
+    model.entries[0].exchangeRateText = "0.8"
+    model.entries[1].exchangeRateText = "0.7"
+    // Another day of the same month changes nothing.
+    model.entries[0].occurredOn = try day(2026, 11, 6)
+    await model.commit()
+    XCTAssertEqual(server.sent.map(\.expense.amount), [8, 7])
+    XCTAssertEqual(server.sent.map(\.expense.occurredOn), ["2026-11-06", "2026-11-05"])
+  }
+
+  func testNothingToCompareIsSavedAsItIs() async {
+    let budget = BudgetStub(["2026-12": "USD"])
+    let server = ServerStub()
+    let model = await model(
+      [draft("No currency", currency: nil), draft("No budget", date: "2026-10-02"), draft("Same", currency: "usd ")],
+      budget: budget, server: server
+    )
+    XCTAssertNil(model.question)
+    XCTAssertEqual(budget.lookups, ["2026-10", "2026-12"])
+    await model.commit()
+    XCTAssertEqual(server.sent.map(\.expense.amount), [12.5, 12.5, 12.5])
+    for item in server.sent {
+      XCTAssertNil(item.expense.foreignAmount)
+      XCTAssertNil(item.expense.foreignCurrency)
+      XCTAssertNil(item.expense.exchangeRate)
+    }
+  }
+
+  func testAFailedLookupStopsTheCommit() async {
+    let budget = BudgetStub(["2026-12": "EUR"])
+    budget.failsLookup = true
+    let server = ServerStub()
+    let model = await model([draft(total: 10, currency: "USD")], budget: budget, server: server)
+    XCTAssertEqual(model.currencyState(of: model.entries[0]), .unchecked)
+    await model.commit()
+    XCTAssertNotNil(model.errorMessage)
+    XCTAssertEqual(server.commits, 0)
+    XCTAssertEqual(budget.lookups.count, 2)
+
+    budget.failsLookup = false
+    await model.commit()
+    XCTAssertEqual(model.entries[0].foreignCurrency, "USD")
+    XCTAssertEqual(server.commits, 0, "It has no rate yet")
+    model.entries[0].exchangeRateText = "0.9"
+    await model.commit()
+    XCTAssertEqual(server.sent.map(\.expense.amount), [9])
+    XCTAssertEqual(budget.lookups.count, 3)
+  }
+
+  func testPortugueseNumbers() async {
+    let server = ServerStub()
+    let model = await model(
+      [draft(total: 1234.5, currency: "USD")], budget: BudgetStub(["2026-12": "EUR"]), server: server, locale: portuguese
+    )
+    XCTAssertEqual(model.entries[0].lines[0].amount, "1234,5")
+    model.entries[0].lines[0].amount = "1.250,50"
+    model.entries[0].exchangeRateText = "0,915"
+    await model.commit()
+    XCTAssertEqual(server.sent.map(\.expense.foreignAmount), [1250.5])
+    XCTAssertEqual(server.sent.map(\.expense.exchangeRate), [0.915])
+    XCTAssertEqual(server.sent.map(\.expense.amount), [1144.21])
+  }
+
+  // MARK: - Reading
+
+  func testOnlyAReceiptReadAsOneExpenseHasItsItemsAsNotes() async {
+    let server = ServerStub()
+    let model = await model(
+      [draft("Split", items: items), draft("Whole", total: 99, items: items)],
+      budget: BudgetStub(["2026-12": "EUR"]), server: server
+    )
+    XCTAssertNil(model.entries[0].reconciliationWarning)
+    XCTAssertEqual(
+      model.entries[1].reconciliationWarning,
+      "The items add up to €12.50, but the receipt says €99.00, so they were not split. Check the total."
+    )
+    await model.commit()
+    XCTAssertEqual(server.sent.map(\.expense.notes), [nil, nil, "Milk 2.50\nTV 10.00"])
+    XCTAssertEqual(server.sent.compactMap(\.expense.receiptMetadata?.merchant), ["Split", "Split", "Whole"])
+  }
+
+  func testPagesThatDoNotFitAreLeftOut() async {
+    let server = ServerStub()
+    let budget = BudgetStub(["2026-12": "EUR"])
+    let model = await model([draft("A"), draft("B"), draft("C")], budget: budget, server: server)
+    server.results = [ReceiptDraftResponse(recognized: true, draft: draft("D"))]
+    await model.scanCaptured([Data("bad".utf8), Data("page".utf8), Data("page".utf8)])
+    XCTAssertEqual(server.scannedImages.last, 1)
+    XCTAssertEqual(model.entries.map(\.merchant), ["A", "B", "C", "D"])
+    XCTAssertEqual(model.warnings, [
+      "1 page was left out. Scan it after you add these receipts.",
+      "1 photo could not be read and was skipped."
+    ])
+    XCTAssertFalse(model.isScanning)
+  }
+
+  func testCountsAreInTheRightNumber() async {
+    let server = ServerStub()
+    let model = await model([draft()], budget: BudgetStub(["2026-12": "EUR"]), server: server)
+    server.answer = ReceiptImportCommitResponse(imported: 1, skipped: 0, failed: 0)
+    await model.commit()
+    XCTAssertEqual(model.commitSummary, "Added 1 expense.")
+
+    let several = await self.model([draft()], budget: BudgetStub(["2026-12": "EUR"]), server: server)
+    server.answer = ReceiptImportCommitResponse(imported: 2, skipped: 3, failed: 0)
+    await several.commit()
+    XCTAssertEqual(several.commitSummary, "Added 2 expenses. 3 were already recorded and skipped.")
+  }
+}
+
+/// The budgets by month, as "2026-12".
+@MainActor
+private final class BudgetStub: ReceiptBudgetProviding {
+  nonisolated deinit {}
+
+  var currencies: [String: String]
+  var failsLookup = false
+  /// A change of this month's budget fails.
+  var failingMonth: String?
+  /// It is stored all the same.
+  var savesFailedChange = false
+  private(set) var lookups: [String] = []
+  private(set) var changes: [String] = []
+  private let timeZone: TimeZone
+
+  init(_ currencies: [String: String], timeZone: TimeZone = .current) {
+    self.currencies = currencies
+    self.timeZone = timeZone
+  }
+
+  private func month(_ date: Date) -> String {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = timeZone
+    let parts = calendar.dateComponents([.year, .month], from: date)
+    return String(format: "%04d-%02d", parts.year ?? 0, parts.month ?? 0)
+  }
+
+  func knownBudgetCurrency(on date: Date) -> String? { currencies[month(date)] }
+
+  func lookUpBudgetCurrency(on date: Date, fresh: Bool) async throws -> String? {
+    lookups.append(month(date) + (fresh ? " fresh" : ""))
+    if failsLookup { throw URLError(.timedOut) }
+    return currencies[month(date)]
+  }
+
+  func changeBudgetCurrency(on date: Date, to currency: String) async throws -> String? {
+    changes.append("\(month(date)) \(currency)")
+    let fails = month(date) == failingMonth
+    if !fails || savesFailedChange { currencies[month(date)] = currency }
+    if fails { throw URLError(.timedOut) }
+    return currency
+  }
+}
+
+@MainActor
+private final class ServerStub: ReceiptBatchServicing {
+  nonisolated deinit {}
+
+  var results: [ReceiptDraftResponse] = []
+  var answer = ReceiptImportCommitResponse(imported: 1, skipped: 0, failed: 0)
+  private(set) var scannedImages: [Int] = []
+  private(set) var commits = 0
+  private(set) var sent: [ReceiptImportItem] = []
+
+  func scanBatch(_ images: [ScreenshotUploadImage]) async throws -> ReceiptBatchScanResponse {
+    scannedImages.append(images.count)
+    return ReceiptBatchScanResponse(results: results)
+  }
+
+  func commitReceipts(_ payload: ReceiptImportCommitRequest) async throws -> ReceiptImportCommitResponse {
+    commits += 1
+    sent = payload.items
+    return answer
+  }
+}
