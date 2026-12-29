@@ -434,7 +434,8 @@ struct ExpensesPlannerScreen: View {
     PlanItemEditorSheet(
       draft: draft,
       availablePillars: viewModel.selectedMonthPillars,
-      availableCategories: viewModel.categories
+      availableCategories: viewModel.categories,
+      currencyCode: viewModel.budgetCurrencyCode
     ) { updatedDraft in
       didSavePresentedPlanItemDraft = true
       viewModel.addOrUpdatePlanItem(updatedDraft)
@@ -1346,6 +1347,7 @@ private struct PlanItemEditorSheet: View {
   @State private var successFeedbackTrigger = 0
   let availablePillars: [BudgetPillar]
   let availableCategories: [ExpenseCategoryResponse]
+  let currencyCode: String?
 
   let itemID: UUID?
   let placeholderItemID: UUID?
@@ -1359,6 +1361,7 @@ private struct PlanItemEditorSheet: View {
     draft: BudgetPlanItemDraft,
     availablePillars: [BudgetPillar],
     availableCategories: [ExpenseCategoryResponse] = [],
+    currencyCode: String?,
     onSave: @escaping (BudgetPlanItemDraft) -> Void
   ) {
     _title = State(initialValue: draft.title)
@@ -1373,6 +1376,7 @@ private struct PlanItemEditorSheet: View {
     _userSharePercent = State(initialValue: draft.userSharePercent)
     self.itemID = draft.itemID
     self.placeholderItemID = draft.placeholderItemID
+    self.currencyCode = currencyCode
     self.availablePillars = availablePillars.isEmpty
       ? BudgetPillar.standardPillars
       : BudgetPillar.sortedForDisplay(availablePillars)
@@ -1404,15 +1408,18 @@ private struct PlanItemEditorSheet: View {
 
             VStack(alignment: .leading, spacing: 8) {
               HStack(spacing: 12) {
-                Image(systemName: "dollarsign.circle")
+                Image(systemName: "banknote")
+                  .accessibilityHidden(true)
                   .font(.subheadline.weight(.medium))
                   .foregroundStyle(AppTheme.Colors.secondaryTint(for: colorScheme))
                   .frame(width: 24, alignment: .center)
 
                 HStack(spacing: 4) {
-                  Text("$")
-                    .typography(.label)
-                    .foregroundStyle(.secondary)
+                  if let symbol = MoneyFormatter.symbol(for: currencyCode) {
+                    Text(symbol)
+                      .typography(.label)
+                      .foregroundStyle(.secondary)
+                  }
 
                   TextField("Planned amount", text: $plannedAmount.text)
                     .typography(.label)
@@ -1522,7 +1529,7 @@ struct RecordSpendSheet: View {
   let onSave: @MainActor (BudgetActivityDraft) async -> Bool
 
   @State private var fields: ExpenseFormFields
-  @State private var linkedPlanItemID: UUID?
+  @State private var planLink: PlanLinkChoice
   @State private var splitMode: ExpenseSplitMode = .personal
   @State private var userSharePercent: Double = 100
   @State private var isScanning: Bool
@@ -1556,6 +1563,7 @@ struct RecordSpendSheet: View {
     self.initialPillar = initialPillar
     let prefill = prefillDraft
     let pillar = editingActivity?.pillar ?? prefill?.pillar ?? initialPillar
+    let date = editingActivity?.occurredOn ?? prefill?.occurredOn ?? Self.defaultDate(for: selectedMonthStart)
     // With the expense's own, which can be a pillar of another month's budget.
     self.availablePillars = BudgetPillar.sortedForDisplay(
       (availablePillars.isEmpty ? BudgetPillar.standardPillars : availablePillars) + [pillar]
@@ -1566,13 +1574,13 @@ struct RecordSpendSheet: View {
     _fields = State(initialValue: ExpenseFormFields(
       title: editingActivity?.title ?? prefill?.title ?? "",
       amountText: Self.amountText(for: editingActivity?.amount ?? prefill?.amount),
-      occurredOn: editingActivity?.occurredOn ?? prefill?.occurredOn ?? Self.defaultDate(for: selectedMonthStart),
+      occurredOn: date,
       notes: Self.initialNotes(editing: editingActivity, prefill: prefill),
       pillar: pillar,
       categoryId: Self.initialCategoryID(editing: editingActivity, prefill: prefill),
       budget: budget
     ))
-    _linkedPlanItemID = State(initialValue: editingActivity?.linkedPlanItemID)
+    _planLink = State(initialValue: PlanLinkChoice(itemID: editingActivity?.linkedPlanItemID, date: date, pillar: pillar))
     _isScanning = State(initialValue: startsScanning)
     _hasShownForm = State(initialValue: !startsScanning)
     _splitMode = State(initialValue: editingActivity?.splitMode ?? prefill?.splitMode ?? .personal)
@@ -1590,14 +1598,6 @@ struct RecordSpendSheet: View {
     .presentationDragIndicator(.visible)
     // Starts again after the form and the scanner have changed places.
     .task(id: fields.budgetCheckID) { await fields.checkBudget() }
-    // Changed by the user, or by a receipt from an earlier month.
-    .onChange(of: fields.occurredOn) { old, new in
-      linkedPlanItemID = ExpensePlanLink.itemID(linkedPlanItemID, movedFrom: old, to: new, items: planItems(new))
-    }
-    // A scan leaves the pillar of a linked expense alone, so this is the user.
-    .onChange(of: fields.pillar) { _, new in
-      linkedPlanItemID = ExpensePlanLink.itemID(linkedPlanItemID, changedTo: new, items: planItems(fields.occurredOn))
-    }
   }
 
   private var form: some View {
@@ -1718,7 +1718,10 @@ struct RecordSpendSheet: View {
             FormDivider()
 
             FormRow(icon: "link", iconColor: AppTheme.Colors.tint(for: colorScheme), label: String(localized: "Link to plan")) {
-              Picker("Link", selection: $linkedPlanItemID) {
+              Picker("Link", selection: Binding(
+                get: { linkedPlanItemID },
+                set: { planLink = PlanLinkChoice(itemID: $0, date: fields.occurredOn, pillar: fields.pillar) }
+              )) {
                 Text("None").tag(UUID?.none)
                 ForEach(filteredItems) { item in
                   Text(item.title).tag(Optional(item.id))
@@ -1810,7 +1813,7 @@ struct RecordSpendSheet: View {
     }
     .background(AppTheme.Colors.pageBackground.ignoresSafeArea())
     .appSensoryFeedback(success: successFeedbackTrigger)
-    .onChange(of: linkedPlanItemID) { _, newValue in
+    .onChange(of: planLink.itemID) { _, newValue in
       guard let newValue, let item = planItems(fields.occurredOn).first(where: { $0.id == newValue }) else { return }
       fields.keepPillar()
       splitMode = item.splitMode
@@ -1850,6 +1853,11 @@ struct RecordSpendSheet: View {
   static func draftNotes(_ text: String, isEditing: Bool) -> String? {
     let isBlank = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     return isEditing || !isBlank ? text : nil
+  }
+
+  /// The link that is shown and saved.
+  private var linkedPlanItemID: UUID? {
+    planLink.itemID(on: fields.occurredOn, pillar: fields.pillar, items: planItems(fields.occurredOn))
   }
 
   private var filteredItems: [BudgetPlanItem] {

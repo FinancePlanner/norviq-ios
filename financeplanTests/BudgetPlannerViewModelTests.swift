@@ -121,13 +121,16 @@ final class BudgetPlannerViewModelTests: XCTestCase {
   private static let expenseID = "0E0C6B1B-3C52-4E8C-A9A9-0B8F9C6F3D11"
 
   /// 100 USD at 0.92, imported from a spreadsheet and matched with a receipt.
-  private func makeForeignExpense(amount: Double = 92, foreignAmount: Double? = 100, title: String = "Hotel") -> ExpenseResponse {
+  private func makeForeignExpense(
+    amount: Double = 92, foreignAmount: Double? = 100, title: String = "Hotel", linkedPlanItemID: UUID? = nil
+  ) -> ExpenseResponse {
     ExpenseResponse(
       id: Self.expenseID,
       title: title,
       amount: amount,
       pillar: .fun,
       occurredOn: "2026-04-02",
+      linkedPlanItemId: linkedPlanItemID?.uuidString,
       categoryId: "category-travel",
       splitMode: .shared,
       userSharePercent: 60,
@@ -142,7 +145,8 @@ final class BudgetPlannerViewModelTests: XCTestCase {
   /// Opens the loaded expense the way the form does and saves it with `amount`.
   /// `typedNotes` replaces what the Notes field opened with.
   private func requestAfterEditing(
-    _ expense: ExpenseResponse, title: String = "Hotel", amount: Double, typedNotes: String? = nil
+    _ expense: ExpenseResponse, title: String = "Hotel", amount: Double, typedNotes: String? = nil,
+    planItems: [BudgetPlanItem] = []
   ) async throws -> ExpenseRequest {
     let mock = BudgetPlannerServiceMock()
     mock.expensesResult = .success([expense])
@@ -157,7 +161,9 @@ final class BudgetPlannerViewModelTests: XCTestCase {
         amount: amount,
         pillar: activity.pillar,
         occurredOn: activity.occurredOn,
-        linkedPlanItemID: activity.linkedPlanItemID,
+        linkedPlanItemID: PlanLinkChoice(
+          itemID: activity.linkedPlanItemID, date: activity.occurredOn, pillar: activity.pillar
+        ).itemID(on: activity.occurredOn, pillar: activity.pillar, items: planItems),
         categoryId: RecordSpendSheet.initialCategoryID(editing: activity, prefill: nil),
         splitMode: activity.splitMode,
         userSharePercent: activity.userSharePercent,
@@ -360,6 +366,39 @@ final class BudgetPlannerViewModelTests: XCTestCase {
     XCTAssertNil(ExpensePlanLink.itemID(rent.id, changedTo: .fun, items: [rent]))
     XCTAssertEqual(ExpensePlanLink.itemID(rent.id, changedTo: .fundamentals, items: [rent]), rent.id)
     XCTAssertNil(ExpensePlanLink.itemID(rent.id, changedTo: .fun, items: []))
+  }
+
+  /// A slip in the date picker must not lose the link.
+  @MainActor
+  func testMovingAnExpenseBackToItsMonthBringsItsPlanLinkBack() {
+    let id = UUID()
+    let link = PlanLinkChoice(itemID: id, date: makeDate(2026, 4, 20), pillar: .fundamentals)
+    XCTAssertNil(link.itemID(on: makeDate(2026, 5, 2), pillar: .fundamentals, items: []))
+    XCTAssertEqual(link.itemID(on: makeDate(2026, 4, 3), pillar: .fundamentals, items: []), id)
+  }
+
+  /// Nor one in the pillar picker, whichever of the two goes back first.
+  @MainActor
+  func testChangingThePillarBackBringsThePlanLinkBack() {
+    let rent = BudgetPlanItem(title: "Rent", plannedAmount: 900, pillar: .fundamentals)
+    let (april, may) = (makeDate(2026, 4, 20), makeDate(2026, 5, 2))
+    let link = PlanLinkChoice(itemID: rent.id, date: april, pillar: .fundamentals)
+    XCTAssertNil(link.itemID(on: april, pillar: .fun, items: [rent]))
+    XCTAssertNil(link.itemID(on: may, pillar: .fun, items: []))
+    XCTAssertNil(link.itemID(on: may, pillar: .fundamentals, items: []))
+    XCTAssertEqual(link.itemID(on: april, pillar: .fundamentals, items: [rent]), rent.id)
+  }
+
+  /// Also when the plan is not loaded, or its item is in another pillar by now.
+  @MainActor
+  func testSavingAnExpenseWithoutChangesKeepsItsPlanLink() async throws {
+    let rent = BudgetPlanItem(title: "Rent", plannedAmount: 900, pillar: .fundamentals)
+    for items in [[], [rent]] {
+      let request = try await requestAfterEditing(
+        makeForeignExpense(linkedPlanItemID: rent.id), amount: 92, planItems: items
+      )
+      XCTAssertEqual(request.linkedPlanItemId, rent.id.uuidString)
+    }
   }
 
   /// Also when the month's plan has not been loaded, so its list is empty.

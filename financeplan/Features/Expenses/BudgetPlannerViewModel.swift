@@ -1039,7 +1039,8 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
       monthStart: createdMonthStart,
       netSalary: created.netSalary,
       targetShares: mapTargetShares(created.targetShares),
-      items: []
+      items: [],
+      currencyCode: created.currencyCode
     )
     monthlySnapshots.append(newSnapshot)
     monthlySnapshots.sort { $0.monthStart < $1.monthStart }

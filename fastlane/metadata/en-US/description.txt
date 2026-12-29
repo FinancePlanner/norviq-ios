@@ -28,7 +28,7 @@ INTELLIGENCE
 • In-app AI assistant over your real holdings and budget, from any screen, by voice or text
 • Attach a screenshot, PDF or CSV: Q reads it, and updates your portfolio only after you confirm
 • Connect Claude, Cursor or another MCP client to your numbers (you bring the model)
-• Markets heatmap, movers, news, and a country-aware economy hub
+• Market mood, heatmap and movers you can share as images, plus news and a country-aware economy hub
 • Telegram connect and cloud sync across devices
 
 PRIVATE BY DESIGN
