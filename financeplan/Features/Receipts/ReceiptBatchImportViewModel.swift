@@ -136,7 +136,7 @@ final class ReceiptBatchImportViewModel {
   let categories: [ExpenseCategoryResponse]
 
   private enum BudgetAnswer: Equatable {
-    /// Nil when the month has no budget.
+    /// Nil when the user has no budget at all.
     case known(String?)
     case unavailable
   }
@@ -435,8 +435,10 @@ final class ReceiptBatchImportViewModel {
   }
 
   /// Writes what the budgets mean into the receipts. A rate between two other
-  /// currencies is dropped.
+  /// currencies is dropped. An error stays, unless the budgets it is about are
+  /// known by now: this was not the user's change.
   private func settle() {
+    let error = errorMessage
     for index in entries.indices {
       let entry = entries[index]
       guard case let .known(budget)? = budgets[month(of: entry.occurredOn)] else { continue }
@@ -447,6 +449,8 @@ final class ReceiptBatchImportViewModel {
       entries[index].budgetCurrency = budget
       entries[index].exchangeRateText = ""
     }
+    let isAnyUnknown = entries.map(currencyState).contains { $0 == .checking || $0 == .unchecked }
+    errorMessage = error == Self.uncheckedMessage && !isAnyUnknown ? nil : error
   }
 
   // MARK: - "Is your budget in EUR?"
@@ -654,11 +658,14 @@ final class ReceiptBatchImportViewModel {
     }
   }
 
+  private static var uncheckedMessage: String {
+    String(localized: "Couldn’t check your budget’s currency, so nothing was added. Try again.")
+  }
+
   private func currencyProblem(of entry: ReceiptBatchEntry) -> String? {
     switch currencyState(of: entry) {
     case .asIs: nil
-    case .checking, .unchecked:
-      String(localized: "Couldn’t check your budget’s currency, so nothing was added. Try again.")
+    case .checking, .unchecked: Self.uncheckedMessage
     case .question:
       String(localized: "First answer the question about your budget’s currency.")
     case .foreign:

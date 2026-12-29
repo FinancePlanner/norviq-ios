@@ -533,6 +533,40 @@ final class ReceiptBatchImportViewModelTests: XCTestCase {
     XCTAssertNil(declined.errorMessage)
   }
 
+  /// A budget that was looked up says nothing about the camera.
+  func testALookupLeavesAnErrorThatIsStillTrue() async throws {
+    let model = await model(
+      [draft(currency: "USD")], budget: BudgetStub(["2026-11": "GBP", "2026-12": "EUR"])
+    )
+    model.entries[0].occurredOn = try day(2026, 11, 5)
+    model.cameraFailed()
+    let message = try XCTUnwrap(model.errorMessage)
+    await model.checkBudgets()
+    XCTAssertEqual(model.entries[0].budgetCurrency, "GBP")
+    XCTAssertEqual(model.errorMessage, message)
+  }
+
+  /// The sheet's own lookup can be answered after the one that stopped the commit.
+  func testALateLookupTakesBackTheErrorOfAFailedOne() async throws {
+    for isAnotherMonthUnknown in [false, true] {
+      let budget = BudgetStub(["2026-12": "EUR"])
+      let model = await model([draft("A"), draft("B")], budget: budget)
+      model.entries[0].occurredOn = try day(2026, 11, 5)
+      if isAnotherMonthUnknown { model.entries[1].occurredOn = try day(2026, 10, 5) }
+      budget.heldMonth = "2026-11"
+      let check = Task { await model.checkBudgets() }
+      for _ in 0 ..< 10_000 where budget.held == nil { await Task.yield() }
+      let held = try XCTUnwrap(budget.held)
+
+      budget.failsLookup = true
+      await model.commit()
+      let message = try XCTUnwrap(model.errorMessage)
+      held.resume()
+      await check.value
+      XCTAssertEqual(model.errorMessage, isAnotherMonthUnknown ? message : nil)
+    }
+  }
+
   func testEveryLineOfAForeignReceiptIsConverted() async {
     let server = ServerStub()
     let model = await model(
