@@ -546,19 +546,20 @@ final class BudgetPlannerViewModelTests: XCTestCase {
   func testABudgetChangedElsewhereIsNotOverwritten() async throws {
     let april = ShownBudget(id: Self.aprilID, currency: "EUR", netSalary: 3100)
     let recreated = "7dd9d6ef-4ab6-4f64-a5c5-5cf7b8b77b8e"
-    let changes: [(String, [BudgetSnapshotResponse], ShownBudget)] = [
-      ("other currency", [makeSnapshot(currency: "EUR")], april),
-      ("made again", [makeSnapshotResponse("2026-04-01", id: recreated)], ShownBudget(id: recreated, currency: "USD", netSalary: 3000)),
-      ("deleted", [makeSnapshot(currency: "GBP", month: "2026-05-01")], ShownBudget(id: nil, currency: "GBP", netSalary: 0))
+    // Another currency, made again, deleted.
+    let changes: [(snapshot: BudgetSnapshotResponse, now: ShownBudget)] = [
+      (makeSnapshot(currency: "EUR"), april),
+      (makeSnapshotResponse("2026-04-01", id: recreated), ShownBudget(id: recreated, currency: "USD", netSalary: 3000)),
+      (makeSnapshot(currency: "GBP", month: "2026-05-01"), ShownBudget(id: nil, currency: "GBP", netSalary: 0))
     ]
-    for (name, snapshots, now) in changes {
+    for (snapshot, now) in changes {
       let mock = BudgetPlannerServiceMock()
       let viewModel = await plannerWithAprilInUSD(mock)
-      mock.snapshotsResult = .success(snapshots)
+      mock.snapshotsResult = .success([snapshot])
       let outcome = try await save(currency: "EUR", in: viewModel)
-      XCTAssertEqual(outcome, .changedElsewhere(now), name)
-      XCTAssertEqual(mock.updateSnapshotRequests, [], name)
-      XCTAssertEqual(mock.createBudgetSnapshotRequests, [], name)
+      XCTAssertEqual(outcome, .changedElsewhere(now))
+      XCTAssertEqual(mock.updateSnapshotRequests, [])
+      XCTAssertEqual(mock.createBudgetSnapshotRequests, [])
     }
   }
 

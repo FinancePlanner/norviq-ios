@@ -4,8 +4,8 @@ import XCTest
 @testable import financeplan
 
 /// Every text of the receipt scanners, of the forms they fill in and of the sheet
-/// that changes the budget's currency has a pt-PT translation. The texts are read from the sources, so a new one can't slip
-/// through.
+/// that changes the budget's currency has a pt-PT translation. The texts are read
+/// from the sources, so a new one can't slip through.
 @MainActor
 final class ReceiptScanStringsTests: XCTestCase {
   nonisolated deinit {}
@@ -28,8 +28,7 @@ final class ReceiptScanStringsTests: XCTestCase {
     let interpolation = /\\\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/
     let literal = /"([\p{Lu}0-9][^"\\\n]*)"/
     return Set(code.replacing(interpolation, with: "§").matches(of: literal).map { String($0.1) })
-      // Currency codes.
-      .filter { $0.wholeMatch(of: /[A-Z]{3}/) == nil }
+      .subtracting(Locale.commonISOCurrencyCodes)
   }
 
   /// One text, or one for each number: both have to be there.
