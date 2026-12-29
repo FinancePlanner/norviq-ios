@@ -65,7 +65,7 @@ In this order. Each is its own branch from `main`.
 
 - [x] **Merge the scan** (#203). A push to `main` uploads a build to TestFlight.
 - [ ] **Try it on a real iPhone** with the list above.
-- [ ] **Currency choice in "Adjust monthly budget".** In progress on `feat/ios-budget-currency`: a review found faults, and the last "wip" commit says what is still missing. It is not merged and has no pull request yet. Until it is merged, a wrong "Yes" to "Is your budget in EUR?" cannot be undone on the iPhone; the website already can. Rules: amounts are never converted and the form says so; send the currency only when the user changed it; look the budget up again before every save and save nothing if its currency or amount changed meanwhile, because the server's `POST` replaces an existing month's settings. Plan: `2026-12-29-budget-currency-choice.md`. Ships in the same version as the scan.
+- [ ] **Currency choice in "Adjust monthly budget".** Built on `feat/ios-budget-currency`, and the faults the review found are fixed. The simulator run on `f661946` showed no wrong save; its only failing unit tests are the three listed under Traps. Still to be seen in the simulator: a EUR receipt after the change to EUR asks nothing, and at the largest text on a small iPhone the first budget of a month and a budget changed elsewhere while an amount is typed. It is not merged and has no pull request yet. Until it is merged, a wrong "Yes" to "Is your budget in EUR?" cannot be undone on the iPhone; the website already can. Rules: amounts are never converted and the form says so; send the currency only when the user changed it; look the budget up again before every save and save nothing if its currency or amount changed meanwhile, because the server's `POST` replaces an existing month's settings. Plan: `2026-12-29-budget-currency-choice.md`. Ships in the same version as the scan.
 - [ ] **Clean-up when a session ends.** Files, steps and tests are in the private docs repository: `2026-12-29-ios-session-end-cleanup.md`.
 - [ ] **The new look for Markets.** The mockups are approved. First add the new style to `DESIGN.md`, then write the plan.
 - [ ] **Update the Android notes** (`android/DS2-INPUTS.md`, "2.1 features") with what shipped. Android waits for it.
@@ -86,6 +86,9 @@ In this order. Each is its own branch from `main`.
 - [ ] The notifications sheet can cover onboarding, and its text is cut. Check whether `main` does this too.
 - [ ] "Plan next month" creates the month's budget without looking it up first, so it replaces one made elsewhere.
 - [ ] A plan item in a month without a budget creates one the same way.
+- [ ] "Adjust monthly budget": after a save whose answer was lost, going back to the old values jumps to the stored ones.
+- [ ] A budget deleted and made again elsewhere (new id) shows no plan items until the next reload.
+- [ ] "Adjust monthly budget" and pillar targets at the largest text on a small iPhone: the error covers most of the form. The fields can only be scrolled through the strip above it.
 - [ ] Some planner messages exist in English only.
 - [ ] Sheets with a list have the system's grey background instead of the warm one in `DESIGN.md` (28 of 29 others too).
 - [ ] Feed rows, category details and comparison add up months in different currencies, or show dollars.
