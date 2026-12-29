@@ -54,8 +54,8 @@ nonisolated struct ExpensesHTTPClient: Sendable {
             baseURL: baseURL,
             session: session,
             authTokenProvider: authTokenProvider,
-            requestLogger: { path, method, parameters in
-                ExpensesHTTPClient.logRequest(logger: logger, path: path, method: method, parameters: parameters)
+            requestLogger: { path, method, _ in
+                ExpensesHTTPClient.logRequest(logger: logger, path: path, method: method)
             },
             logger: logger,
             decoder: .stockPlanShared
@@ -227,18 +227,11 @@ nonisolated struct ExpensesHTTPClient: Sendable {
 
     // MARK: - Logging
     
-    nonisolated private static func logRequest(logger: Logger, path: String, method: HTTPMethod, parameters: Parameters) {
+    /// Never the body: it says what the user bought, where and for how much.
+    nonisolated private static func logRequest(logger: Logger, path: String, method: HTTPMethod) {
         logger.debug(
             "Expenses request [\(method.rawValue, privacy: .public)] \(path, privacy: .public)"
         )
-        
-        if path == "/v1/budget/snapshots" || path.hasPrefix("/v1/budget/snapshots/") 
-            || (path == "/v1/expenses" || path.hasPrefix("/v1/expenses/")) && method != .get {
-            let body = (try? JSONSerialization.data(withJSONObject: parameters)).flatMap { String(data: $0, encoding: .utf8) } ?? "<empty>"
-            logger.debug(
-                "Expenses payload [\(path, privacy: .public)] body=\(body, privacy: .public)"
-            )
-        }
     }
 }
 

@@ -41,6 +41,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
   private var lastObservedMonthStart: Date?
   private var hasLoadedOnce = false
   private var pendingForceReload = false
+  /// Never log what the user typed or scanned. A server error can repeat it.
   private let logger = Logger(
     subsystem: Bundle.main.bundleIdentifier ?? "financeplan",
     category: "BudgetPlannerViewModel"
@@ -246,7 +247,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
             return $0.pillar.rawValue < $1.pillar.rawValue
           }
 
-          logger.debug("Planned item draft started for pillar=\(pillar.rawValue, privacy: .public)")
+          logger.debug("Planned item draft started")
           return BudgetPlanItemDraft(
             itemID: nil,
             placeholderItemID: placeholderItem.id,
@@ -260,7 +261,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
           )
       } catch {
           self.errorMessage = "Could not start a new planned item: \(error.localizedDescription)"
-          logger.error("Failed to start planned item draft: \(error.localizedDescription, privacy: .public)")
+          logger.error("Failed to start planned item draft: \(error.localizedDescription, privacy: .private)")
           return nil
       }
   }
@@ -719,7 +720,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
 
         if var item = loadedItem {
           let itemID = item.id
-          logger.debug("Attempting plan item update id=\(itemID.uuidString, privacy: .public) title=\(title, privacy: .public)")
+          logger.debug("Attempting plan item update id=\(itemID.uuidString, privacy: .public)")
           // A typed amount is meant exactly; one left as it was may be the
           // percentage's amount rounded to the cent.
           let isTyped = plannedAmount != item.plannedAmount
@@ -739,7 +740,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
           }
           logger.debug("Plan item update succeeded id=\(itemID.uuidString, privacy: .public)")
         } else {
-          logger.debug("Attempting plan item create title=\(title, privacy: .public)")
+          logger.debug("Attempting plan item create")
           let req = BudgetPlanItemRequest(
             snapshotId: snapshotId.uuidString,
             title: title,
@@ -766,7 +767,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
             }
             monthlySnapshots[snapshotIndex].items.append(mapped)
           }
-          logger.debug("Plan item create succeeded title=\(title, privacy: .public)")
+          logger.debug("Plan item create succeeded id=\(created.id, privacy: .public)")
         }
 
         guard let finalSnapshotIndex = monthlySnapshots.firstIndex(where: { $0.id == targetSnapshotID }) else {
@@ -787,7 +788,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
       } catch {
         let message = "Could not save planned item: \(error.localizedDescription)"
         self.errorMessage = message
-        logger.error("Plan item save failed: \(error.localizedDescription, privacy: .public)")
+        logger.error("Plan item save failed: \(error.localizedDescription, privacy: .private)")
         await load(force: true)
         self.errorMessage = message
       }
@@ -878,9 +879,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
 
   private func persistExpense(_ prepared: (title: String, draft: BudgetActivityDraft)) async -> Bool {
     do {
-      logger.debug(
-        "Attempting expense create title=\(prepared.title, privacy: .public) amount=\(prepared.draft.amount, privacy: .public)"
-      )
+      logger.debug("Attempting expense create")
 
       let req = ExpenseRequest(
         title: prepared.title,
@@ -904,7 +903,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
         activities.sort { $0.occurredOn > $1.occurredOn }
       }
 
-      logger.debug("Expense create succeeded title=\(prepared.title, privacy: .public)")
+      logger.debug("Expense create succeeded id=\(created.id, privacy: .public)")
       noteExpenseAddedForReviewPrompt()
       await load(force: true)
       notifyDataDidChange()
@@ -912,7 +911,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
     } catch {
       let message = String(localized: "Could not record spend: \(error.localizedDescription)")
       self.errorMessage = message
-      logger.error("Expense create failed: \(error.localizedDescription, privacy: .public)")
+      logger.error("Expense create failed: \(error.localizedDescription, privacy: .private)")
       return false
     }
   }
