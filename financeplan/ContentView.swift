@@ -1,7 +1,6 @@
 import Factory
 import Combine
 import OSLog
-import PostHog
 import Sentry
 import StockPlanShared
 import SwiftUI
@@ -284,53 +283,43 @@ public struct ContentView: View {
   }
 
   private func applyAuthenticatedState() {
+    let signIn = SignInCounter.shared.advance()
+    requiresOnboardingQuestionnaire = false
+    requiresInitialStockImport = false
     isAuthenticated = true
     isRouteKnown = false
     appCover.isSignedIn = true
+    // The user can sign out, and another one in, at every `await` in here.
     Task {
       // The prompt needs the app in front. Otherwise becoming active asks.
       if UIApplication.shared.applicationState == .active {
         await enforceAppLockIfNeeded()
-        guard isAuthenticated else { return }
+        guard SignInCounter.shared.isCurrent(signIn) else { return }
       }
-      let userID = await sessionStore.currentUserID
-      let onboarding = Container.shared.onboardingStateStore()
-      let requiresQuestionnaire = await sessionStore.requiresOnboardingQuestionnaire(for: userID)
-      let hasImported = await sessionStore.hasCompletedInitialStockImport(for: userID)
-      isRouteKnown = OnboardingFunnelRouting.isHomeCertain(
-        localRequiresQuestionnaire: requiresQuestionnaire, localHasImported: hasImported, hasUserID: !userID.isEmpty
+      let router = SignInRouter(
+        sessionStore: sessionStore,
+        onboarding: Container.shared.onboardingStateStore(),
+        isCurrent: { SignInCounter.shared.isCurrent(signIn) }
       )
-      let server = await onboarding.refresh()
-      let route = OnboardingFunnelRouting.route(
-        server: server,
-        localRequiresQuestionnaire: requiresQuestionnaire,
-        localHasImported: hasImported,
-        hasUserID: !userID.isEmpty
-      )
-      if server?.funnelCompletedAt != nil {
-        await sessionStore.markOnboardingQuestionnaireCompleted(for: userID)
-        await sessionStore.markInitialStockImportCompleted(for: userID)
-      } else if route.repairCompletion {
-        // Finished on this device before the server tracked the funnel.
-        await onboarding.completeFunnel()
-      } else if let step = server?.funnelStep, FunnelResumedOnce.shared.take() {
-        PostHogSDK.shared.capture("onboarding_funnel_resumed", properties: ["step": step])
-      }
+      guard let route = await router.route(onDeviceAnswer: { isRouteKnown = $0 }) else { return }
       requiresOnboardingQuestionnaire = route.requiresQuestionnaire
       requiresInitialStockImport = route.requiresImport
       isRouteKnown = true
 
       let username = await sessionStore.currentUsername
+      guard SignInCounter.shared.isCurrent(signIn) else { return }
       sessionManager.updateUsername(username)
 
       // Decides whether AI surfaces ask for consent first. Not awaited: an
       // unread flag never blocks AI, so it must not delay the rest of sign-in.
-      Task { await Container.shared.aiConsentStore().refresh(userID: userID) }
+      Task { await Container.shared.aiConsentStore().refresh(userID: route.userID) }
 
       billingManager.configureForCurrentUser()
       await billingManager.reconcilePendingBackendSyncIfNeeded()
+      guard SignInCounter.shared.isCurrent(signIn) else { return }
 
       await billingManager.refreshBillingContext()
+      guard SignInCounter.shared.isCurrent(signIn) else { return }
       pushNotificationsCoordinator.handleAuthenticatedSessionBecameActive()
       deliverPendingPushNotificationRouteIfPossible()
     }
@@ -351,6 +340,7 @@ public struct ContentView: View {
 
   /// `sessionEnded` is false for a launch that finds nobody signed in.
   private func handleSessionInvalidation(sessionEnded: Bool = true) {
+    SignInCounter.shared.advance()
     if sessionEnded {
       pushNotificationsCoordinator.sessionDidEnd(whileSignedIn: isAuthenticated)
     }
@@ -531,11 +521,13 @@ public struct ContentView: View {
   }
 
   private func enforceAppLockIfNeeded() async {
+    let signIn = SignInCounter.shared.current
     let result = await appLockManager.enforceIfNeeded(
       isAuthenticated: appCover.isSignedIn,
       isEnabled: useFaceID
     )
-    if result == .requiresReauthentication {
+    // The prompt can outlast the session it was for.
+    if result == .requiresReauthentication, SignInCounter.shared.isCurrent(signIn) {
       sessionRecoveryMessage = "Unable to validate device authentication. Please sign in again."
       showSessionRecoveryAlert = true
       await authSessionManager.invalidateSession()
