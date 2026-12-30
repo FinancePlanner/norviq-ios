@@ -1,6 +1,6 @@
 # Handoff: receipt scan and what follows on the iPhone
 
-> Written 2026-12-29. A snapshot: check `git log` and the open pull requests first, and update this file when you hand over again. This repository is public, so nothing private belongs here. Plans and rulings are in the team's private docs repository, under `superpowers/plans/`.
+> Written 2026-12-29, updated 2026-12-30. A snapshot: check `git log` and the open pull requests first, and update this file when you hand over again. This repository is public, so nothing private belongs here. Plans and rulings are in the team's private docs repository, under `superpowers/plans/`.
 
 ## Goal
 
@@ -64,11 +64,11 @@ make ios-test         # needs a simulator called "iPhone 17"; override IOS_TEST_
 In this order. Each is its own branch from `main`.
 
 - [x] **Merge the scan** (#203). A push to `main` uploads a build to TestFlight.
-- [ ] **Try it on a real iPhone** with the list above.
-- [ ] **Currency choice in "Adjust monthly budget".** Built on `feat/ios-budget-currency`, and the faults the review found are fixed. Seen in the simulator in English and Portuguese, light and dark, and at the largest text on a small iPhone; the only failing unit tests are the three listed under Traps. Not tried: VoiceOver by ear and a real iPhone. It is not merged and has no pull request yet. Until it is merged, a wrong "Yes" to "Is your budget in EUR?" cannot be undone on the iPhone; the website already can. Rules: amounts are never converted and the form says so; send the currency only when the user changed it; look the budget up again before every save and save nothing if its currency or amount changed meanwhile, because the server's `POST` replaces an existing month's settings. Plan: `2026-12-29-budget-currency-choice.md`. Ships in the same version as the scan.
+- [ ] **Try it on a real iPhone** with the list above. The scan has been on TestFlight since 29 December: 2.1.0, build 135. Then try the currency choice too, also with VoiceOver.
+- [x] **Currency choice in "Adjust monthly budget"**, from `feat/ios-budget-currency`. Seen in the simulator in English and Portuguese, light and dark, and at the largest text on a small iPhone; the only failing unit tests are the three listed under Traps. Not tried: VoiceOver by ear and a real iPhone. A wrong "Yes" to "Is your budget in EUR?" can now be undone on the iPhone too, as on the website. Rules: amounts are never converted and the form says so; send the currency only when the user changed it; look the budget up again before every save and save nothing if its currency or amount changed meanwhile, because the server's `POST` replaces an existing month's settings. Plan: `2026-12-29-budget-currency-choice.md`. Ships in the same version as the scan.
 - [ ] **Clean-up when a session ends.** Files, steps and tests are in the private docs repository: `2026-12-29-ios-session-end-cleanup.md`.
 - [ ] **The new look for Markets.** The mockups are approved. First add the new style to `DESIGN.md`, then write the plan.
-- [ ] **Update the Android notes** (`android/DS2-INPUTS.md`, "2.1 features") with what shipped. Android waits for it.
+- [x] **Update the Android notes** (`android/DS2-INPUTS.md`, "2.1 features") with what shipped.
 
 ### Smaller leftovers of the scan
 
