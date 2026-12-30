@@ -1,4 +1,5 @@
 import LocalAuthentication
+import Security
 import XCTest
 @testable import financeplan
 
@@ -7,6 +8,7 @@ final class AppLockManagerTests: XCTestCase {
   nonisolated private final class SecureStoreStub: SecureStringStoring, @unchecked Sendable {
     var values: [String: String] = [:]
     var writeError: Error?
+    var removeError: Error?
 
     func string(for key: String) throws -> String? {
       values[key]
@@ -20,6 +22,9 @@ final class AppLockManagerTests: XCTestCase {
     }
 
     func removeValue(for key: String) throws {
+      if let removeError {
+        throw removeError
+      }
       values.removeValue(forKey: key)
     }
   }
@@ -525,5 +530,23 @@ final class AppLockManagerTests: XCTestCase {
 
     try manager.removeCode(currentCode: "222222")
     XCTAssertFalse(manager.isEnabled)
+  }
+
+  func testSecurityCodeManager_ClearsTheCodeWithoutAskingForIt() async throws {
+    await Task.yield()
+    let store = SecureStoreStub()
+    let manager = SecurityCodeManager(store: store)
+    manager.clearCode()
+    XCTAssertFalse(manager.isEnabled, "there was none")
+
+    try manager.setCode("123456")
+    store.removeError = SecureStoreError.deleteFailed(errSecInteractionNotAllowed)
+    manager.clearCode()
+    XCTAssertTrue(manager.isEnabled, "the store refused")
+
+    store.removeError = nil
+    manager.clearCode()
+    XCTAssertFalse(manager.isEnabled)
+    XCTAssertEqual(store.values, [:])
   }
 }
