@@ -117,6 +117,34 @@ final class StockServiceTests: XCTestCase {
     }
   }
 
+  func testPaidPlanAtALimit_DoesNotAskForPro() async {
+    let reason = "Upgrade required. feature=advanced_report_schedules plan=pro limit=20 current=20"
+    let bodies = [
+      reason,
+      """
+      {"success":false,"code":"upgrade_required","error":"\(reason)",\
+      "feature":"advanced_report_schedules","plan":"pro","requiredPlan":"pro","limit":20,"current":20}
+      """
+    ]
+
+    for body in bodies {
+      let error = await valuationError(status: 403, body: body)
+
+      XCTAssertEqual(error, .planLimitReached, body)
+      XCTAssertEqual(error?.errorDescription, "You have reached the limit of your plan.", body)
+      XCTAssertEqual(error?.statusCode, 403, body)
+    }
+  }
+
+  func testFreePlanAtALimit_AsksForPro() async {
+    let error = await valuationError(
+      status: 403,
+      body: "Upgrade required. feature=valuation_cases plan=free limit=1 current=1"
+    )
+
+    XCTAssertEqual(error, .upgradeRequired)
+  }
+
   func testForbiddenWithoutFeature_KeepsTheServerReason() async {
     let error = await valuationError(status: 403, body: #"{"error":"Forbidden"}"#)
 

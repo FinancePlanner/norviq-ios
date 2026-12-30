@@ -691,6 +691,8 @@ final class StockDetailsViewModel {
         } catch let StockHTTPClient.Error.api(message) where message.localizedCaseInsensitiveContains("valuation not found") {
             return nil
         } catch {
+            // The screen went away: nothing failed that the user should read.
+            guard !Task.isCancelled else { return nil }
             Self.logger.error(
                 "Valuation load failed symbol=\(symbol, privacy: .public) error=\(error.localizedDescription, privacy: .public)"
             )

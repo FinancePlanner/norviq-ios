@@ -27790,6 +27790,16 @@
         }
       }
     },
+    "You have reached the limit of your plan." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atingiu o limite do seu plano."
+          }
+        }
+      }
+    },
     "Your valuation could not be loaded." : {
       "localizations" : {
         "pt-PT" : {

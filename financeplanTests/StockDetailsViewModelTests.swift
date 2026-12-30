@@ -1239,6 +1239,24 @@ final class StockDetailsViewModelTests: XCTestCase {
     XCTAssertNil(viewModel.valuation)
   }
 
+  func testLoad_CancelledValuationLoad_ShowsNoError() async {
+    let service = StockServiceMock()
+    let details = makeDetails(symbol: "AAPL")
+    service.fetchStockDetailsResult = .success(details)
+    service.getValuationResult = .failure(StockHTTPClient.Error.api("cancelled"))
+    let viewModel = StockDetailsViewModel(service: service, marketDataService: MarketDataServiceMock())
+
+    // The task cancels itself before loading, so no timing is involved.
+    let load = Task {
+      withUnsafeCurrentTask { $0?.cancel() }
+      await viewModel.load(stockId: details.id)
+    }
+    await load.value
+
+    XCTAssertNil(viewModel.errorMessage)
+    XCTAssertEqual(viewModel.details?.symbol, "AAPL")
+  }
+
   func testLoad_PopulatesMockInsightsAndDefaultPeers() async throws {
     let service = StockServiceMock()
     let marketDataService = MarketDataServiceMock()
