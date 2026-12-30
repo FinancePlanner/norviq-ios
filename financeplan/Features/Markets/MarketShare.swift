@@ -16,6 +16,7 @@ nonisolated struct MarketShareFile: Equatable, Sendable {
 
 protocol MarketShareServicing: Sendable {
   func image(_ card: MarketShareCard, language: String) async throws -> MarketShareFile
+  func comparison(_ symbols: [String], language: String) async throws -> MarketShareFile
 }
 
 struct DefaultMarketShareService: MarketShareServicing {
@@ -36,6 +37,10 @@ struct DefaultMarketShareService: MarketShareServicing {
 
   func image(_ card: MarketShareCard, language: String) async throws -> MarketShareFile {
     try await client.image(card, language: language)
+  }
+
+  func comparison(_ symbols: [String], language: String) async throws -> MarketShareFile {
+    try await client.comparison(symbols, language: language)
   }
 }
 

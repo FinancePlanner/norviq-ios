@@ -10,6 +10,7 @@ private struct MarketShareServiceStub: MarketShareServicing {
   func image(_ card: MarketShareCard, language: String) async throws -> MarketShareFile {
     try await answer(card, language)
   }
+  func comparison(_: [String], language _: String) async throws -> MarketShareFile { throw URLError(.unsupportedURL) }
 }
 
 private struct AuthSessionManagerStub: AuthSessionManaging {
