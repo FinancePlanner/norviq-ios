@@ -57,7 +57,8 @@ struct CompareCompaniesScreen: View {
         ShareSheet(items: [
           LPLinkMetadataActivityItemSource(
             title: "\(model.title) · Norviq", item: ready.file, previewImage: ready.preview
-          )
+          ),
+          ready.message
         ])
         .presentationDetents([.medium, .large])
       }

@@ -85,11 +85,19 @@ final class CompareCompaniesTests: XCTestCase {
     guard case let .ready(ready) = model.state else { return XCTFail("\(model.state)") }
     XCTAssertEqual(ready.file.lastPathComponent, "norviq-nvda-amd-2026-12-29.png")
     XCTAssertEqual(try Data(contentsOf: ready.file), data)
+    XCTAssertEqual(ready.message, "NVDA vs AMD · https://www.norviq.org/compare/nvda-vs-amd?lang=pt-PT")
 
     // Back on the screen: nothing to load or to tell again.
     let again = await model.load(language: "pt-PT")
     XCTAssertFalse(again)
     XCTAssertEqual(asked.withLock { $0 }, 1)
+  }
+
+  func testThePageOfAComparison() {
+    XCTAssertEqual(
+      CompareCompaniesModel.page(of: ["BRK.B", "V", "KO"], language: "en").absoluteString,
+      "https://www.norviq.org/compare/brk.b-vs-v-vs-ko"
+    )
   }
 
   func testAnImageFromAWhileAgoIsAskedForAgain() async throws {
