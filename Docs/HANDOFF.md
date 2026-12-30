@@ -83,6 +83,7 @@ In this order. Each is its own branch from `main`.
 - [ ] An amount like 23.40 shows as "23.4" in the amount field.
 - [ ] In the sheet for several receipts, amount and title react only on the line of text, which is 22 pt high.
 - [ ] pt-PT at the largest text on a small iPhone: the sheet's title is cut, and an error can cover the exchange rate field while the keyboard is open.
+- [ ] English at the largest text on a small iPhone: "Record Spend" is a little wider than the screen.
 - [ ] The notifications sheet can cover onboarding, and its text is cut. Check whether `main` does this too.
 - [ ] "Plan next month" creates the month's budget without looking it up first, so it replaces one made elsewhere.
 - [ ] A plan item in a month without a budget creates one the same way.
