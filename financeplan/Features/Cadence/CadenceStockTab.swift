@@ -133,6 +133,7 @@ struct CadenceStockTabContent: View {
   let onShowPaywall: () -> Void
   var onAddToWatchlist: () -> Void = {}
   var onRefresh: () -> Void = {}
+  @State private var shareRequest: CadenceShareRequest?
 
   private var symbol: String { detail.symbol }
 
@@ -142,10 +143,11 @@ struct CadenceStockTabContent: View {
       if model.state != .notCovered {
         HStack(spacing: AppTheme.Spacing.sm) {
           CadenceStockTimeframePicker(selection: $timeframe, isPro: isPro, onLocked: onShowPaywall)
-          if let shareItem {
-            shareButton(shareItem)
+          if let shareable {
+            shareButton(shareable)
           }
         }
+        .cadenceShareSheet($shareRequest)
       }
       content(model)
 
@@ -221,16 +223,14 @@ struct CadenceStockTabContent: View {
     }
   }
 
-  /// The card is monthly, so only Month offers it: sharing from Week must
+  /// The image is monthly, so only Month offers it: sharing from Week must
   /// not hand over a different reading from the one on screen.
-  private var shareItem: CadenceShareItem? {
-    guard timeframe == "M" else { return nil }
-    return CadenceShareCardModel(detail: detail, currencyCode: currencyCode)
-      .map { CadenceShareItem(model: $0, currencyCode: currencyCode) }
+  private var shareable: CadenceShareRequest? {
+    timeframe == "M" ? CadenceShareRequest(detail: detail) : nil
   }
 
-  private func shareButton(_ item: CadenceShareItem) -> some View {
-    CadenceShareLink(item: item) {
+  private func shareButton(_ request: CadenceShareRequest) -> some View {
+    Button { shareRequest = request } label: {
       Image(systemName: "square.and.arrow.up")
         .foregroundStyle(AppTheme.Colors.tint)
         .frame(width: 44, height: 44)
