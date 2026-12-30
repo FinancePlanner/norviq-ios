@@ -7,41 +7,39 @@ enum VigilWatch: Equatable {
   case wealthPlan
   case wealthImport
   case spending
-  case spendingDCA
   case intelligence
-  case settings(String)
-  case businessRules(String)
+  case settings(LocalizedStringResource)
+  case businessRules(LocalizedStringResource)
   case reports
   case account
-  case auth(String)
+  case auth(LocalizedStringResource)
   case vigilActive
 
+  /// In the app's language: headers show it as it is.
   var eyebrow: String {
     switch self {
     case .wealth:
-      "Wealth"
+      String(localized: "Wealth")
     case .wealthPlan:
-      "Wealth · Plan"
+      String(localized: "Wealth · Plan")
     case .wealthImport:
-      "Wealth · Import"
+      String(localized: "Wealth · Import")
     case .spending:
-      "Spending"
-    case .spendingDCA:
-      "Spending · DCA"
+      String(localized: "Spending")
     case .intelligence:
-      "Intelligence"
+      String(localized: "Intelligence")
     case .settings(let section):
-      "Settings · \(section)"
+      String(localized: "Settings · \(String(localized: section))")
     case .businessRules(let section):
-      "Rules · \(section)"
+      String(localized: "Rules · \(String(localized: section))")
     case .reports:
-      "Reports"
+      String(localized: "Reports")
     case .account:
-      "Account"
+      String(localized: "Account")
     case .auth(let label):
-      label
+      String(localized: label)
     case .vigilActive:
-      "Vigil"
+      String(localized: "Vigil")
     }
   }
 }

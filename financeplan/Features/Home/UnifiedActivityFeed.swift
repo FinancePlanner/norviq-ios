@@ -101,12 +101,13 @@ struct UnifiedActivityFeed: View {
     locale: Locale = MoneyFormatter.defaultLocale
   ) -> String? {
     guard let amount = activity.amount else { return nil }
-    let code: String?
     switch activity.type {
-    case .expenseRecorded, .expenseUpdated: code = spendingCurrencyCode
-    case .stockAdded, .stockUpdated, .newsViewed: code = portfolioCurrencyCode
+    case .expenseRecorded, .expenseUpdated:
+      // The server sends the size of an expense; the feed shows where it went.
+      return MoneyFormatter.signed(-abs(amount), currencyCode: spendingCurrencyCode, locale: locale)
+    case .stockAdded, .stockUpdated, .newsViewed:
+      return MoneyFormatter.signed(amount, currencyCode: portfolioCurrencyCode, locale: locale)
     }
-    return MoneyFormatter.signed(amount, currencyCode: code, locale: locale)
   }
 
   private static func dateTimeText(_ date: Date) -> String {

@@ -40,6 +40,16 @@ nonisolated enum MoneyFormatter {
     return normalise(value.formatted(.currency(code: code).locale(locale)))
   }
 
+  /// For projections, where cents would claim a precision the figure does not
+  /// have: "€124,580", "48 432 US$".
+  static func whole(_ value: Double, currencyCode: String?, locale: Locale = defaultLocale) -> String {
+    let value = cleanZero(value.rounded())
+    guard let code = resolvedCode(currencyCode) else {
+      return normalise(value.formatted(.number.precision(.fractionLength(0)).locale(locale))) + missingCurrencySuffix
+    }
+    return normalise(value.formatted(.currency(code: code).precision(.fractionLength(0)).locale(locale)))
+  }
+
   /// For charts and tiles, never tables: "€1.24M", "1,24 M €".
   static func compact(_ value: Double, currencyCode: String?, locale: Locale = defaultLocale) -> String {
     let value = cleanZero(value)
@@ -76,6 +86,26 @@ nonisolated enum MoneyFormatter {
         .percent.precision(.fractionLength(1)).sign(strategy: .always(includingZero: false)).locale(locale)
       )
     )
+  }
+
+  /// Percent points, as the market feeds send them, with a sign: 4.2 → "+4.2%".
+  /// Rounded before the sign is chosen, so a move too small to show is "0.0%",
+  /// not "−0.0%".
+  static func percentPointsSigned(_ points: Double, fractionDigits: Int = 1, locale: Locale = defaultLocale) -> String {
+    normalise(
+      (roundedPoints(points, fractionDigits: fractionDigits) / 100).formatted(
+        .percent.precision(.fractionLength(fractionDigits))
+          .sign(strategy: .always(includingZero: false))
+          .locale(locale)
+      )
+    )
+  }
+
+  /// `points` as `percentPointsSigned` shows them: a color that follows the
+  /// sign has to agree with the text beside it.
+  static func roundedPoints(_ points: Double, fractionDigits: Int) -> Double {
+    let scale = pow(10, Double(fractionDigits))
+    return cleanZero((points * scale).rounded() / scale)
   }
 
   /// Narrow and thin spaces become NBSP; every hyphen-minus becomes U+2212.
