@@ -1,0 +1,344 @@
+import Foundation
+import PostHog
+import RevenueCat
+import StockPlanShared
+import XCTest
+@testable import financeplan
+
+/// Payments, with RevenueCat and the server both answered here.
+@MainActor
+final class BillingPurchaseTests: XCTestCase {
+  private static let pendingSync = "billing.pending_backend_sync"
+
+  private enum PurchaseAnswer {
+    case paid(active: Bool)
+    case cancelled
+    case fails(any Error)
+  }
+
+  @MainActor
+  private final class RevenueCatStub: RevenueCatClient {
+    nonisolated deinit {}
+
+    var appUserID = "$RCAnonymousID:0123"
+    var isAnonymous: Bool { appUserID.hasPrefix("$RCAnonymousID:") }
+    /// What RevenueCat says about the user's Pro.
+    var isActive = false
+    var purchaseAnswer = PurchaseAnswer.paid(active: true)
+    private(set) var calls: [String] = []
+
+    func configure(apiKey: String, appUserID: String?) {
+      if let appUserID { self.appUserID = appUserID }
+    }
+
+    func logIn(_ userID: String) async throws -> CustomerInfo {
+      calls.append("logIn \(userID)")
+      appUserID = userID
+      return info
+    }
+
+    func customerInfo() async throws -> CustomerInfo { info }
+
+    func offerings() async throws -> Offerings { throw URLError(.notConnectedToInternet) }
+
+    func purchase(_ package: Package) async throws -> (customerInfo: CustomerInfo, userCancelled: Bool) {
+      calls.append("purchase \(appUserID)")
+      switch purchaseAnswer {
+      case let .paid(active):
+        isActive = active
+        return (info, false)
+      case .cancelled:
+        return (info, true)
+      case let .fails(error):
+        throw error
+      }
+    }
+
+    func restorePurchases() async throws -> CustomerInfo {
+      calls.append("restore \(appUserID)")
+      return info
+    }
+
+    private var info: CustomerInfo {
+      let pro = EntitlementInfo(
+        identifier: "pro_access", isActive: isActive, willRenew: isActive, periodType: .normal, store: .appStore,
+        productIdentifier: "pro_yearly", isSandbox: true, ownershipType: .purchased
+      )
+      return CustomerInfo(
+        entitlements: EntitlementInfos(entitlements: ["pro_access": pro]),
+        requestDate: Date(), firstSeen: Date(), originalAppUserId: appUserID
+      )
+    }
+  }
+
+  @MainActor
+  private final class ServerStub: HTTPClientSession {
+    nonisolated deinit {}
+
+    var isDown = false
+    /// What `GET /v1/billing/me` and the sync answer.
+    var contextIsPro = false
+    var syncIsPro = true
+    var holdsContext = false
+    private(set) var syncs = 0
+    private(set) var contexts = 0
+
+    @MainActor
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+      let url = try XCTUnwrap(request.url)
+      let isSync = url.path == "/v1/billing/restore"
+      if isSync { syncs += 1 } else { contexts += 1 }
+      while holdsContext, !isSync { await Task.yield() }
+      if isDown { throw URLError(.cannotConnectToHost) }
+      let body = try JSONEncoder.stockPlanShared.encode(BillingPurchaseTests.context(isPro: isSync ? syncIsPro : contextIsPro))
+      return (body, try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
+    }
+  }
+
+  nonisolated private final class InMemorySecureStore: SecureStringStoring, @unchecked Sendable {
+    private var values: [String: String] = [:]
+
+    func string(for key: String) throws -> String? { values[key] }
+    func setString(_ value: String, for key: String) throws { values[key] = value }
+    func removeValue(for key: String) throws { values.removeValue(forKey: key) }
+  }
+
+  private let revenueCat = RevenueCatStub()
+  private let server = ServerStub()
+  private var store: UserDefaultsAuthSessionStore!
+
+  override func setUp() async throws {
+    // These purchases are not to be counted.
+    PostHogSDK.shared.close()
+    let suite = "BillingPurchaseTests"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defaults.removePersistentDomain(forName: suite)
+    store = UserDefaultsAuthSessionStore(defaults: defaults, secureStore: InMemorySecureStore())
+    store.setAuthToken("opaque-token")
+    store.setCurrentUserID("USER-1")
+    makeBilling().clearCache()
+  }
+
+  override func tearDown() async throws {
+    makeBilling().clearCache()
+  }
+
+  private func makeBilling() -> BillingManager {
+    let environment = AppEnvironmentManager()
+    let server = server
+    return BillingManager(
+      environmentManager: environment,
+      authSessionManager: AuthSessionManager(
+        authService: AuthService(environmentManager: environment, session: server), sessionStore: store
+      ),
+      sessionStore: store,
+      billingClientFactory: { baseURL, token in
+        BillingHTTPClient(baseURL: baseURL, session: server, authTokenProvider: { token })
+      },
+      revenueCatAPIKeyProvider: { "test-key" },
+      revenueCat: revenueCat
+    )
+  }
+
+  /// USER-1 is signed in, on the paywall, with a free context loaded.
+  private func makeBillingOnPaywall() -> BillingManager {
+    let billing = makeBilling()
+    billing.configureRevenueCat(userID: "USER-1")
+    billing.packages = [Self.package("pro_yearly")]
+    billing.context = Self.context(isPro: false)
+    return billing
+  }
+
+  private static func package(_ productID: String) -> Package {
+    let product = TestStoreProduct(
+      localizedTitle: "Annual", price: 50, localizedPriceString: "$50.00", productIdentifier: productID,
+      productType: .autoRenewableSubscription, localizedDescription: "Annual"
+    )
+    return Package(
+      identifier: productID, packageType: .annual, storeProduct: product.toStoreProduct(),
+      offeringIdentifier: "default", webCheckoutUrl: nil
+    )
+  }
+
+  private static func context(isPro: Bool) -> BillingContextResponse {
+    BillingContextResponse(
+      plan: isPro ? "pro_yearly" : "free", entitlementLevel: isPro ? "pro_yearly" : "free", isPremium: isPro,
+      subscription: nil,
+      features: [
+        BillingFeatureDTO(
+          key: "ai_insights", title: "Insights", available: isPro, requiredPlan: "pro", reason: nil,
+          limit: nil, used: nil, remaining: nil
+        )
+      ],
+      usage: [], generatedAt: Date(timeIntervalSince1970: 1_800_000_000)
+    )
+  }
+
+  private var isPending: Bool { UserDefaults.standard.bool(forKey: Self.pendingSync) }
+
+  private func wait(line: UInt = #line, until condition: @MainActor () -> Bool) async {
+    for _ in 0..<500 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
+    XCTAssertTrue(condition(), "it did not happen", line: line)
+  }
+
+  // MARK: - A paid purchase counts
+
+  func testAPaidPurchaseIsSyncedOnce() async {
+    let billing = makeBillingOnPaywall()
+
+    let bought = await billing.purchaseSelectedPackage()
+
+    XCTAssertTrue(bought)
+    XCTAssertTrue(billing.isPro)
+    XCTAssertNil(billing.errorMessage)
+    XCTAssertEqual(server.syncs, 1)
+    XCTAssertFalse(isPending)
+    XCTAssertEqual(revenueCat.calls, ["purchase USER-1"])
+  }
+
+  func testAPaidPurchaseCountsWhenTheServerIsDown() async {
+    let billing = makeBillingOnPaywall()
+    server.isDown = true
+
+    let bought = await billing.purchaseSelectedPackage()
+
+    XCTAssertTrue(bought)
+    XCTAssertTrue(billing.isPro)
+    XCTAssertEqual(billing.context?.isPremium, true)
+    XCTAssertTrue(billing.isFeatureAvailable("ai_insights"), "the free context's locks are gone too")
+    XCTAssertNil(billing.errorMessage)
+    XCTAssertEqual(server.syncs, 3, "one sync with its retries")
+    XCTAssertTrue(isPending)
+  }
+
+  func testACancelledPurchaseIsNotAnError() async {
+    let billing = makeBillingOnPaywall()
+    // The SDK reports it as an error when it has no customer to return with it.
+    let error = NSError(domain: ErrorCode.errorDomain, code: ErrorCode.purchaseCancelledError.rawValue)
+    for answer in [PurchaseAnswer.cancelled, .fails(error)] {
+      revenueCat.purchaseAnswer = answer
+
+      let bought = await billing.purchaseSelectedPackage()
+
+      XCTAssertFalse(bought)
+      XCTAssertFalse(billing.isPro)
+      XCTAssertNil(billing.errorMessage)
+      XCTAssertEqual(server.syncs, 0)
+      XCTAssertFalse(isPending)
+    }
+  }
+
+  func testAPurchaseWithoutAnActiveEntitlementIsNotPro() async {
+    let billing = makeBillingOnPaywall()
+    revenueCat.purchaseAnswer = .paid(active: false)
+
+    let bought = await billing.purchaseSelectedPackage()
+
+    XCTAssertFalse(bought)
+    XCTAssertFalse(billing.isPro)
+    XCTAssertEqual(billing.errorMessage, "No active purchases found for this account.")
+    XCTAssertTrue(isPending, "the next foreground asks the server")
+  }
+
+  func testAPurchaseThatWaitsForApprovalIsNotPro() async {
+    let billing = makeBillingOnPaywall()
+    revenueCat.purchaseAnswer = .fails(ErrorCode.paymentPendingError)
+
+    let bought = await billing.purchaseSelectedPackage()
+
+    XCTAssertFalse(bought)
+    XCTAssertFalse(billing.isPro)
+    XCTAssertNotNil(billing.errorMessage)
+  }
+
+  func testAPendingPurchaseSurvivesAFreeContextUntilTheServerHasIt() async {
+    let billing = makeBillingOnPaywall()
+    server.isDown = true
+    _ = await billing.purchaseSelectedPackage()
+
+    // The server is back, and has not heard of the purchase.
+    server.isDown = false
+    server.syncIsPro = false
+    await billing.refreshBillingContext()
+    XCTAssertTrue(billing.isPro)
+    await billing.reconcilePendingBackendSyncIfNeeded()
+    XCTAssertTrue(billing.isPro)
+    XCTAssertTrue(isPending)
+
+    server.syncIsPro = true
+    await billing.reconcilePendingBackendSyncIfNeeded()
+    XCTAssertTrue(billing.isPro)
+    XCTAssertFalse(isPending)
+
+    // From here on a free answer is the truth, whatever RevenueCat says.
+    await billing.refreshBillingContext()
+    XCTAssertFalse(billing.isPro)
+  }
+
+  func testAPendingPurchaseSurvivesARestart() async {
+    server.isDown = true
+    _ = await makeBillingOnPaywall().purchaseSelectedPackage()
+    server.isDown = false
+
+    let billing = makeBilling()
+    billing.configureRevenueCat(userID: "USER-1")
+    XCTAssertTrue(billing.isPro)
+    await billing.refreshBillingContext()
+    XCTAssertTrue(billing.isPro)
+  }
+
+  func testAPendingPurchaseEndsWithTheEntitlement() async {
+    let billing = makeBillingOnPaywall()
+    server.isDown = true
+    _ = await billing.purchaseSelectedPackage()
+    server.isDown = false
+    server.syncIsPro = false
+
+    // Expired or refunded.
+    revenueCat.isActive = false
+    await billing.refreshBillingContext()
+    XCTAssertFalse(billing.isPro)
+    await billing.reconcilePendingBackendSyncIfNeeded()
+    XCTAssertFalse(billing.isPro)
+    XCTAssertFalse(isPending)
+  }
+
+  /// The app asks for the context whenever it becomes active, also when the payment sheet closes.
+  func testAnAnswerAskedForBeforeThePaymentDoesNotReplaceIt() async {
+    let billing = makeBillingOnPaywall()
+    server.holdsContext = true
+    let refresh = Task { await billing.refreshBillingContext() }
+    await wait { server.contexts == 1 }
+
+    let bought = await billing.purchaseSelectedPackage()
+    XCTAssertTrue(bought)
+    XCTAssertFalse(isPending)
+    server.holdsContext = false
+    await refresh.value
+
+    XCTAssertTrue(billing.isPro)
+  }
+
+  func testARestoredPurchaseCountsWhenTheServerIsDown() async {
+    let billing = makeBillingOnPaywall()
+    revenueCat.isActive = true
+    server.isDown = true
+
+    await billing.restorePurchases()
+
+    XCTAssertTrue(billing.isPro)
+    XCTAssertNil(billing.errorMessage)
+    XCTAssertTrue(isPending)
+  }
+
+  func testARestoreWithoutPurchasesStaysFree() async {
+    let billing = makeBillingOnPaywall()
+    server.syncIsPro = false
+
+    await billing.restorePurchases()
+
+    XCTAssertFalse(billing.isPro)
+    XCTAssertFalse(isPending)
+    XCTAssertEqual(server.syncs, 1)
+  }
+}
