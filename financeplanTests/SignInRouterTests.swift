@@ -18,14 +18,14 @@ private final class HeldOnboardingClient: OnboardingClientProtocol {
 
   func get() async throws -> OnboardingStateDTO {
     reads += 1
-    let answer = answer
+    let answer = self.answer
     while isHoldingReads { await Task.yield() }
     return answer
   }
 
   func patch(_ request: OnboardingPatchRequest) async throws -> OnboardingStateDTO {
     patches.append(request)
-    let answer = answer
+    let answer = self.answer
     while isHoldingWrites { await Task.yield() }
     return answer
   }
