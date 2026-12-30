@@ -27,7 +27,7 @@ final class SignInCounter {
 }
 
 /// Finds out where a signed-in user lands, and brings the device and the server
-/// in line with each other about a finished funnel.
+/// in line with each other about the funnel.
 @MainActor
 struct SignInRouter {
   nonisolated struct Route: Equatable {
@@ -72,5 +72,26 @@ struct SignInRouter {
     }
     guard isCurrent() else { return nil }
     return Route(userID: userID, requiresQuestionnaire: route.requiresQuestionnaire, requiresImport: route.requiresImport)
+  }
+
+  /// Stores that the user is done with the questionnaire and its paywall. False
+  /// once the sign-in is over, like `finishImport`: then nothing may follow.
+  func finishQuestionnaire() async -> Bool {
+    let userID = await sessionStore.currentUserID
+    guard isCurrent() else { return false }
+    await sessionStore.markOnboardingQuestionnaireCompleted(for: userID)
+    guard isCurrent() else { return false }
+    await onboarding.recordFunnelStep(.import)
+    return isCurrent()
+  }
+
+  /// Stores that the user is done with the import, the last step.
+  func finishImport() async -> Bool {
+    let userID = await sessionStore.currentUserID
+    guard isCurrent() else { return false }
+    await sessionStore.markInitialStockImportCompleted(for: userID)
+    guard isCurrent() else { return false }
+    await onboarding.completeFunnel()
+    return isCurrent()
   }
 }

@@ -64,10 +64,9 @@ public struct ContentView: View {
             if requiresOnboardingQuestionnaire {
               OnboardingQuestionnairePaywallScreen(
                 onCompleted: { _ in
+                  let router = routerForCurrentSignIn()
                   Task {
-                    let userID = await sessionStore.currentUserID
-                    await sessionStore.markOnboardingQuestionnaireCompleted(for: userID)
-                    await Container.shared.onboardingStateStore().recordFunnelStep(.import)
+                    guard await router.finishQuestionnaire() else { return }
                     requiresOnboardingQuestionnaire = false
                   }
                 }
@@ -75,10 +74,9 @@ public struct ContentView: View {
             } else if requiresInitialStockImport {
               OnboardingImportFlow(
                 onFinished: {
+                  let router = routerForCurrentSignIn()
                   Task {
-                    let userID = await sessionStore.currentUserID
-                    await sessionStore.markInitialStockImportCompleted(for: userID)
-                    await Container.shared.onboardingStateStore().completeFunnel()
+                    guard await router.finishImport() else { return }
                     requiresInitialStockImport = false
                   }
                 },
@@ -102,10 +100,11 @@ public struct ContentView: View {
                   hasRequestedLoginThisSession = true
                 },
                 onCompleted: {
+                  // The user signed in on the way, but the count only goes up
+                  // in `applyAuthenticatedState`, so a second call stops here.
+                  let router = routerForCurrentSignIn()
                   Task {
-                    let userID = await sessionStore.currentUserID
-                    await sessionStore.markOnboardingQuestionnaireCompleted(for: userID)
-                    await Container.shared.onboardingStateStore().recordFunnelStep(.import)
+                    guard await router.finishQuestionnaire() else { return }
                     applyAuthenticatedState()
                   }
                 }
@@ -282,8 +281,19 @@ public struct ContentView: View {
     }
   }
 
+  /// To be asked for before the first wait of what the user just did.
+  private func routerForCurrentSignIn() -> SignInRouter {
+    let signIn = SignInCounter.shared.current
+    return SignInRouter(
+      sessionStore: sessionStore,
+      onboarding: Container.shared.onboardingStateStore(),
+      isCurrent: { SignInCounter.shared.isCurrent(signIn) }
+    )
+  }
+
   private func applyAuthenticatedState() {
     let signIn = SignInCounter.shared.advance()
+    let router = routerForCurrentSignIn()
     requiresOnboardingQuestionnaire = false
     requiresInitialStockImport = false
     isAuthenticated = true
@@ -296,11 +306,6 @@ public struct ContentView: View {
         await enforceAppLockIfNeeded()
         guard SignInCounter.shared.isCurrent(signIn) else { return }
       }
-      let router = SignInRouter(
-        sessionStore: sessionStore,
-        onboarding: Container.shared.onboardingStateStore(),
-        isCurrent: { SignInCounter.shared.isCurrent(signIn) }
-      )
       guard let route = await router.route(onDeviceAnswer: { isRouteKnown = $0 }) else { return }
       requiresOnboardingQuestionnaire = route.requiresQuestionnaire
       requiresInitialStockImport = route.requiresImport
