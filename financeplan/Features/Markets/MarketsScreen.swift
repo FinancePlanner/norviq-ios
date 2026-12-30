@@ -25,19 +25,18 @@ struct MarketsScreen: View {
         NavigationLink {
           MarketSentimentScreen()
         } label: {
-          HStack {
-            Label("Retail sentiment", systemImage: "bubble.left.and.bubble.right")
-              .font(.subheadline.weight(.semibold))
-            Spacer()
-            Image(systemName: "chevron.right")
-              .font(.caption)
-              .foregroundStyle(.tertiary)
-          }
-          .padding()
-          .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+          linkRow("Retail sentiment", systemImage: "bubble.left.and.bubble.right")
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("markets.retailSentimentLink")
+
+        NavigationLink {
+          CompareCompaniesScreen()
+        } label: {
+          linkRow("Compare companies", systemImage: "square.split.2x1")
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("markets.compareCompaniesLink")
 
         if let overview = viewModel.overview {
           if !overview.indices.isEmpty {
@@ -100,6 +99,19 @@ struct MarketsScreen: View {
         await newsViewModel.load(country: "US")
       }
     }
+  }
+
+  private func linkRow(_ title: LocalizedStringKey, systemImage: String) -> some View {
+    HStack {
+      Label(title, systemImage: systemImage)
+        .font(.subheadline.weight(.semibold))
+      Spacer()
+      Image(systemName: "chevron.right")
+        .font(.caption)
+        .foregroundStyle(.tertiary)
+    }
+    .padding()
+    .background(.thinMaterial, in: .rect(cornerRadius: AppTheme.Radius.control))
   }
 
   private func indexStrip(_ indices: [MarketIndexQuote]) -> some View {
