@@ -1205,6 +1205,40 @@ final class StockDetailsViewModelTests: XCTestCase {
     XCTAssertNil(viewModel.errorMessage)
   }
 
+  func testLoad_FreeAccountValuationRefusal_ShowsNoErrorAndNoValuation() async {
+    let service = StockServiceMock()
+    let details = makeDetails(symbol: "AAPL")
+    service.fetchStockDetailsResult = .success(details)
+    service.getValuationResult = .failure(
+      StockHTTPClient.Error.makeStatus(
+        403,
+        message: "Upgrade required. feature=valuation_cases plan=free required=pro"
+      )
+    )
+
+    let viewModel = StockDetailsViewModel(service: service, marketDataService: MarketDataServiceMock())
+    await viewModel.load(stockId: details.id)
+
+    XCTAssertNil(viewModel.errorMessage)
+    XCTAssertNil(viewModel.valuation)
+    XCTAssertEqual(viewModel.details?.symbol, "AAPL")
+  }
+
+  func testLoad_ValuationServerFailure_ShowsOwnTextNotServerText() async {
+    let service = StockServiceMock()
+    let details = makeDetails(symbol: "AAPL")
+    service.fetchStockDetailsResult = .success(details)
+    service.getValuationResult = .failure(
+      StockHTTPClient.Error.makeStatus(500, message: "pq: relation stock_valuations does not exist")
+    )
+
+    let viewModel = StockDetailsViewModel(service: service, marketDataService: MarketDataServiceMock())
+    await viewModel.load(stockId: details.id)
+
+    XCTAssertEqual(viewModel.errorMessage, "Your valuation could not be loaded.")
+    XCTAssertNil(viewModel.valuation)
+  }
+
   func testLoad_PopulatesMockInsightsAndDefaultPeers() async throws {
     let service = StockServiceMock()
     let marketDataService = MarketDataServiceMock()

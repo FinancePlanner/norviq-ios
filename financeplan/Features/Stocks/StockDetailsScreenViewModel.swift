@@ -685,18 +685,16 @@ final class StockDetailsViewModel {
     private func loadValuation(symbol: String) async -> StockValuationRequest? {
         do {
             return try await service.getValuation(symbol: symbol)
-        } catch let error as StockHTTPClient.Error {
-            switch error {
-            case .invalidStatus(404):
-                return nil
-            case let .api(message) where message.localizedCaseInsensitiveContains("valuation not found"):
-                return nil
-            default:
-                errorMessage = error.errorDescription ?? error.localizedDescription
-                return nil
-            }
+        } catch StockHTTPClient.Error.invalidStatus(404), StockHTTPClient.Error.upgradeRequired {
+            // Nothing saved yet, or saved valuations are not in this plan.
+            return nil
+        } catch let StockHTTPClient.Error.api(message) where message.localizedCaseInsensitiveContains("valuation not found") {
+            return nil
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            Self.logger.error(
+                "Valuation load failed symbol=\(symbol, privacy: .public) error=\(error.localizedDescription, privacy: .public)"
+            )
+            errorMessage = String(localized: "Your valuation could not be loaded.")
             return nil
         }
     }

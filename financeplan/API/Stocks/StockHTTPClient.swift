@@ -17,6 +17,9 @@ nonisolated struct StockHTTPClient: Sendable {
     case invalidStatus(Int)
     case unauthorized(String?)
     case api(String)
+    /// A 403 that refuses the request for the user's plan. The server's text
+    /// ("Upgrade required. feature=… plan=…") is never shown.
+    case upgradeRequired
 
     nonisolated var errorDescription: String? {
       switch self {
@@ -28,6 +31,8 @@ nonisolated struct StockHTTPClient: Sendable {
         return message ?? "Your session expired. Please sign in again."
       case let .api(message):
         return message
+      case .upgradeRequired:
+        return String(localized: "This needs Norviq Pro.")
       }
     }
 
@@ -39,8 +44,11 @@ nonisolated struct StockHTTPClient: Sendable {
     }
 
     nonisolated var statusCode: Int? {
-        if case let .invalidStatus(code) = self { return code }
-        return nil
+        switch self {
+        case let .invalidStatus(code): return code
+        case .upgradeRequired: return 403
+        default: return nil
+        }
     }
 
     nonisolated static func == (lhs: Error, rhs: Error) -> Bool {
@@ -49,6 +57,7 @@ nonisolated struct StockHTTPClient: Sendable {
         case let (.invalidStatus(l), .invalidStatus(r)): return l == r
         case let (.unauthorized(l), .unauthorized(r)): return l == r
         case let (.api(l), .api(r)): return l == r
+        case (.upgradeRequired, .upgradeRequired): return true
         default: return false
         }
     }
@@ -57,6 +66,12 @@ nonisolated struct StockHTTPClient: Sendable {
     static func makeInvalidStatus(_ code: Int) -> Error { .invalidStatus(code) }
     static func makeUnauthorized(_ message: String?) -> Error { .unauthorized(message) }
     static func makeAPI(_ message: String) -> Error { .api(message) }
+
+    static func makeStatus(_ code: Int, message: String?) -> Error {
+      guard let message, !message.isEmpty else { return .invalidStatus(code) }
+      if code == 403, message.contains("feature=") { return .upgradeRequired }
+      return .api(message)
+    }
   }
 
   private let client: BaseHTTPClient

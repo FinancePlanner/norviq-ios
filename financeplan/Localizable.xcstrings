@@ -27780,6 +27780,26 @@
         }
       }
     },
+    "This needs Norviq Pro." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Isto requer o Norviq Pro."
+          }
+        }
+      }
+    },
+    "Your valuation could not be loaded." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível carregar a sua avaliação."
+          }
+        }
+      }
+    },
     "Goals could not be loaded." : {
       "localizations" : {
         "pt-PT" : {
