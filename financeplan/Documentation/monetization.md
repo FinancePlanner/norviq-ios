@@ -63,7 +63,7 @@ The app has five core domains already built or in flight. Every feature should m
 | Multiple portfolio workspaces | **Pro** | Power-user organization feature |
 | 15-min delayed / near real-time quotes | **Pro** | Data feed costs justify the gate |
 | Risk analytics (correlation, beta, drawdown, sector concentration) | **Pro** | Insight users cannot get from free broker apps easily |
-| Price / dividend / earnings alerts (up to 15) | **Pro** | Automation + push costs |
+| Price / earnings alerts (up to 15) | **Pro** | Automation + push costs |
 | Unlimited alerts | **Premium** | Scale feature for active traders |
 | Unlimited broker connections | **Premium** | Users with multiple accounts are power users |
 
@@ -155,7 +155,7 @@ This tier should sell **time savings, automation, and research depth**.
 - 3-stock comparison with real metrics
 - Valuation editing & fair value tracking
 - Risk analytics suite (correlation matrix, max drawdown, portfolio beta, sector concentration)
-- Up to 15 active price, dividend, and earnings alerts
+- Up to 15 active price and earnings alerts
 - PNG chart/research export
 
 Broker auto-sync is the strongest differentiator. Manually exporting and importing CSVs is friction most users abandon within weeks. Auto-sync justifies the subscription on its own.
