@@ -57,6 +57,7 @@ final class BillingManager {
   private let revenueCatAPIKeyProvider: RevenueCatAPIKeyProvider
   private let subscriptionURLOpener: SubscriptionURLOpener
   private let appleSubscriptionManagementOpener: AppleSubscriptionManagementOpener
+  private let revenueCat: RevenueCatClient
   private var configuredUserID: String?
   private var didConfigureRevenueCat = false
   private var hasUserSelectedProduct = false
@@ -78,7 +79,8 @@ final class BillingManager {
     subscriptionURLOpener: @escaping SubscriptionURLOpener = { url in
       UIApplication.shared.open(url)
     },
-    appleSubscriptionManagementOpener: @escaping AppleSubscriptionManagementOpener = BillingManager.defaultAppleSubscriptionManagementOpener
+    appleSubscriptionManagementOpener: @escaping AppleSubscriptionManagementOpener = BillingManager.defaultAppleSubscriptionManagementOpener,
+    revenueCat: RevenueCatClient = LiveRevenueCatClient()
   ) {
     self.environmentManager = environmentManager
     self.authSessionManager = authSessionManager
@@ -87,6 +89,7 @@ final class BillingManager {
     self.revenueCatAPIKeyProvider = revenueCatAPIKeyProvider
     self.subscriptionURLOpener = subscriptionURLOpener
     self.appleSubscriptionManagementOpener = appleSubscriptionManagementOpener
+    self.revenueCat = revenueCat
     self.uiTestBillingTier = Self.normalizedUITestBillingTier()
     loadCachedEntitlement()
     applyUITestBillingContextIfNeeded()
@@ -251,7 +254,7 @@ final class BillingManager {
       errorMessage = "RevenueCat API key is not configured."
       return
     }
-    Purchases.configure(withAPIKey: apiKey)
+    revenueCat.configure(apiKey: apiKey, appUserID: nil)
     didConfigureRevenueCat = true
   }
 
@@ -281,7 +284,7 @@ final class BillingManager {
         await performRevenueCatLogin(userID: userID)
       }
     } else {
-      Purchases.configure(withAPIKey: apiKey, appUserID: userID)
+      revenueCat.configure(apiKey: apiKey, appUserID: userID)
       didConfigureRevenueCat = true
     }
   }
@@ -296,7 +299,7 @@ final class BillingManager {
 
     if configuredUserID != userID {
       configureRevenueCat(userID: userID)
-    } else if didConfigureRevenueCat, Purchases.shared.isAnonymous {
+    } else if didConfigureRevenueCat, revenueCat.isAnonymous {
       await performRevenueCatLogin(userID: userID)
     }
 
@@ -329,7 +332,7 @@ final class BillingManager {
     guard didConfigureRevenueCat else { return }
 
     do {
-      let offerings = try await Purchases.shared.offerings()
+      let offerings = try await revenueCat.offerings()
       let availablePackages = offerings.current?.availablePackages ?? []
       packages = availablePackages
       if !hasUserSelectedProduct {
@@ -369,7 +372,7 @@ final class BillingManager {
     defer { isPurchasing = false }
 
     do {
-      let result = try await Purchases.shared.purchase(package: selectedPackage)
+      let result = try await revenueCat.purchase(selectedPackage)
       guard !result.userCancelled else { return false }
       PostHogSDK.shared.capture("subscription_purchased", properties: [
         "product_id": selectedPackage.storeProduct.productIdentifier,
@@ -421,7 +424,7 @@ final class BillingManager {
     guard didConfigureRevenueCat else { return nil }
     let productID = Self.taxPackProductID(taxYear: taxYear)
     do {
-      let offerings = try await Purchases.shared.offerings()
+      let offerings = try await revenueCat.offerings()
       return offerings.all.values
         .flatMap(\.availablePackages)
         .first { $0.storeProduct.productIdentifier == productID }
@@ -438,7 +441,7 @@ final class BillingManager {
     errorMessage = nil
     defer { isPurchasing = false }
     do {
-      let result = try await Purchases.shared.purchase(package: package)
+      let result = try await revenueCat.purchase(package)
       guard !result.userCancelled else { return false }
       PostHogSDK.shared.capture("tax_pack_purchased", properties: [
         "product_id": package.storeProduct.productIdentifier,
@@ -470,7 +473,7 @@ final class BillingManager {
     defer { isRestoring = false }
 
     do {
-      _ = try await Purchases.shared.restorePurchases()
+      _ = try await revenueCat.restorePurchases()
       try await syncBackendEntitlement()
       clearPendingBackendSync()
       // PostHog: Track successful subscription restore
@@ -534,7 +537,7 @@ final class BillingManager {
 
   private func performRevenueCatLogin(userID: String) async {
     do {
-      let (customerInfo, _) = try await Purchases.shared.logIn(userID)
+      let customerInfo = try await revenueCat.logIn(userID)
       if customerInfo.entitlements[Constants.entitlementID]?.isActive == true {
         applyOptimisticPro(from: customerInfo)
       }
