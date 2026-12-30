@@ -45,7 +45,11 @@ final class QEntryPointTests: XCTestCase {
       .filter { $0.src.contains(".hidesQAccessory()") }
       .map { ($0.name as NSString).lastPathComponent }
       .sorted()
-    XCTAssertEqual(hiders, ["BoardPostDetailScreen.swift", "GroupChatView.swift", "RebalancingScreen.swift"])
+    // CadenceZonesScreen hides it only while its picking bar is up.
+    XCTAssertEqual(
+      hiders,
+      ["BoardPostDetailScreen.swift", "CadenceZonesScreen.swift", "GroupChatView.swift", "RebalancingScreen.swift"]
+    )
   }
 
   /// The accessory API is iOS 26 only and the app deploys to iOS 18, so every
