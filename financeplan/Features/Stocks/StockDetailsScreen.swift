@@ -28,9 +28,9 @@ struct StockDetailScreen: View {
     @State private var selectedStatementPeriod: StockFinancialStatementPeriod = .fy
     @State private var pendingDCFValuation: DCFValuationPreset?
     @State private var isConfirmingDCFValuationApply = false
-    /// The monthly Cadence card to share, once a ready reading has loaded.
-    /// Its image is rendered only when the share sheet asks for it.
-    @State private var cadenceShareItem: CadenceShareItem?
+    /// What the share menu's Cadence item opens, once a ready reading has loaded.
+    @State private var cadenceShareable: CadenceShareRequest?
+    @State private var cadenceShareRequest: CadenceShareRequest?
     private let quoteRefreshTimer = Timer.publish(every: 20, on: .main, in: .common).autoconnect()
 
     private enum ActiveSheet: String, Identifiable {
@@ -93,8 +93,9 @@ struct StockDetailScreen: View {
             }
         }
         .task(id: cadenceShareKey) {
-            await loadCadenceShareItem()
+            await loadCadenceShareable()
         }
+        .cadenceShareSheet($cadenceShareRequest)
         .onChange(of: cadenceStore.isAvailable) { _, isAvailable in
             if !isAvailable, selectedTab == .cadence {
                 selectedTab = .overview
@@ -191,8 +192,8 @@ struct StockDetailScreen: View {
                         }
                     }
 
-                    if let cadenceShareItem {
-                        CadenceShareLink(item: cadenceShareItem) {
+                    if let cadenceShareable {
+                        Button { cadenceShareRequest = cadenceShareable } label: {
                             // The product name, never translated.
                             Label {
                                 Text(verbatim: "Cadence")
@@ -229,32 +230,24 @@ struct StockDetailScreen: View {
         }
     }
 
-    /// Everything the Cadence share item depends on; a change works it out again.
+    /// Everything the Cadence share entry depends on; a change works it out again.
     private var cadenceShareKey: String {
         let symbol = viewModel.details?.symbol ?? initialSymbol
-        let currency = viewModel.marketSnapshot?.currency ?? ""
-        return "\(symbol)#\(cadenceStore.isAvailable)#\(cadenceStore.generation)#\(currency)"
+        return "\(symbol)#\(cadenceStore.isAvailable)#\(cadenceStore.generation)"
     }
 
-    /// The share item appears only with a ready monthly reading in a real
+    /// The share entry appears only with a ready monthly reading in a real
     /// zone; any failure just leaves it out of the menu. The detail comes
     /// from `CadenceStore`'s cache, shared with the Cadence tab, so this is
-    /// at most one fetch per symbol per hour. Nothing is rendered here.
-    private func loadCadenceShareItem() async {
+    /// at most one fetch per symbol per hour.
+    private func loadCadenceShareable() async {
         guard cadenceStore.isAvailable else {
-            cadenceShareItem = nil
+            cadenceShareable = nil
             return
         }
-        let symbol = viewModel.details?.symbol ?? initialSymbol
-        let currency = viewModel.marketSnapshot?.currency
-        guard let detail = try? await cadenceStore.detail(for: symbol),
-              !Task.isCancelled,
-              let model = CadenceShareCardModel(detail: detail, currencyCode: currency)
-        else {
-            if !Task.isCancelled { cadenceShareItem = nil }
-            return
-        }
-        cadenceShareItem = CadenceShareItem(model: model, currencyCode: currency)
+        let detail = try? await cadenceStore.detail(for: viewModel.details?.symbol ?? initialSymbol)
+        guard !Task.isCancelled else { return }
+        cadenceShareable = detail.flatMap(CadenceShareRequest.init(detail:))
     }
 
     private var content: some View {

@@ -1,6 +1,22 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%lld of %lld picked" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld picked"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld de %2$lld escolhidas"
+          }
+        }
+      }
+    },
     "Compare companies" : {
       "localizations" : {
         "en" : {
@@ -189,6 +205,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Não foi possível obter a imagem. Tente novamente dentro de um minuto."
+          }
+        }
+      }
+    },
+    "Drawing the image…" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A desenhar a imagem…"
+          }
+        }
+      }
+    },
+    "Image shape" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Formato da imagem"
+          }
+        }
+      }
+    },
+    "Left out, no Cadence reading yet: %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De fora, ainda sem leitura do Cadence: %@"
+          }
+        }
+      }
+    },
+    "Overview image" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imagem de resumo"
+          }
+        }
+      }
+    },
+    "Portfolio share" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peso na carteira"
+          }
+        }
+      }
+    },
+    "Portrait" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vertical"
           }
         }
       }
@@ -401,6 +477,16 @@
         }
       }
     },
+    "Add to the text" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar ao texto"
+          }
+        }
+      }
+    },
     "Added %lld expenses." : {
       "localizations" : {
         "en" : {
@@ -473,6 +559,16 @@
         }
       }
     },
+    "Amount invested" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valor investido"
+          }
+        }
+      }
+    },
     "Amounts stay as they are and are not converted. This also applies to this month’s expenses." : {
       "localizations" : {
         "en" : {
@@ -485,6 +581,73 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Os montantes mantêm-se como estão e não são convertidos. O mesmo se aplica às despesas deste mês."
+          }
+        }
+      }
+    },
+    "Average price" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preço médio"
+          }
+        }
+      }
+    },
+    "Cadence image of %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imagem do Cadence de %@"
+          }
+        }
+      }
+    },
+    "cadence.share.next" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seguinte"
+          }
+        }
+      }
+    },
+    "Choose stocks that have a Cadence reading." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha ações que tenham uma leitura do Cadence."
+          }
+        }
+      }
+    },
+    "Copy text" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar texto"
+          }
+        }
+      }
+    },
+    "Copy text: %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar texto: %@"
           }
         }
       }
@@ -533,6 +696,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verifique a ligação e tente novamente dentro de um minuto."
+          }
+        }
+      }
+    },
+    "Share stocks" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partilhar ações"
+          }
+        }
+      }
+    },
+    "Text copied" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Texto copiado"
+          }
+        }
+      }
+    },
+    "Text of the post: %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Texto da publicação: %@"
           }
         }
       }
@@ -2271,6 +2464,16 @@
         }
       }
     },
+    "Try again: %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tentar novamente: %@"
+          }
+        }
+      }
+    },
     "Updating your plan" : {
       "localizations" : {
         "pt-PT" : {
@@ -3071,6 +3274,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Porquê"
+          }
+        }
+      }
+    },
+    "Wide" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Horizontal"
+          }
+        }
+      }
+    },
+    "Your own figures, for stocks you hold. They are never on an image." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os seus próprios valores, das ações que detém. Nunca aparecem numa imagem."
           }
         }
       }
@@ -28766,46 +28989,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "O Cadence ainda não tem histórico de preços de %@. Os preços são obtidos uma vez por dia, e a leitura segue em até 6 horas."
-          }
-        }
-      }
-    },
-    "Last close %@" : {
-      "localizations" : {
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Último fecho %@"
-          }
-        }
-      }
-    },
-    "%@ above %@" : {
-      "localizations" : {
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ acima de %2$@"
-          }
-        }
-      }
-    },
-    "%@ below %@" : {
-      "localizations" : {
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ abaixo de %2$@"
-          }
-        }
-      }
-    },
-    "Cadence ranks price against the stock's own history. Not financial advice." : {
-      "localizations" : {
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O Cadence compara o preço com o histórico da própria ação. Não é aconselhamento financeiro."
           }
         }
       }

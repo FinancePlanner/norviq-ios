@@ -48,3 +48,39 @@ nonisolated struct CadenceZoneDetailEndpoint: Endpoint {
     return symbol.addingPercentEncoding(withAllowedCharacters: allowed) ?? symbol
   }
 }
+
+/// The posts of several stocks: a text and, from the next two, an image each.
+nonisolated struct CadenceShareSetEndpoint: Endpoint {
+  typealias Response = CadenceShareSetDTO
+  let symbols: [String]
+  /// The language of the texts: `en` or `pt-PT`.
+  let language: String
+  var method: HTTPMethod { .get }
+  var path: String { "/v1/cadence/share" }
+  var decoder: JSONDecoder { .stockPlanShared }
+  func asParameters() throws -> Parameters { ["symbols": symbols.joined(separator: ","), "lang": language] }
+}
+
+/// One stock's image, as PNG bytes.
+nonisolated struct CadenceShareStockImageEndpoint: Endpoint {
+  typealias Response = Data
+  let symbol: String
+  let shape: String
+  let language: String
+  var method: HTTPMethod { .get }
+  var path: String { "/v1/cadence/share/stocks/\(CadenceZoneDetailEndpoint.escape(symbol))" }
+  func asParameters() throws -> Parameters { ["shape": shape, "lang": language] }
+}
+
+/// One image with every stock of the set, as PNG bytes.
+nonisolated struct CadenceShareOverviewEndpoint: Endpoint {
+  typealias Response = Data
+  let symbols: [String]
+  let shape: String
+  let language: String
+  var method: HTTPMethod { .get }
+  var path: String { "/v1/cadence/share/overview" }
+  func asParameters() throws -> Parameters {
+    ["symbols": symbols.joined(separator: ","), "shape": shape, "lang": language]
+  }
+}

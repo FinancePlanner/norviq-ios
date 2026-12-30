@@ -12,6 +12,11 @@ struct CadenceZonesScreen: View {
   @State private var loadError: String?
   @State private var isOff = false
   @State private var moodViewModel = MarketMoodViewModel()
+  @State private var isPicking = false
+  /// In the order picked. Its own state: a scope change drops `items`, and
+  /// picks from both lists add up.
+  @State private var picks: [String] = []
+  @State private var shareRequest: CadenceShareRequest?
 
   var body: some View {
     ScrollView {
@@ -51,6 +56,24 @@ struct CadenceZonesScreen: View {
     .vigilScreenBackground()
     .vigilNavigationTitle(Self.name)
     .vigilInlineNavigationBar()
+    .toolbar {
+      ToolbarItem(placement: .topBarTrailing) {
+        if isPicking {
+          Button("Cancel") {
+            isPicking = false
+            picks = []
+          }
+          .accessibilityIdentifier("cadence.pick.cancel")
+        } else if let items, CadenceZonesModel(items: items).canShare {
+          Button("Share stocks", systemImage: "square.and.arrow.up") { isPicking = true }
+            .accessibilityIdentifier("cadence.pick.start")
+        }
+      }
+    }
+    .safeAreaInset(edge: .bottom) {
+      if isPicking { pickBar }
+    }
+    .cadenceShareSheet($shareRequest)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("cadence.zonesScreen")
     // Never show one scope's rows under the other while it loads.
@@ -79,7 +102,7 @@ struct CadenceZonesScreen: View {
             : "Stocks you hold appear here once Cadence has read them."
         )
       } else {
-        CadenceZonesList(model: model, isHeld: scope == .holdings)
+        CadenceZonesList(model: model, isHeld: scope == .holdings, picks: isPicking ? $picks : nil)
       }
     } else if let loadError {
       GlassCard {
@@ -98,6 +121,36 @@ struct CadenceZonesScreen: View {
       ProgressView()
         .frame(maxWidth: .infinity, minHeight: 160)
     }
+  }
+
+  private var pickBar: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack { pickBarItems }
+      VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) { pickBarItems }
+    }
+    .frame(maxWidth: .infinity)
+    .padding()
+    .background(.bar)
+    // Q would sit on top of the bar.
+    .hidesQAccessory()
+  }
+
+  @ViewBuilder private var pickBarItems: some View {
+    Text("\(picks.count) of \(CadenceShareText.maxStocks) picked")
+      .typography(.small)
+      .monospacedDigit()
+      .accessibilityIdentifier("cadence.pick.count")
+    Spacer(minLength: 0)
+      .frame(maxHeight: 0)
+    Button {
+      shareRequest = CadenceShareRequest(symbols: picks)
+    } label: {
+      Text(String(localized: "cadence.share.next", defaultValue: "Next"))
+        .foregroundStyle(picks.isEmpty ? AppTheme.Colors.secondaryText : AppTheme.Colors.onTint)
+    }
+    .buttonStyle(.borderedProminent)
+    .disabled(picks.isEmpty)
+    .accessibilityIdentifier("cadence.pick.next")
   }
 
   private func note(_ text: LocalizedStringKey) -> some View {
@@ -144,6 +197,8 @@ struct CadenceZonesList: View {
   let model: CadenceZonesModel
   /// Holdings scope: the opened stock tab won't offer "Add to watchlist".
   let isHeld: Bool
+  /// Set while picking stocks to share: a row then picks instead of opening.
+  var picks: Binding<[String]>?
 
   var body: some View {
     ForEach(model.sections) { section in
@@ -174,15 +229,46 @@ struct CadenceZonesList: View {
         VStack(spacing: 0) {
           ForEach(Array(section.rows.enumerated()), id: \.element.id) { index, row in
             if index > 0 { Divider().padding(.leading, AppTheme.Spacing.lg) }
-            NavigationLink(value: ToolsRoute.cadenceStock(symbol: row.symbol, isHeld: isHeld)) {
-              CadenceZoneRow(row: row)
+            if let picks {
+              pickRow(row, picks: picks)
+            } else {
+              NavigationLink(value: ToolsRoute.cadenceStock(symbol: row.symbol, isHeld: isHeld)) {
+                CadenceZoneRow(row: row)
+              }
+              .buttonStyle(.plain)
+              .accessibilityIdentifier("cadence.row.\(row.symbol)")
             }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("cadence.row.\(row.symbol)")
           }
         }
       }
     }
+  }
+
+  private func pickRow(_ row: CadenceZonesModel.Row, picks: Binding<[String]>) -> some View {
+    let isPicked = picks.wrappedValue.contains(row.symbol)
+    let canPick = isPicked || (row.canShare && picks.wrappedValue.count < CadenceShareText.maxStocks)
+    return Button {
+      if isPicked {
+        picks.wrappedValue.removeAll { $0 == row.symbol }
+      } else {
+        picks.wrappedValue.append(row.symbol)
+      }
+    } label: {
+      HStack(spacing: 0) {
+        Image(systemName: isPicked ? "checkmark.circle.fill" : "circle")
+          .imageScale(.large)
+          .foregroundStyle(isPicked ? AppTheme.Colors.tint : AppTheme.Colors.secondaryText)
+          .padding(.leading, AppTheme.Spacing.lg)
+          .accessibilityHidden(true)
+        CadenceZoneRow(row: row, opensStock: false)
+      }
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .disabled(!canPick)
+    .opacity(canPick ? 1 : 0.5)
+    .accessibilityAddTraits(isPicked ? .isSelected : [])
+    .accessibilityIdentifier("cadence.pick.\(row.symbol)")
   }
 
   private func pendingView(_ rows: [CadenceZonesModel.Row]) -> some View {
@@ -210,6 +296,7 @@ struct CadenceZonesList: View {
 /// the close. Stacks at large text sizes.
 struct CadenceZoneRow: View {
   let row: CadenceZonesModel.Row
+  var opensStock = true
 
   var body: some View {
     ViewThatFits(in: .horizontal) {
@@ -236,17 +323,9 @@ struct CadenceZoneRow: View {
 
   private var labels: some View {
     VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
-      HStack(spacing: AppTheme.Spacing.sm) {
-        // One line: a wrapped ticker ("AMZ/N") would let the side-by-side
-        // layout "fit", so large text would never stack the row.
-        Text(verbatim: row.symbol)
-          .typography(.small, weight: .semibold)
-          .lineLimit(1)
-          .fixedSize()
-        // Plain: the section header already carries the gold.
-        if row.basisLabel != nil {
-          CadenceZoneBadge(kind: row.kind, size: .small, allowsGold: false)
-        }
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: AppTheme.Spacing.sm) { symbolAndZone }
+        VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) { symbolAndZone }
       }
       if let basis = row.basisLabel {
         Text(verbatim: basis)
@@ -262,6 +341,19 @@ struct CadenceZoneRow: View {
     }
   }
 
+  @ViewBuilder private var symbolAndZone: some View {
+    // One line: a wrapped ticker ("AMZ/N") would let the side-by-side
+    // layout "fit", so large text would never stack the row.
+    Text(verbatim: row.symbol)
+      .typography(.small, weight: .semibold)
+      .lineLimit(1)
+      .fixedSize()
+    // Plain: the section header already carries the gold.
+    if row.basisLabel != nil {
+      CadenceZoneBadge(kind: row.kind, size: .small, allowsGold: false)
+    }
+  }
+
   @ViewBuilder private var price: some View {
     if let close = row.close {
       Text(verbatim: CadenceStockTab.price(close, currencyCode: nil))
@@ -271,7 +363,7 @@ struct CadenceZoneRow: View {
   }
 
   @ViewBuilder private var chevron: some View {
-    if row.basisLabel != nil {
+    if opensStock, row.basisLabel != nil {
       Image(systemName: "chevron.right")
         .imageScale(.small)
         .foregroundStyle(.tertiary)
