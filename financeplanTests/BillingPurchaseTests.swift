@@ -25,6 +25,11 @@ final class BillingPurchaseTests: XCTestCase {
     /// What RevenueCat says about the user's Pro.
     var isActive = false
     var purchaseAnswer = PurchaseAnswer.paid(active: true)
+    var logInFails = false
+    var holdsLogIn = false
+    var holdsPurchase = false
+    /// The user at the end of the payment: the SDK reads it again to send the receipt.
+    private(set) var paidFor: String?
     private(set) var calls: [String] = []
 
     func configure(apiKey: String, appUserID: String?) {
@@ -33,6 +38,8 @@ final class BillingPurchaseTests: XCTestCase {
 
     func logIn(_ userID: String) async throws -> CustomerInfo {
       calls.append("logIn \(userID)")
+      while holdsLogIn { await Task.yield() }
+      if logInFails { throw URLError(.notConnectedToInternet) }
       appUserID = userID
       return info
     }
@@ -43,9 +50,11 @@ final class BillingPurchaseTests: XCTestCase {
 
     func purchase(_ package: Package) async throws -> (customerInfo: CustomerInfo, userCancelled: Bool) {
       calls.append("purchase \(appUserID)")
+      while holdsPurchase { await Task.yield() }
       switch purchaseAnswer {
       case let .paid(active):
         isActive = active
+        paidFor = appUserID
         return (info, false)
       case .cancelled:
         return (info, true)
@@ -340,5 +349,164 @@ final class BillingPurchaseTests: XCTestCase {
     XCTAssertFalse(billing.isPro)
     XCTAssertFalse(isPending)
     XCTAssertEqual(server.syncs, 1)
+  }
+
+  // MARK: - It goes to the signed-in user
+
+  private static let tryAgain = "Subscriptions are currently unavailable. Please try again later."
+
+  /// USER-1 signs out and USER-2 signs in, with RevenueCat still on USER-1.
+  private func switchUser(_ billing: BillingManager) {
+    billing.clearCache()
+    store.setCurrentUserID("USER-2")
+    billing.packages = [Self.package("pro_yearly")]
+    billing.context = Self.context(isPro: false)
+  }
+
+  func testAPurchaseLogsTheSignedInUserInFirst() async {
+    let billing = makeBillingOnPaywall()
+    switchUser(billing)
+
+    let bought = await billing.purchaseSelectedPackage()
+
+    XCTAssertTrue(bought)
+    XCTAssertEqual(revenueCat.calls, ["logIn USER-2", "purchase USER-2"])
+    XCTAssertEqual(revenueCat.paidFor, "USER-2")
+    XCTAssertEqual(server.syncs, 1)
+  }
+
+  func testNothingIsBoughtOrRestoredWhenTheLoginFails() async {
+    let billing = makeBillingOnPaywall()
+    switchUser(billing)
+    revenueCat.logInFails = true
+
+    let bought = await billing.purchaseSelectedPackage()
+    XCTAssertFalse(bought)
+    XCTAssertFalse(billing.isPro)
+    XCTAssertEqual(billing.errorMessage, Self.tryAgain)
+
+    let boughtPack = await billing.purchaseTaxPack(Self.package("norviq_tax_pack_2026"))
+    XCTAssertFalse(boughtPack)
+    XCTAssertEqual(billing.errorMessage, Self.tryAgain)
+
+    await billing.restorePurchases()
+    XCTAssertEqual(billing.errorMessage, Self.tryAgain)
+
+    XCTAssertEqual(revenueCat.calls, ["logIn USER-2", "logIn USER-2", "logIn USER-2"])
+    XCTAssertEqual(server.syncs, 0)
+    XCTAssertFalse(isPending)
+  }
+
+  func testATaxPackAndARestoreLogTheSignedInUserInFirst() async {
+    let billing = makeBillingOnPaywall()
+    switchUser(billing)
+    let boughtPack = await billing.purchaseTaxPack(Self.package("norviq_tax_pack_2026"))
+    XCTAssertTrue(boughtPack)
+    XCTAssertEqual(revenueCat.calls, ["logIn USER-2", "purchase USER-2"])
+
+    billing.clearCache()
+    store.setCurrentUserID("USER-3")
+    await billing.restorePurchases()
+    XCTAssertEqual(revenueCat.calls.suffix(2), ["logIn USER-3", "restore USER-3"])
+  }
+
+  /// RevenueCat and the backend both tell ids apart by case.
+  func testAnIDInAnotherCaseIsAnotherUser() async {
+    let billing = makeBillingOnPaywall()
+    revenueCat.appUserID = "user-1"
+
+    _ = await billing.purchaseSelectedPackage()
+
+    XCTAssertEqual(revenueCat.calls, ["logIn USER-1", "purchase USER-1"])
+  }
+
+  func testNothingIsBoughtForAPreviousUserWhenNobodyIsSignedIn() async {
+    let billing = makeBillingOnPaywall()
+    store.setCurrentUserID("")
+
+    let bought = await billing.purchaseSelectedPackage()
+
+    XCTAssertFalse(bought)
+    XCTAssertEqual(billing.errorMessage, Self.tryAgain)
+    XCTAssertEqual(revenueCat.calls, [])
+  }
+
+  func testAFailedLoginIsTriedAgain() async {
+    let billing = makeBillingOnPaywall()
+    switchUser(billing)
+    revenueCat.logInFails = true
+    billing.configureRevenueCat(userID: "USER-2")
+    await wait { billing.errorMessage != nil }
+    XCTAssertEqual(revenueCat.appUserID, "USER-1")
+
+    revenueCat.logInFails = false
+    billing.configureRevenueCat(userID: "USER-2")
+    await wait { server.syncs == 1 }
+    XCTAssertEqual(revenueCat.appUserID, "USER-2")
+
+    // Now it is done, and not repeated.
+    billing.configureRevenueCat(userID: "USER-2")
+    try? await Task.sleep(for: .milliseconds(50))
+    XCTAssertEqual(revenueCat.calls, ["logIn USER-2", "logIn USER-2"])
+  }
+
+  func testAPurchaseWaitsForALoginThatIsRunning() async {
+    let billing = makeBillingOnPaywall()
+    switchUser(billing)
+    revenueCat.holdsLogIn = true
+    billing.configureRevenueCat(userID: "USER-2")
+    await wait { revenueCat.calls == ["logIn USER-2"] }
+
+    let purchase = Task { await billing.purchaseSelectedPackage() }
+    await wait { billing.isPurchasing }
+    XCTAssertEqual(revenueCat.calls, ["logIn USER-2"])
+    revenueCat.holdsLogIn = false
+
+    let bought = await purchase.value
+    XCTAssertTrue(bought)
+    XCTAssertEqual(revenueCat.calls, ["logIn USER-2", "purchase USER-2"])
+  }
+
+  func testTwoLoginsEndWithTheUserWhoIsSignedInNow() async {
+    let billing = makeBillingOnPaywall()
+    switchUser(billing)
+    revenueCat.holdsLogIn = true
+    billing.configureRevenueCat(userID: "USER-2")
+    await wait { revenueCat.calls == ["logIn USER-2"] }
+
+    billing.clearCache()
+    store.setCurrentUserID("USER-3")
+    billing.configureRevenueCat(userID: "USER-3")
+    // Asked for by someone who had already gone.
+    billing.configureRevenueCat(userID: "USER-2")
+    try? await Task.sleep(for: .milliseconds(50))
+    XCTAssertEqual(revenueCat.calls, ["logIn USER-2"], "one at a time")
+
+    revenueCat.holdsLogIn = false
+    await wait { server.syncs == 1 }
+    try? await Task.sleep(for: .milliseconds(50))
+
+    XCTAssertEqual(revenueCat.appUserID, "USER-3")
+    XCTAssertEqual(revenueCat.calls, ["logIn USER-2", "logIn USER-3"])
+    XCTAssertEqual(server.syncs, 1, "only the login of the current user counts")
+  }
+
+  func testALoginWaitsForThePayment() async {
+    let billing = makeBillingOnPaywall()
+    revenueCat.holdsPurchase = true
+    let purchase = Task { await billing.purchaseSelectedPackage() }
+    await wait { revenueCat.calls == ["purchase USER-1"] }
+
+    switchUser(billing)
+    billing.configureRevenueCat(userID: "USER-2")
+    try? await Task.sleep(for: .milliseconds(50))
+    XCTAssertEqual(revenueCat.calls, ["purchase USER-1"])
+    revenueCat.holdsPurchase = false
+
+    let bought = await purchase.value
+    XCTAssertEqual(revenueCat.paidFor, "USER-1")
+    XCTAssertFalse(bought, "USER-2 bought nothing")
+    XCTAssertFalse(isPending)
+    await wait { revenueCat.appUserID == "USER-2" && server.syncs == 1 && !isPending }
   }
 }

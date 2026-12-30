@@ -35,6 +35,10 @@ final class BillingManager {
     static let noActivePurchases = "No active purchases found for this account."
   }
 
+  nonisolated private struct RevenueCatUserError: LocalizedError {
+    let errorDescription: String? = "Subscriptions are currently unavailable. Please try again later."
+  }
+
   static var revenueCatEntitlementID: String { Constants.entitlementID }
   static var annualProductID: String { Constants.annualProductID }
 
@@ -61,6 +65,10 @@ final class BillingManager {
   private let revenueCat: RevenueCatClient
   /// Goes up when RevenueCat confirms a purchase. What the server was asked before is then out of date.
   private var confirmedPurchases = 0
+  /// The last of the logins, purchases and restores (see `inRevenueCatTurn`).
+  private var lastRevenueCatTurn: Task<Void, Never>?
+  /// The user whose RevenueCat login has succeeded and was followed up. Nil after a failed one, so
+  /// that it is tried again.
   private var configuredUserID: String?
   private var didConfigureRevenueCat = false
   private var hasUserSelectedProduct = false
@@ -273,7 +281,6 @@ final class BillingManager {
   func configureRevenueCat(userID: String) {
     guard uiTestBillingTier == nil else { return }
     guard configuredUserID != userID else { return }
-    configuredUserID = userID
 
     guard let apiKey = revenueCatAPIKeyProvider()?.trimmingCharacters(in: .whitespacesAndNewlines),
           !apiKey.isEmpty,
@@ -289,6 +296,7 @@ final class BillingManager {
     } else {
       revenueCat.configure(apiKey: apiKey, appUserID: userID)
       didConfigureRevenueCat = true
+      configuredUserID = userID
     }
   }
 
@@ -365,12 +373,8 @@ final class BillingManager {
       return false
     }
 
-    let userID = await sessionStore.currentUserID.trimmingCharacters(in: .whitespacesAndNewlines)
-    if userID.isEmpty {
-      configureAnonymousIfNeeded()
-    } else {
-      configureRevenueCat(userID: userID)
-    }
+    let userID = await signedInUserID()
+    startRevenueCat(userID: userID)
 
     guard didConfigureRevenueCat else { return false }
 
@@ -380,11 +384,13 @@ final class BillingManager {
     defer { isPurchasing = false }
 
     do {
-      let result = try await revenueCat.purchase(selectedPackage)
+      let result = try await purchase(selectedPackage, for: userID)
       guard !result.userCancelled else { return false }
       PostHogSDK.shared.capture("subscription_purchased", properties: [
         "product_id": selectedPackage.storeProduct.productIdentifier,
       ])
+      // Someone else has signed in meanwhile. The purchase stays with its buyer.
+      guard await signedInUserID() == userID else { return false }
 
       guard Self.hasActivePro(result.customerInfo) else {
         // The store took the purchase, and RevenueCat does not grant Pro for it. The next
@@ -443,8 +449,11 @@ final class BillingManager {
     isPurchasing = true
     errorMessage = nil
     defer { isPurchasing = false }
+    let userID = await signedInUserID()
+    startRevenueCat(userID: userID)
+    guard didConfigureRevenueCat else { return false }
     do {
-      let result = try await revenueCat.purchase(package)
+      let result = try await purchase(package, for: userID)
       guard !result.userCancelled else { return false }
       PostHogSDK.shared.capture("tax_pack_purchased", properties: [
         "product_id": package.storeProduct.productIdentifier,
@@ -462,7 +471,8 @@ final class BillingManager {
       recordRestoreResult(foundActiveRevenueCatEntitlement: isPro, syncedContext: context)
       return
     }
-    await configureRevenueCatForCurrentSession()
+    let userID = await signedInUserID()
+    startRevenueCat(userID: userID)
     guard didConfigureRevenueCat else {
       if errorMessage == nil {
         errorMessage = "Subscriptions are currently unavailable. Please try again later."
@@ -476,7 +486,11 @@ final class BillingManager {
     defer { isRestoring = false }
 
     do {
-      let customerInfo = try await revenueCat.restorePurchases()
+      let customerInfo = try await inRevenueCatTurn {
+        try await self.requireRevenueCatUser(userID)
+        return try await self.revenueCat.restorePurchases()
+      }
+      guard await signedInUserID() == userID else { return }
       if Self.hasActivePro(customerInfo) {
         await applyAndSyncPurchase(customerInfo)
         errorMessage = nil
@@ -492,11 +506,11 @@ final class BillingManager {
     }
   }
 
-  private func configureRevenueCatForCurrentSession() async {
-    let userID = await sessionStore.currentUserID.trimmingCharacters(in: .whitespacesAndNewlines)
+  /// Before a payment or a restore, which log in themselves if they have to.
+  private func startRevenueCat(userID: String) {
     if userID.isEmpty {
       configureAnonymousIfNeeded()
-    } else {
+    } else if !didConfigureRevenueCat {
       configureRevenueCat(userID: userID)
     }
   }
@@ -550,7 +564,15 @@ final class BillingManager {
 
   private func performRevenueCatLogin(userID: String) async {
     do {
-      let customerInfo = try await revenueCat.logIn(userID)
+      let login = try await inRevenueCatTurn { () -> CustomerInfo? in
+        // Done by an earlier turn, or for someone who is not signed in any more.
+        guard self.configuredUserID != userID, await self.signedInUserID() == userID else { return nil }
+        let customerInfo = try await self.logInToRevenueCat(userID)
+        guard await self.signedInUserID() == userID else { return nil }
+        self.configuredUserID = userID
+        return customerInfo
+      }
+      guard let customerInfo = login else { return }
       if Self.hasActivePro(customerInfo) {
         await applyAndSyncPurchase(customerInfo)
       } else {
@@ -559,6 +581,46 @@ final class BillingManager {
     } catch {
       errorMessage = error.localizedDescription
     }
+  }
+
+  /// RevenueCat records a purchase for the user it has when the payment ends, and keeps the user of
+  /// the login that answers last. So logins, purchases and restores run one after the other.
+  private func inRevenueCatTurn<T: Sendable>(
+    _ work: @escaping @MainActor () async throws -> T
+  ) async throws -> T {
+    let previous = lastRevenueCatTurn
+    let turn = Task {
+      await previous?.value
+      return try await work()
+    }
+    lastRevenueCatTurn = Task { _ = await turn.result }
+    return try await turn.value
+  }
+
+  private func purchase(
+    _ package: Package, for userID: String
+  ) async throws -> (customerInfo: CustomerInfo, userCancelled: Bool) {
+    try await inRevenueCatTurn {
+      try await self.requireRevenueCatUser(userID)
+      return try await self.revenueCat.purchase(package)
+    }
+  }
+
+  /// Makes `userID` RevenueCat's user. Throws, before anything is bought, if that fails or if
+  /// someone else is signed in by then. Only in a turn.
+  private func requireRevenueCatUser(_ userID: String) async throws {
+    if !userID.isEmpty, !isRevenueCatUser(userID) {
+      _ = try? await logInToRevenueCat(userID)
+    }
+    guard await signedInUserID() == userID, isRevenueCatUser(userID) else {
+      throw RevenueCatUserError()
+    }
+  }
+
+  /// Leaves `configuredUserID` nil: what follows a login is `performRevenueCatLogin`'s. Only in a turn.
+  private func logInToRevenueCat(_ userID: String) async throws -> CustomerInfo {
+    configuredUserID = nil
+    return try await revenueCat.logIn(userID)
   }
 
   /// Shows Pro from RevenueCat's word, before the server knows. `features` stays empty: those of a
