@@ -289,6 +289,7 @@ jobs:
             -only-testing:financeplanTests/AppLockManagerTests \
             -only-testing:financeplanTests/AuthSessionManagerTests \
             -only-testing:financeplanTests/AuthSessionStoreTests \
+            -only-testing:financeplanTests/BillingSessionEndTests \
             -only-testing:financeplanTests/SignInRouterTests \
             -parallel-testing-enabled NO \
             -quiet
