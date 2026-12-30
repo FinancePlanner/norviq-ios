@@ -13,6 +13,8 @@ final class CompareCompaniesModel {
   struct Ready {
     let file: URL
     let preview: UIImage
+    /// Sent with the image: its title and the page that anyone can open.
+    let message: String
   }
 
   enum State {
@@ -66,6 +68,15 @@ final class CompareCompaniesModel {
   nonisolated static func symbol(_ raw: String) -> String? {
     let symbol = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().replacing("-", with: ".")
     return symbol.wholeMatch(of: /[A-Z]{1,6}(\.[A-Z]{1,2})?/) == nil ? nil : symbol
+  }
+
+  /// The page of a comparison on the web. It exists once the backend has made
+  /// the image for a signed-in user, so whoever has the image has the page.
+  nonisolated static func page(of symbols: [String], language: String) -> URL {
+    let page = MarketBriefSharePayload.webBaseURL
+      .appending(path: "compare/" + symbols.joined(separator: "-vs-").lowercased())
+    guard language == AppLanguage.portuguesePortugal.rawValue else { return page }
+    return page.appending(queryItems: [URLQueryItem(name: "lang", value: language)])
   }
 
   /// The companies of `raw` that an image can hold, in their order.
@@ -126,7 +137,9 @@ final class CompareCompaniesModel {
       let file = folder.appending(path: image.fileName)
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
       try image.data.write(to: file, options: .atomic)
-      return .ready(Ready(file: file, preview: preview))
+      let title = request.symbols.joined(separator: " vs ")
+      let page = Self.page(of: request.symbols, language: request.language)
+      return .ready(Ready(file: file, preview: preview, message: "\(title) · \(page.absoluteString)"))
     } catch let MarketComparisonError.notCovered(symbol) {
       return .refused(symbol: symbol)
     } catch MarketComparisonError.unauthorized {
