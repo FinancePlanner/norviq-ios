@@ -1,0 +1,127 @@
+import Factory
+import Foundation
+import UIKit
+
+/// Two or three companies and the image the backend draws of them. What the
+/// screen shows is the file that is shared.
+@MainActor
+@Observable
+final class CompareCompaniesModel {
+  nonisolated static let minimum = 2
+  nonisolated static let maximum = 3
+
+  struct Ready {
+    let file: URL
+    let preview: UIImage
+  }
+
+  enum State {
+    /// Fewer than two companies.
+    case choosing
+    case loading
+    case ready(Ready)
+    /// The backend has no complete figures for `symbol`, when it says which.
+    case refused(symbol: String?)
+    case failed(MarketShareModel.Failure)
+  }
+
+  private(set) var symbols: [String]
+  private(set) var state = State.choosing
+
+  var title: String { symbols.joined(separator: " vs ") }
+  var isFull: Bool { symbols.count >= Self.maximum }
+
+  private struct Request: Equatable {
+    let symbols: [String]
+    let language: String
+  }
+
+  private let service: any MarketShareServicing
+  private let folder: URL
+  /// What `state` is about.
+  @ObservationIgnored private var requested: Request?
+
+  init(
+    symbols: [String] = [],
+    service: any MarketShareServicing = Container.shared.marketShareService(),
+    folder: URL = FileManager.default.temporaryDirectory.appending(path: "market-share")
+  ) {
+    self.symbols = Self.comparable(symbols)
+    self.service = service
+    self.folder = folder
+  }
+
+  // Not isolated: a synthesised isolated deinit can abort on iOS 18/26.
+  nonisolated deinit {}
+
+  /// A US stock symbol as the backend takes it, or nil for anything else.
+  nonisolated static func symbol(_ raw: String) -> String? {
+    let symbol = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased().replacing("-", with: ".")
+    return symbol.wholeMatch(of: /[A-Z]{1,6}(\.[A-Z]{1,2})?/) == nil ? nil : symbol
+  }
+
+  /// The companies of `raw` that an image can hold, in their order.
+  nonisolated static func comparable(_ raw: [String]) -> [String] {
+    var symbols: [String] = []
+    for symbol in raw.compactMap(symbol) where !symbols.contains(symbol) && symbols.count < maximum {
+      symbols.append(symbol)
+    }
+    return symbols
+  }
+
+  func add(_ symbol: String) {
+    symbols = Self.comparable(symbols + [symbol])
+  }
+
+  func remove(_ symbol: String) {
+    symbols.removeAll { $0 == symbol }
+  }
+
+  /// The search results that can still be added, each company once.
+  func offered(_ results: [AssetSearchResult]) -> [AssetSearchResult] {
+    var seen = Set(symbols)
+    return results.compactMap { result in
+      guard let symbol = Self.symbol(result.symbol), seen.insert(symbol).inserted else { return nil }
+      return AssetSearchResult(symbol: symbol, name: result.name, exchange: result.exchange)
+    }
+  }
+
+  /// Gets the image of the companies chosen now. The screen cancels it when
+  /// they change; an answer that comes after that is dropped.
+  /// True when there is something new to tell.
+  @discardableResult
+  func load(language: String) async -> Bool {
+    let request = Request(symbols: symbols, language: language)
+    // Back on the screen with the same companies: the image is still there.
+    if request == requested, case .ready = state { return false }
+    requested = request
+    guard symbols.count >= Self.minimum else {
+      state = .choosing
+      return false
+    }
+    state = .loading
+    let outcome = await fetch(request)
+    guard !Task.isCancelled, request == requested else { return false }
+    state = outcome
+    return true
+  }
+
+  private func fetch(_ request: Request) async -> State {
+    do {
+      let image = try await service.comparison(request.symbols, language: request.language)
+      guard let preview = UIImage(data: image.data) else { return .failed(.notAnImage) }
+      // Its own folder: the same companies in another language have the same name.
+      let folder = folder.appending(path: request.language)
+      let file = folder.appending(path: image.fileName)
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      try image.data.write(to: file, options: .atomic)
+      return .ready(Ready(file: file, preview: preview))
+    } catch let MarketComparisonError.notCovered(symbol) {
+      return .refused(symbol: symbol)
+    } catch MarketComparisonError.unauthorized {
+      return .failed(.session)
+    } catch {
+      return .failed(.unavailable)
+    }
+  }
+}

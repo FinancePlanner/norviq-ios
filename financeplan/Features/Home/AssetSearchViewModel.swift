@@ -7,6 +7,8 @@ final class AssetSearchViewModel {
   var query = ""
   private(set) var results: [AssetSearchResult] = []
   private(set) var isLoading = false
+  /// The query `results` answer.
+  private(set) var answered = ""
   var errorMessage: String?
 
   private let service: AssetSearchServicing
@@ -33,6 +35,7 @@ final class AssetSearchViewModel {
     guard trimmed.count >= 2 else {
       results = []
       errorMessage = nil
+      isLoading = false
       return
     }
 
@@ -57,12 +60,18 @@ final class AssetSearchViewModel {
 
     isLoading = true
     errorMessage = nil
-    defer { isLoading = false }
 
+    // A search that a newer one replaced says nothing any more: its error is
+    // "cancelled", and the newer one is still loading.
     do {
-      results = try await service.searchAssets(query: query, includeReturns: includeReturns)
+      let found = try await service.searchAssets(query: query, includeReturns: includeReturns)
+      guard !Task.isCancelled else { return }
+      results = found
+      answered = query
     } catch {
+      guard !Task.isCancelled else { return }
       errorMessage = error.localizedDescription
     }
+    isLoading = false
   }
 }
