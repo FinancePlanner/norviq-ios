@@ -306,6 +306,7 @@ jobs:
             -only-testing:financeplanUITests/CadenceUITests \
             -only-testing:financeplanUITests/ExpensesSmokeTests/testSpendingLogEditsAndDeletesAnExpense \
             -only-testing:financeplanUITests/ExpensesSmokeTests/testAFreeAccountCanOpenTheReceiptScanner \
+            -only-testing:financeplanUITests/ExpensesSmokeTests/testSaveStaysAboveTheNumberPadInRecordSpend \
             -parallel-testing-enabled NO \
             -quiet
 
