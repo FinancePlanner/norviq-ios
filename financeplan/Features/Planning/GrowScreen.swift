@@ -149,10 +149,10 @@ struct GrowScreen: View {
   /// In a row where the three names fit, else one below the other.
   private var legend: some View {
     ViewThatFits(in: .horizontal) {
-      HStack(spacing: AppTheme.Spacing.md) { legendItems.fixedSize() }
+      HStack(spacing: AppTheme.Spacing.sm) { legendItems.fixedSize() }
       VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) { legendItems }
     }
-    .typography(.nano)
+    .typography(.caption)
     .foregroundStyle(.secondary)
     .accessibilityIdentifier("grow.chartLegend")
   }
@@ -172,7 +172,7 @@ struct GrowScreen: View {
   private func legendItem<Swatch: View>(_ name: LocalizedStringKey, @ViewBuilder swatch: () -> Swatch) -> some View {
     HStack(spacing: AppTheme.Spacing.xs) {
       swatch()
-        .frame(width: 18, height: 10)
+        .frame(width: 14, height: 10)
         .accessibilityHidden(true)
       Text(name)
     }

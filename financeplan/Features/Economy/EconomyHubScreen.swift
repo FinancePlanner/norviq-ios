@@ -22,7 +22,7 @@ enum EconomyHubSection: String, CaseIterable, Identifiable, Hashable {
   var systemImage: String {
     switch self {
     case .inflation: return "chart.line.uptrend.xyaxis"
-    case .personalInflation: return "person.crop.circle.badge.chart.bar"
+    case .personalInflation: return "person.crop.circle"
     case .housing: return "house.fill"
     case .growth: return "briefcase.fill"
     case .policy: return "building.columns"
@@ -49,7 +49,7 @@ struct EconomyHubScreen: View {
           watch: .intelligence,
           title: "Economy"
         )
-        .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+        .vigilHeaderRowInsets()
         .listRowBackground(Color.clear)
       }
 

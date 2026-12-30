@@ -13,6 +13,12 @@ extension View {
     modifier(VigilListChromeModifier())
   }
 
+  /// For a `VigilPageHeader` in a grouped list. The list rounds the corners of
+  /// a section's first row, which cuts into text nearer to the top than this.
+  func vigilHeaderRowInsets() -> some View {
+    listRowInsets(EdgeInsets(top: 20, leading: 0, bottom: 8, trailing: 0))
+  }
+
   /// Inline nav title suppressed under Vigil when using in-content `VigilPageHeader`.
   func vigilNavigationTitle(_ title: LocalizedStringKey) -> some View {
     navigationTitle("")
