@@ -92,6 +92,31 @@ final class CompareCompaniesTests: XCTestCase {
     XCTAssertEqual(asked.withLock { $0 }, 1)
   }
 
+  func testAnImageFromAWhileAgoIsAskedForAgain() async throws {
+    let data = try png()
+    var time = Date(timeIntervalSince1970: 0)
+    let service = ComparisonServiceStub { _, _ in MarketShareFile(data: data, fileName: "a.png") }
+    let model = CompareCompaniesModel(symbols: ["NVDA", "AMD"], service: service, folder: folder, now: { time })
+    await model.load(language: "en")
+    time += 4 * 60
+    let soon = await model.load(language: "en")
+    time += 2 * 60
+    let later = await model.load(language: "en")
+    XCTAssertEqual([soon, later], [false, true])
+  }
+
+  /// The server's file name is the same for the same companies and day.
+  func testEachScreenKeepsItsOwnFile() async throws {
+    let data = try png()
+    var files: [URL] = []
+    for _ in 0 ..< 2 {
+      let model = model(["NVDA", "AMD"]) { _, _ in MarketShareFile(data: data, fileName: "a.png") }
+      await model.load(language: "en")
+      if case let .ready(ready) = model.state { files.append(ready.file) }
+    }
+    XCTAssertEqual(Set(files).count, 2)
+  }
+
   func testNoImageForOneCompany() async {
     let model = model(["NVDA"]) { _, _ in
       XCTFail("asked")
@@ -205,6 +230,11 @@ final class CompareCompaniesTests: XCTestCase {
     }
     XCTAssertEqual(search.results.map(\.symbol), ["AMD"])
     XCTAssertFalse(search.isLoading)
+
+    // Cleared, it has no answer for the same query typed again.
+    search.query = ""
+    search.queryChanged()
+    XCTAssertEqual(search.answered, "")
   }
 
   @TaskLocal private static var bound = false

@@ -38,17 +38,25 @@ final class CompareCompaniesModel {
 
   private let service: any MarketShareServicing
   private let folder: URL
-  /// What `state` is about.
+  private let now: () -> Date
+  /// What `state` is about, and since when.
   @ObservationIgnored private var requested: Request?
+  @ObservationIgnored private var loadedAt = Date.distantPast
+  /// As long as the server lets an image be kept.
+  private static let freshness: TimeInterval = 5 * 60
 
   init(
     symbols: [String] = [],
     service: any MarketShareServicing = Container.shared.marketShareService(),
-    folder: URL = FileManager.default.temporaryDirectory.appending(path: "market-share")
+    folder: URL = FileManager.default.temporaryDirectory.appending(path: "market-share"),
+    now: @escaping () -> Date = { .now }
   ) {
     self.symbols = Self.comparable(symbols)
     self.service = service
-    self.folder = folder
+    // Its own: another screen may load the same companies at another time, and
+    // the server's file name is the same.
+    self.folder = folder.appending(path: UUID().uuidString)
+    self.now = now
   }
 
   // Not isolated: a synthesised isolated deinit can abort on iOS 18/26.
@@ -93,7 +101,7 @@ final class CompareCompaniesModel {
   func load(language: String) async -> Bool {
     let request = Request(symbols: symbols, language: language)
     // Back on the screen with the same companies: the image is still there.
-    if request == requested, case .ready = state { return false }
+    if request == requested, case .ready = state, now().timeIntervalSince(loadedAt) < Self.freshness { return false }
     requested = request
     guard symbols.count >= Self.minimum else {
       state = .choosing
@@ -103,6 +111,7 @@ final class CompareCompaniesModel {
     let outcome = await fetch(request)
     guard !Task.isCancelled, request == requested else { return false }
     state = outcome
+    loadedAt = now()
     return true
   }
 
@@ -110,7 +119,9 @@ final class CompareCompaniesModel {
     do {
       let image = try await service.comparison(request.symbols, language: request.language)
       guard let preview = UIImage(data: image.data) else { return .failed(.notAnImage) }
-      // Its own folder: the same companies in another language have the same name.
+      // The same companies in another language have the same file name, and a
+      // late answer must not replace the file of the picture on the screen.
+      try Task.checkCancellation()
       let folder = folder.appending(path: request.language)
       let file = folder.appending(path: image.fileName)
       try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

@@ -8,12 +8,17 @@ struct CompareCompaniesScreen: View {
   @State private var attempt = 0
   @State private var isSharing = false
   @FocusState private var isSearching: Bool
-  @AccessibilityFocusState private var focusedSymbol: String?
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @AccessibilityFocusState private var spoken: Spoken?
+  @Environment(\.scenePhase) private var scenePhase
   @AppStorage(AppLanguage.storageKey) private var appLanguage = AppLanguage.english.rawValue
 
   init(symbols: [String] = []) {
     _model = State(initialValue: CompareCompaniesModel(symbols: symbols))
+  }
+
+  /// Where VoiceOver goes when the button that was pressed goes away.
+  private enum Spoken: Hashable {
+    case company(String), search, progress
   }
 
   private struct Wanted: Equatable {
@@ -43,6 +48,10 @@ struct CompareCompaniesScreen: View {
       }
     }
     .onChange(of: search.query) { search.queryChanged() }
+    // Back in the app the next day: the picture may be yesterday's.
+    .onChange(of: scenePhase) {
+      if scenePhase == .active, !isSharing, case .ready = model.state { attempt += 1 }
+    }
     .sheet(isPresented: $isSharing) {
       if case let .ready(ready) = model.state {
         ShareSheet(items: [
@@ -84,28 +93,48 @@ struct CompareCompaniesScreen: View {
   }
 
   private var chips: some View {
-    let layout = dynamicTypeSize.isAccessibilitySize
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-      : AnyLayout(HStackLayout(spacing: 8))
-    return layout {
-      ForEach(model.symbols, id: \.self) { symbol in
-        Button {
-          model.remove(symbol)
-        } label: {
-          HStack(spacing: 6) {
-            Text(verbatim: symbol).font(.subheadline.weight(.semibold))
-            Image(systemName: "xmark").font(.caption2.weight(.bold))
-          }
-          .padding(.horizontal, 14)
-          .frame(minHeight: 44)
-          .background(.quaternary, in: .capsule)
-          .contentShape(.capsule)
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: 8) { chipButtons }
+      VStack(alignment: .leading, spacing: 8) { chipButtons }
+    }
+  }
+
+  private var chipButtons: some View {
+    ForEach(model.symbols, id: \.self) { symbol in
+      Button {
+        remove(symbol)
+      } label: {
+        HStack(spacing: 6) {
+          Text(verbatim: symbol)
+            .font(.subheadline.weight(.semibold))
+            .lineLimit(1)
+            .fixedSize()
+          Image(systemName: "xmark").font(.caption2.weight(.bold))
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text("Remove \(symbol)"))
-        .accessibilityFocused($focusedSymbol, equals: symbol)
-        .accessibilityIdentifier("compareCompanies.chip.\(symbol)")
+        .padding(.horizontal, 14)
+        .frame(minHeight: 44)
+        .background(.quaternary, in: .capsule)
+        .contentShape(.capsule)
       }
+      .buttonStyle(.plain)
+      .accessibilityLabel(Text("Remove \(symbol)"))
+      .accessibilityFocused($spoken, equals: .company(symbol))
+      .accessibilityIdentifier("compareCompanies.chip.\(symbol)")
+    }
+  }
+
+  private func remove(_ symbol: String) {
+    let index = model.symbols.firstIndex(of: symbol) ?? 0
+    model.remove(symbol)
+    let next = model.symbols.indices.contains(index) ? model.symbols[index] : model.symbols.last
+    speak(next.map(Spoken.company) ?? .search)
+  }
+
+  private func speak(_ target: Spoken) {
+    Task {
+      // The view it goes to may only just be there.
+      await Task.yield()
+      spoken = target
     }
   }
 
@@ -119,6 +148,8 @@ struct CompareCompaniesScreen: View {
         .autocorrectionDisabled()
         .textInputAutocapitalization(.never)
         .submitLabel(.search)
+        .onSubmit { search.queryChanged() }
+        .accessibilityFocused($spoken, equals: .search)
         .accessibilityIdentifier("compareCompanies.search")
     }
     .padding(.horizontal, 12)
@@ -131,7 +162,12 @@ struct CompareCompaniesScreen: View {
     if query.count >= 2 {
       let offered = model.offered(search.results)
       if search.errorMessage != nil {
-        Text("Search is unavailable. Try again in a minute.").font(.subheadline)
+        VStack(alignment: .leading, spacing: 8) {
+          Text("Search is unavailable. Try again in a minute.").font(.subheadline)
+          Button("Try again") { search.queryChanged() }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+        }
       } else if !offered.isEmpty {
         VStack(spacing: 0) {
           ForEach(offered.prefix(6)) { result in
@@ -151,7 +187,7 @@ struct CompareCompaniesScreen: View {
       model.add(result.symbol)
       search.query = ""
       isSearching = false
-      focusedSymbol = result.symbol
+      speak(.company(result.symbol))
     } label: {
       HStack(spacing: 12) {
         VStack(alignment: .leading, spacing: 2) {
@@ -180,6 +216,7 @@ struct CompareCompaniesScreen: View {
       EmptyView()
     case .loading:
       ProgressView("Collecting the figures…")
+        .accessibilityFocused($spoken, equals: .progress)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 60)
     case let .ready(ready):
@@ -202,9 +239,12 @@ struct CompareCompaniesScreen: View {
     case .failed:
       VStack(alignment: .leading, spacing: 12) {
         notice
-        Button("Try again") { attempt += 1 }
-          .buttonStyle(.bordered)
-          .frame(minHeight: 44)
+        Button("Try again") {
+          attempt += 1
+          speak(.progress)
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.large)
       }
     }
   }

@@ -34,6 +34,7 @@ final class AssetSearchViewModel {
     let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
     guard trimmed.count >= 2 else {
       results = []
+      answered = ""
       errorMessage = nil
       isLoading = false
       return
@@ -54,6 +55,7 @@ final class AssetSearchViewModel {
   private func search(_ query: String) async {
     guard query.count >= 2 else {
       results = []
+      answered = ""
       errorMessage = nil
       return
     }
