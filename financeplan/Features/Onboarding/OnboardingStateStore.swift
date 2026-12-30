@@ -14,7 +14,7 @@ final class OnboardingStateStore {
 
   /// Goes up at every `reset`, so an answer to an earlier user's request can be
   /// told from one to this user's.
-  @ObservationIgnored private var resets = 0
+  @ObservationIgnored private(set) var resets = 0
   @ObservationIgnored private let client: any OnboardingClientProtocol
   @ObservationIgnored private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "financeplan", category: "OnboardingStateStore")
 

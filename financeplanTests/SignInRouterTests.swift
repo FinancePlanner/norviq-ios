@@ -59,13 +59,19 @@ private final class Phone {
     onboarding = OnboardingStateStore(client: client)
   }
 
+  /// The router for the sign-in that lasts now.
+  func router() -> SignInRouter {
+    let signIn = counter.current
+    return SignInRouter(
+      sessionStore: sessionStore, onboarding: onboarding, isCurrent: { [counter] in counter.isCurrent(signIn) }
+    )
+  }
+
   /// Returns the work that finds out where the user lands.
   func signIn(_ userID: String) -> Task<SignInRouter.Route?, Never> {
     sessionStore.setCurrentUserID(userID)
-    let signIn = counter.advance()
-    let router = SignInRouter(
-      sessionStore: sessionStore, onboarding: onboarding, isCurrent: { [counter] in counter.isCurrent(signIn) }
-    )
+    counter.advance()
+    let router = router()
     return Task { await router.route(onDeviceAnswer: { self.deviceAnswers.append($0) }) }
   }
 
@@ -181,6 +187,75 @@ struct SignInRouterTests {
     #expect(route == nil)
     #expect(phone.deviceAnswers.isEmpty)
     #expect(phone.client.reads == 0)
+  }
+
+  @Test("Finishing the questionnaire and the import is stored on the device and the server")
+  func finishing() async throws {
+    let phone = try Phone(serverHas: atPaywall)
+    phone.sessionStore.setCurrentUserID("user-1")
+    phone.sessionStore.markOnboardingQuestionnaireRequired(for: "user-1")
+
+    let goesOn = await phone.router().finishQuestionnaire()
+    #expect(goesOn)
+    #expect(phone.sessionStore.requiresOnboardingQuestionnaire(for: "user-1") == false)
+    #expect(phone.client.patches == [OnboardingPatchRequest(funnelStep: "import")])
+
+    let isDone = await phone.router().finishImport()
+    #expect(isDone)
+    #expect(phone.hasFinishedOnboarding("user-1"))
+    #expect(phone.client.patches.last == OnboardingPatchRequest(funnelCompleted: true))
+    #expect(phone.client.patches.count == 2)
+  }
+
+  @Test("Finishing changes nothing for the next user", arguments: ["user-2", "user-1"])
+  func finishingLate(_ next: String) async throws {
+    for finish in [SignInRouter.finishQuestionnaire, SignInRouter.finishImport] {
+      // The user changes before anything is stored.
+      let early = try Phone(serverHas: atPaywall)
+      let earlyRouter = early.router()
+      early.signOut()
+      early.sessionStore.setCurrentUserID(next)
+      early.counter.advance()
+      let earlyGoesOn = await finish(earlyRouter)()
+      #expect(earlyGoesOn == false)
+      #expect(early.client.patches.isEmpty)
+      #expect(early.sessionStore.hasCompletedInitialStockImport(for: next) == false)
+      #expect(early.sessionStore.hasCompletedOnboardingQuestionnaire(for: next) == false)
+
+      // The user changes while the server is being told.
+      let late = try Phone(serverHas: atPaywall)
+      late.sessionStore.setCurrentUserID("user-1")
+      late.client.isHoldingWrites = true
+      let router = late.router()
+      let work = Task { await finish(router)() }
+      await waitUntil { late.client.patches.count == 1 }
+      late.signOut()
+      late.sessionStore.setCurrentUserID(next)
+      late.counter.advance()
+      late.client.isHoldingWrites = false
+      let lateGoesOn = await work.value
+      #expect(lateGoesOn == false)
+      #expect(late.onboarding.state == nil)
+    }
+  }
+
+  @Test("An answer to the last user's guided start does not reach the store")
+  func guidedStartAfterReset() async {
+    let client = HeldOnboardingClient(finished)
+    let store = OnboardingStateStore(client: client)
+    store.reset()
+    let coordinator = GuidedStartCoordinator.live(store: store, client: client)
+    await coordinator.refresh()
+    #expect(store.state == finished)
+
+    client.isHoldingReads = true
+    let read = Task { await coordinator.refresh() }
+    await waitUntil { client.reads == 2 }
+    store.reset()
+    client.isHoldingReads = false
+    await read.value
+    #expect(client.reads == 2)
+    #expect(store.state == nil)
   }
 
   @Test("The onboarding store stays empty when an answer arrives after a reset")
