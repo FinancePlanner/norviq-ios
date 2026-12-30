@@ -217,7 +217,7 @@ struct DashboardRoot: View {
             // The setup item follows the coordinator live, not the load's snapshot.
             input: state.focusInput.replacingSetup(TodayLoader.setup(from: guided)),
             today: TodayLoader.dayString(Date(), calendar: .current),
-            budgetCurrency: budgetStore.budgetCurrencyCode,
+            budgetCurrency: budgetStore.currentMonthCurrencyCode,
             onOpen: open
           )
         }
@@ -239,7 +239,7 @@ struct DashboardRoot: View {
         UnifiedActivityFeed(limit: 5,
           viewModel: activityViewModel,
           portfolioCurrencyCode: loader?.state?.hero.seriesCurrencyCode,
-          spendingCurrencyCode: budgetStore.budgetCurrencyCode,
+          spendingCurrencyCode: budgetStore.currentMonthCurrencyCode,
           // The full feed, with recent spend and the Financial Health score.
           onSeeAll: Self.seeAllActivity(path: $path)
         )
@@ -253,7 +253,7 @@ struct DashboardRoot: View {
     // Values that load on their own reach the page without another fetch.
     .onChange(of: TodayLoader.setup(from: guided)) { loader?.refreshContext() }
     .onChange(of: marketBriefViewModel.latest) { loader?.refreshContext() }
-    .onChange(of: budgetStore.budgetCurrencyCode) { loader?.refreshContext() }
+    .onChange(of: budgetStore.currentMonthCurrencyCode) { loader?.refreshContext() }
     .onChange(of: guided.map(ObjectIdentifier.init)) {
       loader?.guided = guided
       loader?.refreshContext()

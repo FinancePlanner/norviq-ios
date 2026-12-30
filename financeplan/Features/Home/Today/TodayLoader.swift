@@ -97,7 +97,7 @@ private let todayLoaderLogger = Logger(
     next.budgetFailed = summaries == nil
     next.budget = Self.currentMonthBudget(
       summaries, today: today, calendar: calendar,
-      currency: budgetStore?.budgetCurrencyCode)
+      currency: budgetStore?.currentMonthCurrencyCode)
     next.goals = await overview
     next.alerts = await alerts
     next.earnings = await earnings
@@ -143,7 +143,7 @@ private let todayLoaderLogger = Logger(
     guard var current = raw else { return }
     current.guided = Self.setup(from: guided)
     current.briefHeadline = Self.briefHeadline(brief?.latest)
-    if let budgetStore { current.budget?.currency = MoneyFormatter.resolvedCode(budgetStore.budgetCurrencyCode) }
+    if let budgetStore { current.budget?.currency = MoneyFormatter.resolvedCode(budgetStore.currentMonthCurrencyCode) }
     raw = current
     rebuild()
   }

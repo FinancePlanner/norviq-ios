@@ -239,6 +239,30 @@ final class ExpensesHTTPClientTests: XCTestCase {
     }
   }
 
+  func testANewSnapshotSendsTheCurrencyWhenOneIsChosen() async throws {
+    var bodies: [[String: Any]] = []
+    MockURLProtocol.handler = { request in
+      bodies.append(try self.jsonBody(from: request))
+      let response = BudgetSnapshotResponse(
+        id: "snap-123", monthStart: "2026-12-01", netSalary: 3000, targetShares: ["pets": 1]
+      )
+      let url = try XCTUnwrap(request.url)
+      return (
+        try JSONEncoder.stockPlanShared.encode(response),
+        try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 201, httpVersion: nil, headerFields: nil))
+      )
+    }
+    for currency in ["EUR", nil] {
+      _ = try await client.createBudgetSnapshot(
+        request: BudgetSnapshotRequest(
+          monthStart: "2026-12-01", netSalary: 3000, targetShares: ["pets": 1], currencyCode: currency
+        )
+      )
+    }
+    XCTAssertEqual(bodies.map { $0["currency_code"] as? String }, ["EUR", nil])
+    XCTAssertFalse(try XCTUnwrap(bodies.last).keys.contains("currency_code"))
+  }
+
   // MARK: - Create Plan Item (Pillar)
 
   func testCreatePlanItem_SendsCorrectSnakeCasePayload() async throws {

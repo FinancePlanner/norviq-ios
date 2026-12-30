@@ -355,6 +355,8 @@ struct FormInfoTag: View {
 /// Inline error banner that appears in form sheets.
 struct FormErrorBanner: View {
   let message: String
+  /// For a banner that stays in sight, so that it leaves room for the form.
+  var maximumTextSize = DynamicTypeSize.accessibility5
 
   @Environment(\.colorScheme) private var colorScheme
 
@@ -363,9 +365,10 @@ struct FormErrorBanner: View {
       Image(systemName: "exclamationmark.triangle.fill")
         .foregroundStyle(AppTheme.Colors.dangerText(for: colorScheme))
       Text(message)
-        .typography(.small)
+        .font(TypographyStyle(.small).font(upTo: maximumTextSize))
         .foregroundStyle(AppTheme.Colors.dangerText(for: colorScheme))
     }
+    .dynamicTypeSize(...maximumTextSize)
     .padding(14)
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(AppTheme.Colors.danger.opacity(colorScheme == .dark ? 0.15 : 0.08), in: .rect(cornerRadius: AppTheme.Radius.control))

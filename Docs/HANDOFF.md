@@ -1,6 +1,6 @@
 # Handoff: receipt scan and what follows on the iPhone
 
-> Written 2026-12-29. A snapshot: check `git log` and the open pull requests first, and update this file when you hand over again. This repository is public, so nothing private belongs here. Plans and rulings are in the team's private docs repository, under `superpowers/plans/`.
+> Written 2026-12-29, updated 2026-12-30. A snapshot: check `git log` and the open pull requests first, and update this file when you hand over again. This repository is public, so nothing private belongs here. Plans and rulings are in the team's private docs repository, under `superpowers/plans/`.
 
 ## Goal
 
@@ -9,9 +9,9 @@ A user adds an expense by photographing the receipt. After that come three small
 ## Where it stands
 
 - Version 2.1.0 (build 87) is with Apple. **It does not contain the scan.** The scan ships with the next version.
-- The scan is complete in code, on `feat/ios-scan-batch`. That branch holds every commit of `feat/ios-scan-engine`, `feat/ios-scan-screen`, `feat/ios-scan-intent` and `fix/scan-final-review`; those four can be deleted once it is merged.
+- The scan is on `main` since #203, from `feat/ios-scan-batch`. That branch holds every commit of `feat/ios-scan-engine`, `feat/ios-scan-screen`, `feat/ios-scan-intent` and `fix/scan-final-review`; all five can be deleted.
 - The backend and the website parts are live.
-- #202 (an alert switch turns on only when iOS allows it) is open and independent of the scan.
+- #202 (an alert switch turns on only when iOS allows it) is merged, 29 December.
 
 ### What the scan does
 
@@ -63,12 +63,12 @@ make ios-test         # needs a simulator called "iPhone 17"; override IOS_TEST_
 
 In this order. Each is its own branch from `main`.
 
-- [ ] **Merge the scan** once CI is green. A push to `main` uploads a build to TestFlight.
-- [ ] **Try it on a real iPhone** with the list above.
-- [ ] **Currency choice in "Adjust monthly budget".** A wrong "Yes" to "Is your budget in EUR?" cannot be undone on the iPhone yet; the website already can. Rules: amounts are never converted and the form says so; send the currency only when the user changed it; look the budget up again before every save and save nothing if it changed meanwhile, because the server's `POST` replaces an existing month's settings. Plan: `2026-12-29-budget-currency-choice.md`. Ships in the same version as the scan.
+- [x] **Merge the scan** (#203). A push to `main` uploads a build to TestFlight.
+- [ ] **Try it on a real iPhone** with the list above. The scan has been on TestFlight since 29 December: 2.1.0, build 135. Then try the currency choice too, also with VoiceOver.
+- [x] **Currency choice in "Adjust monthly budget"**, from `feat/ios-budget-currency`. Seen in the simulator in English and Portuguese, light and dark, and at the largest text on a small iPhone; the only failing unit tests are the three listed under Traps. Not tried: VoiceOver by ear and a real iPhone. A wrong "Yes" to "Is your budget in EUR?" can now be undone on the iPhone too, as on the website. Rules: amounts are never converted and the form says so; send the currency only when the user changed it; look the budget up again before every save and save nothing if its currency or amount changed meanwhile, because the server's `POST` replaces an existing month's settings. Plan: `2026-12-29-budget-currency-choice.md`. Ships in the same version as the scan.
 - [ ] **Clean-up when a session ends.** Files, steps and tests are in the private docs repository: `2026-12-29-ios-session-end-cleanup.md`.
 - [ ] **The new look for Markets.** The mockups are approved. First add the new style to `DESIGN.md`, then write the plan.
-- [ ] **Update the Android notes** (`android/DS2-INPUTS.md`, "2.1 features") with what shipped. Android waits for it.
+- [x] **Update the Android notes** (`android/DS2-INPUTS.md`, "2.1 features") with what shipped.
 
 ### Smaller leftovers of the scan
 
@@ -81,15 +81,22 @@ In this order. Each is its own branch from `main`.
 - [ ] `ExpenseFormFields.swift` is too large: give the currency part its own type.
 - [ ] No budget at all and receipts in two currencies in one batch: both amounts are saved as they are. Very rare.
 - [ ] An amount like 23.40 shows as "23.4" in the amount field.
+- [ ] In the sheet for several receipts, amount and title react only on the line of text, which is 22 pt high.
 - [ ] pt-PT at the largest text on a small iPhone: the sheet's title is cut, and an error can cover the exchange rate field while the keyboard is open.
+- [ ] English at the largest text on a small iPhone: "Record Spend" is a little wider than the screen.
 - [ ] The notifications sheet can cover onboarding, and its text is cut. Check whether `main` does this too.
+- [ ] "Plan next month" creates the month's budget without looking it up first, so it replaces one made elsewhere.
+- [ ] A plan item in a month without a budget creates one the same way.
+- [ ] "Adjust monthly budget": after a save whose answer was lost, going back to the old values jumps to the stored ones.
+- [ ] A budget deleted and made again elsewhere (new id) shows no plan items until the next reload.
 - [ ] Some planner messages exist in English only.
 - [ ] Sheets with a list have the system's grey background instead of the warm one in `DESIGN.md` (28 of 29 others too).
 - [ ] Feed rows, category details and comparison add up months in different currencies, or show dollars.
 
 ### Waits for the owner
 
-- [ ] #202: review and merge. Alerts for market mood stay off until 2.1 is live and one real alert has arrived on a phone (#198).
+- [x] #202: review and merge.
+- [ ] Alerts for market mood stay off until 2.1 is live and one real alert has arrived on a phone (#198).
 - [ ] Moving a saved expense into a month whose budget is in another currency keeps the number and changes the currency. Ask for the exchange rate, or leave it?
 - [ ] Release of the next version to the App Store. Never without the owner's explicit yes.
 

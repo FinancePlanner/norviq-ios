@@ -33,10 +33,20 @@ struct MonthBudget {
   func snapshot(on date: Date) async throws -> BudgetSnapshotResponse? {
     let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month], from: date)
     guard let year = parts.year, let month = parts.month else { return nil }
-    let prefix = String(format: "%04d-%02d-", year, month)
-    let own = try await service.getSnapshots(year: year, month: month).first { $0.monthStart.hasPrefix(prefix) }
+    let own = try await service.getSnapshots(year: year, month: month).first { Self.isOwn($0, on: date) }
     if let own { return own }
     return try await service.getSnapshots(year: nil, month: nil).max { $0.monthStart < $1.monthStart }
+  }
+
+  /// False for the latest budget, given for a month without one.
+  static func isOwn(_ budget: BudgetSnapshotResponse, on date: Date) -> Bool {
+    budget.monthStart.prefix(8) == monthStart(of: date).prefix(8)
+  }
+
+  /// "2026-04-01"
+  static func monthStart(of date: Date) -> String {
+    let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month], from: date)
+    return String(format: "%04d-%02d-01", parts.year ?? 0, parts.month ?? 0)
   }
 
   /// Amounts are not converted. The PATCH needs the month and the salary, and

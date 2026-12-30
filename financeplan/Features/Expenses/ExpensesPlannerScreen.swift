@@ -246,7 +246,8 @@ struct ExpensesPlannerScreen: View {
       .sheet(isPresented: $isAlertPolicyPresented) {
         BudgetAlertPolicySheet(viewModel: driftViewModel)
       }
-      .task(id: viewModel.selectedMonthSnapshot?.id) {
+      // The card shows the currency it was loaded with.
+      .task(id: viewModel.selectedMonthSnapshot.map { [$0.id.uuidString, $0.currencyCode ?? ""] }) {
         guard let id = viewModel.selectedMonthSnapshot?.id.uuidString else { return }
         await driftViewModel.load(snapshotID: id, includePro: billingManager.isPro)
       }
@@ -415,11 +416,7 @@ struct ExpensesPlannerScreen: View {
   }
 
   private func salaryEditorSheet() -> some View {
-    NetSalaryEditorSheet(
-      currentValue: viewModel.selectedMonthSnapshot?.netSalary ?? 0,
-      monthTitle: viewModel.selectedMonthDisplayTitle,
-      onSave: viewModel.updateNetSalary
-    )
+    NetSalaryEditorSheet(month: viewModel.selectedMonthStart, store: viewModel)
   }
 
   private func targetEditorSheet() -> some View {
@@ -1101,97 +1098,16 @@ private struct PlannerItemRow: View {
   }
 }
 
-struct NetSalaryEditorSheet: View {
-  @Environment(\.dismiss) private var dismiss
-  @State private var value: String
-  @FocusState private var isValueFocused: Bool
-  @State private var successFeedbackTrigger = 0
-  @State private var invalidFeedbackTrigger = 0
-  @State private var validationMessage: String?
-
-  let monthTitle: String
-  let onSave: (Double) -> Void
-
-  init(currentValue: Double, monthTitle: String, onSave: @escaping (Double) -> Void) {
-    _value = State(initialValue: Self.amountText(for: currentValue))
-    self.monthTitle = monthTitle
-    self.onSave = onSave
-  }
-
-  static func amountText(for value: Double, locale: Locale = .current) -> String {
-    MoneyInputParser.text(for: value, locale: locale)
-  }
-
-  var body: some View {
-    NavigationStack {
-      Form {
-        Section("Monthly Budget") {
-          Text(monthTitle)
-            .foregroundStyle(.secondary)
-
-          TextField("Monthly budget", text: $value)
-            .keyboardType(.decimalPad)
-            .focused($isValueFocused)
-            .accessibilityIdentifier("expenses.salaryAmountField")
-            .onChange(of: value) {
-              validationMessage = nil
-            }
-
-          if let validationMessage {
-            Text(validationMessage)
-              .font(.footnote)
-              .foregroundStyle(AppTheme.Colors.danger)
-              .accessibilityIdentifier("expenses.salaryValidationMessage")
-          }
-
-          Text("You can include take-home salary and extra monthly income sources.")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-        }
-      }
-      .listStyle(.insetGrouped)
-      .navigationTitle("Adjust Monthly Budget")
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Cancel") { dismiss() }
-        }
-
-        ToolbarItem(placement: .confirmationAction) {
-          Button("Save") {
-            guard let parsed = parseMonetaryValue(value), parsed >= 0 else {
-              validationMessage = String(localized: "Enter a valid amount, like 2500 or 2500.50.")
-              invalidFeedbackTrigger += 1
-              return
-            }
-            onSave(parsed)
-            successFeedbackTrigger += 1
-            dismiss()
-          }
-          .accessibilityIdentifier("expenses.salarySaveButton")
-        }
-        ToolbarItemGroup(placement: .keyboard) {
-          Spacer()
-          Button("Done") { isValueFocused = false }
-        }
-      }
-    }
-    .appSensoryFeedback(success: successFeedbackTrigger, destructive: invalidFeedbackTrigger)
-    .animation(.easeOut(duration: 0.2), value: validationMessage)
-  }
-
-  private func parseMonetaryValue(_ raw: String) -> Double? {
-    MoneyInputParser.parse(raw)
-  }
-}
-
 private struct PillarTargetsEditorSheet: View {
   @Environment(\.dismiss) private var dismiss
 
   let monthTitle: String
-  let onSave: ([BudgetPillar: Double]) -> Void
+  let onSave: ([BudgetPillar: Double]) async throws -> Void
 
   @State private var shares: [BudgetPillar: Double]
+  @State private var isSaving = false
+  /// Why the last save did nothing. Gone with the next change.
+  @State private var problem: MonthlyBudgetEditor.Problem?
   @State private var newPillarName: String = ""
   @State private var validationMessage: String?
   @State private var successFeedbackTrigger = 0
@@ -1199,7 +1115,7 @@ private struct PillarTargetsEditorSheet: View {
   init(
     monthTitle: String,
     currentShares: [BudgetPillar: Double],
-    onSave: @escaping ([BudgetPillar: Double]) -> Void
+    onSave: @escaping ([BudgetPillar: Double]) async throws -> Void
   ) {
     self.monthTitle = monthTitle
     self.onSave = onSave
@@ -1266,28 +1182,47 @@ private struct PillarTargetsEditorSheet: View {
           }
         }
       }
+      .disabled(isSaving)
       .listStyle(.insetGrouped)
+      .safeAreaInset(edge: .bottom) {
+        if let problem { BudgetProblemBanner(problem: problem) }
+      }
       .navigationTitle("Pillar Targets")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
           Button("Cancel") { dismiss() }
+            .disabled(isSaving)
         }
 
         ToolbarItem(placement: .confirmationAction) {
-          Button("Save") {
-            let normalized = Dictionary(uniqueKeysWithValues: shares.map { key, value in
-              (key, max(value, 0) / 100)
-            })
-            onSave(normalized)
-            successFeedbackTrigger += 1
-            dismiss()
+          Button { Task { await save() } } label: {
+            HStack(spacing: 6) {
+              Text("Save")
+              if isSaving { ProgressView() }
+            }
           }
-          .disabled(totalSharePercent != 100 || shares.isEmpty)
+          .disabled(totalSharePercent != 100 || shares.isEmpty || isSaving)
         }
       }
     }
+    .interactiveDismissDisabled(isSaving)
+    .onChange(of: shares) { problem = nil }
     .appSensoryFeedback(success: successFeedbackTrigger)
+  }
+
+  private func save() async {
+    guard !isSaving else { return }
+    isSaving = true
+    defer { isSaving = false }
+    problem = nil
+    do {
+      try await onSave(shares.mapValues { max($0, 0) / 100 })
+      successFeedbackTrigger += 1
+      dismiss()
+    } catch {
+      problem = MonthlyBudgetEditor.Problem(error)
+    }
   }
 
   private func binding(for pillar: BudgetPillar) -> Binding<Double> {

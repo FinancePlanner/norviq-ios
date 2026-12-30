@@ -110,6 +110,20 @@ final class DisplayFontTests: XCTestCase {
     XCTAssertTrue(item.contains(".minimumScaleFactor(0.8)"), "then shrink slightly rather than truncate")
   }
 
+  /// An error must not cover the fields it is about.
+  func testAFontCanStopGrowing() {
+    let style = TypographyStyle(.small)
+    let limited = Font(style.uiFont(compatibleWith: Self.traits(.accessibilityMedium)))
+    Self.traits(.accessibilityExtraExtraExtraLarge).performAsCurrent {
+      XCTAssertNotEqual(style.font, limited)
+      XCTAssertEqual(style.font(upTo: .accessibility1), limited)
+      XCTAssertEqual(style.font(upTo: .accessibility5), style.font)
+    }
+    Self.traits(.large).performAsCurrent {
+      XCTAssertEqual(style.font(upTo: .accessibility1), style.font)
+    }
+  }
+
   private static func source(_ path: String) throws -> String {
     let url = URL(fileURLWithPath: #filePath)
       .deletingLastPathComponent()

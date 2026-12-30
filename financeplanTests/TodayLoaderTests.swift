@@ -64,7 +64,9 @@ final class TodayLoaderTests: XCTestCase {
     calendar.date(from: DateComponents(year: 2026, month: 11, day: 20, hour: 12)) ?? Date()
   }
 
-  private func makeLoader(_ gate: PerformanceGate) -> TodayLoader {
+  private func makeLoader(
+    _ gate: PerformanceGate, budgets: [BudgetMonthSummaryResponse] = [], budgetStore: BudgetPlannerViewModel? = nil
+  ) -> TodayLoader {
     let calendar = calendar
     let today = today
     let day: (Int) -> String = { offset in
@@ -82,12 +84,12 @@ final class TodayLoaderTests: XCTestCase {
       currentUserID: { "me" },
       performance: { await gate.perform($0, endingOn: day) },
       summary: { _ in throw URLError(.badServerResponse) },
-      budgetSummaries: { _, _ in [] },
+      budgetSummaries: { _, _ in budgets },
       goals: { [] },
       alerts: { [] },
       earnings: { _, _ in [] },
       heldSymbols: { [] })
-    return TodayLoader(fetches: fetches, now: { today }, calendar: calendar)
+    return TodayLoader(fetches: fetches, budgetStore: budgetStore, now: { today }, calendar: calendar)
   }
 
   /// The last value of the committed series: which performance call it came from.
@@ -207,6 +209,32 @@ final class TodayLoaderTests: XCTestCase {
     await loader.reloadHero()
     XCTAssertEqual(loader.fetchedRange, .oneWeek, "a range change is not blocked by a stuck load")
     XCTAssertEqual(committedCall(loader), 3010)
+  }
+
+  /// The planner shows October, in euros. Today is about November, in dollars.
+  func testThisMonthIsInItsOwnBudgetsCurrency() async throws {
+    let today = today
+    let october = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 10, day: 1, hour: 12)))
+    let november = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 11, day: 1, hour: 12)))
+    let store = BudgetPlannerViewModel(
+      monthlySnapshots: [
+        MonthlyBudgetSnapshot(monthStart: october, netSalary: 1800, items: [], currencyCode: "EUR"),
+        MonthlyBudgetSnapshot(monthStart: november, netSalary: 3000, items: [], currencyCode: "USD")
+      ],
+      activities: [], now: { today }
+    )
+    store.selectMonth(october)
+    let loader = makeLoader(
+      PerformanceGate(),
+      budgets: [
+        BudgetMonthSummaryResponse(
+          monthStart: "2026-11-01", planned: 1000, actual: 900, salary: 3000, pillarActuals: [:], pillarPlans: [:])
+      ],
+      budgetStore: store)
+    await loader.load()
+    XCTAssertEqual(loader.state?.thisMonth.spending?.currency, "USD")
+    loader.refreshContext()
+    XCTAssertEqual(loader.state?.thisMonth.spending?.currency, "USD")
   }
 
   /// Review I1: Today counts as loaded only after an uncancelled load with a state.
