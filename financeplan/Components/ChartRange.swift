@@ -33,14 +33,15 @@ extension ChartRange {
     /// weekends and holidays have no close.
     private static let startSlackDays = 7
 
-    /// The stock ranges the series reaches back far enough to draw.
+    /// The stock ranges the series reaches back far enough to draw, with at
+    /// least two points of its own: one is not a line.
     static func covered(_ points: [ChartDataPoint], now: Date) -> [ChartRange] {
         guard let first = points.first?.date else { return [] }
         return stock.filter { range in
             guard let start = range.start(now: now),
                   let latest = PortfolioHeroModel.utcCalendar.date(byAdding: .day, value: startSlackDays, to: start)
             else { return false }
-            return first <= latest
+            return first <= latest && range.cut(points, now: now).count >= 2
         }
     }
 

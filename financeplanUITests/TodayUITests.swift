@@ -188,27 +188,49 @@ final class TodayUITests: XCTestCase {
 
     // MARK: - The chart
 
-    /// The chart sits directly above the range picker and takes a horizontal
-    /// drag to pick a day, so a swipe up from it must still scroll the page.
+    /// Today with its chart and the section below both on the page.
     @MainActor
-    func testSwipeStartingOnTheChartScrollsThePage() throws {
+    private func launchToChart() throws -> (chart: XCUIElement, below: XCUIElement) {
         try startStub()
         let app = launch()
         app.dismissNotificationsPromptIfPresent(timeout: 25)
+        let chart = element(app, "today.hero.chart")
+        XCTAssertTrue(chart.waitForExistence(timeout: 25), "No chart")
+        let below = element(app, "today.focusWeek")
+        XCTAssertTrue(below.waitForExistence(timeout: 10), "No section below the chart")
+        return (chart, below)
+    }
 
-        let range = element(app, "today.hero.range")
-        XCTAssertTrue(range.waitForExistence(timeout: 25), "No range picker")
-        let figure = element(app, "today.hero.figure")
-        XCTAssertTrue(waitForLabel(figure, containing: "Portfolio value"), "No hero figure")
-        let before = range.frame.minY
+    @MainActor
+    private func dragUp(from chart: XCUIElement, after press: TimeInterval) {
+        let start = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: press, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -250)))
+    }
 
-        // 90 points above the picker is the middle of the 180-point plot.
-        let onChart = range.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
-            .withOffset(CGVector(dx: 0, dy: -90))
-        onChart.press(forDuration: 0.05, thenDragTo: onChart.withOffset(CGVector(dx: 0, dy: -250)))
+    /// The chart takes a sideways drag to pick a day, so a swipe up that starts
+    /// on it must still scroll the page.
+    @MainActor
+    func testSwipeStartingOnTheChartScrollsThePage() throws {
+        let (chart, below) = try launchToChart()
+        let before = below.frame.minY
 
-        let after = range.exists ? range.frame.minY : -.greatestFiniteMagnitude
-        XCTAssertLessThan(after, before - 40, "A swipe that started on the chart did not scroll the page")
+        dragUp(from: chart, after: 0.05)
+
+        XCTAssertTrue(below.exists, "The section below is gone")
+        XCTAssertLessThan(below.frame.minY, before - 40, "A swipe that started on the chart did not scroll the page")
+    }
+
+    /// A finger that rests on the chart is picking a day: moving it afterwards
+    /// must not take the page with it.
+    @MainActor
+    func testHoldingTheChartKeepsThePageStill() throws {
+        let (chart, below) = try launchToChart()
+        let before = below.frame.minY
+
+        dragUp(from: chart, after: 0.8)
+
+        XCTAssertTrue(below.exists, "The section below is gone")
+        XCTAssertEqual(below.frame.minY, before, accuracy: 2, "The page scrolled under a held finger")
     }
 
     // MARK: - Focus this week
