@@ -8,6 +8,15 @@ extension Container {
     }
   }
 
+  var cadenceShareService: Factory<any CadenceShareServicing> {
+    self { @MainActor in
+      DefaultCadenceShareService(
+        environmentManager: self.appEnvironment(),
+        authSessionManager: self.authSessionManager()
+      )
+    }
+  }
+
   /// Shared so the stock tab, the zones list and the entry points agree on
   /// whether Cadence is on for this account. Reset on sign-out.
   var cadenceStore: Factory<CadenceStore> {

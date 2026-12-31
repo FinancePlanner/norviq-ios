@@ -83,7 +83,7 @@ struct CryptoHeatmapCard: View {
                         if let pct = selected.changePct {
                             Text(formatCryptoPercent(pct))
                                 .font(.caption.weight(.semibold).monospacedDigit())
-                                .foregroundStyle(pct >= 0 ? MarketsPalette.gain : MarketsPalette.loss)
+                                .foregroundStyle(MarketsPalette.change(pct))
                         }
                         Text("· \(selected.sector)").font(.caption2).foregroundStyle(.secondary)
                     }
@@ -262,7 +262,7 @@ struct CryptoMarketCoinRow: View {
     private var valueColor: Color {
         if let tint { return tint }
         guard let pct = coin.changePct else { return .primary }
-        return pct >= 0 ? MarketsPalette.gain : MarketsPalette.loss
+        return MarketsPalette.change(pct)
     }
 
     private var content: some View {

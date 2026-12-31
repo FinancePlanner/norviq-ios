@@ -70,7 +70,7 @@ struct ExpensesPlannerScreen: View {
           ScrollView {
             VStack(spacing: 24) {
               VigilPageHeader(
-                watch: .spendingDCA,
+                watch: .spending,
                 title: "Budget",
                 subtitle: LocalizedStringKey(viewModel.selectedMonthDisplayTitle)
               )
@@ -794,7 +794,7 @@ private struct MonthlyPlanItemsCard: View {
           } description: {
             Text("Add items to plan your monthly budget")
           } actions: {
-            Button("Add First Item") {
+            Button("Add planned item") {
               onAdd()
             }
             .buttonStyle(.borderedProminent)
@@ -991,10 +991,13 @@ private struct MonthlyPlanItemsCard: View {
         }
 
         HStack {
-          Button("Add planned item", action: onAdd)
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-            .accessibilityIdentifier("expenses.addPlanItemButton")
+          // An empty plan has the same button, larger, above.
+          if !items.isEmpty {
+            Button("Add planned item", action: onAdd)
+              .buttonStyle(.bordered)
+              .controlSize(.small)
+              .accessibilityIdentifier("expenses.addPlanItemButton")
+          }
           Spacer()
           Button {
             onManageRecurring()

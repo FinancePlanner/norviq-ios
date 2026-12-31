@@ -21,6 +21,8 @@ struct CadenceZoneBadge: View {
   /// for the current 4x/3x zone only.
   var allowsGold = true
 
+  @Environment(\.dynamicTypeSize) private var typeSize
+
   private var style: CadenceZoneStyle { .of(kind) }
   private var isGolden: Bool { allowsGold && style.isGolden }
 
@@ -38,7 +40,7 @@ struct CadenceZoneBadge: View {
       }
       Text(style.title)
         .foregroundStyle(AppTheme.Colors.foreground)
-        .lineLimit(1)
+        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
     }
     // The app's type scale, like the text around the chip.
     .typography(size.typography, weight: .semibold)
@@ -50,8 +52,9 @@ struct CadenceZoneBadge: View {
         Capsule().strokeBorder(AppTheme.Colors.secondaryTint, lineWidth: 1.5)
       }
     }
-    // A chip never wraps; the row around it decides what gives way.
-    .fixedSize()
+    // A chip never wraps; the row around it decides what gives way. Except at
+    // accessibility sizes, where the longest zone is wider than an iPhone.
+    .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(style.accessibilityLabel)
   }

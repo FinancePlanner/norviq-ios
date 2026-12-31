@@ -24,14 +24,20 @@ final class HomeMoneyFormatTests: XCTestCase {
     )
   }
 
-  func testExpenseActivityUsesTheBudgetCurrency() {
-    let text = UnifiedActivityFeed.amountText(
-      for: activity(.expenseRecorded, amount: -82),
-      portfolioCurrencyCode: "USD",
-      spendingCurrencyCode: "EUR",
-      locale: portugal
-    )
-    XCTAssertEqual(text, "\u{2212}82,00\u{00A0}€")
+  /// The server sends an expense as a positive amount. It is money going out,
+  /// so it reads with a minus, whichever sign arrives.
+  func testExpenseActivityIsMoneyOutInTheBudgetCurrency() {
+    for type in [UserActivityType.expenseRecorded, .expenseUpdated] {
+      for amount in [82.0, -82] {
+        let text = UnifiedActivityFeed.amountText(
+          for: activity(type, amount: amount),
+          portfolioCurrencyCode: "USD",
+          spendingCurrencyCode: "EUR",
+          locale: portugal
+        )
+        XCTAssertEqual(text, "\u{2212}82,00\u{00A0}€", "\(type) \(amount)")
+      }
+    }
   }
 
   func testHoldingActivityUsesThePortfolioCurrency() {

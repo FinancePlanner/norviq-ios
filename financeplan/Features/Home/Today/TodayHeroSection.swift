@@ -4,16 +4,17 @@ import SwiftUI
 ///
 /// States: loading (a redacted placeholder), failed (a retry, never zeros and
 /// never "No history yet"), mixed currencies (per-currency subtotals, no chart,
-/// no change) and the figure. A range change redacts only the chart area.
+/// no change) and the figure. After a failed refresh the last figure stays,
+/// with a note. A range change redacts only the chart area.
 struct TodayHeroSection: View {
   static let ranges = ChartRange.portfolio
-  private static let chartHeight: CGFloat = 180
 
   @Bindable var loader: TodayLoader
   @State private var isReloadingChart = false
   @State private var reloadTask: Task<Void, Never>?
 
   private var model: PortfolioHeroModel? { loader.state?.hero }
+  private var refreshFailed: Bool { loader.state?.refreshFailed ?? false }
 
   var body: some View {
     GlassCard(cornerRadius: AppTheme.Radius.hero) {
@@ -44,7 +45,7 @@ struct TodayHeroSection: View {
         .foregroundStyle(.secondary)
       Text(verbatim: "000,000.00")
         .typography(.displayNumber)
-      Color.clear.frame(height: Self.chartHeight)
+      Color.clear.frame(height: PortfolioHeroModel.fullChartHeight)
     }
     .redacted(reason: .placeholder)
     .accessibilityHidden(true)
@@ -69,17 +70,24 @@ struct TodayHeroSection: View {
               .typography(.caption)
               .foregroundStyle(AppTheme.Colors.warning)
           }
+          if refreshFailed {
+            Text(verbatim: PortfolioHeroModel.refreshFailedText)
+              .typography(.caption)
+              .foregroundStyle(.secondary)
+          }
         }
         .padding(.horizontal, 4)
         chartArea(model)
       }
       .accessibilityElement(children: .ignore)
-      .accessibilityLabel(Text(verbatim: Self.accessibilityText(model)))
+      .accessibilityLabel(Text(verbatim: Self.accessibilityText(model, refreshFailed: refreshFailed)))
       .accessibilityIdentifier("today.hero.figure")
 
-      RangePicker(Self.ranges, selection: $loader.range, label: "Chart range")
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("today.hero.range")
+      if model.showsRangePicker {
+        RangePicker(Self.ranges, selection: $loader.range, label: "Chart range")
+          .accessibilityElement(children: .contain)
+          .accessibilityIdentifier("today.hero.range")
+      }
     }
   }
 
@@ -123,7 +131,7 @@ struct TodayHeroSection: View {
       // Not shown while the figure is a failure: that state never reaches here.
       if !model.sparsePoints.isEmpty {
         SparsePoints(values: model.sparsePoints.map(\.value), color: color(model.direction))
-          .frame(height: Self.chartHeight)
+          .frame(height: model.chartHeight)
           .redacted(reason: isReloadingChart ? .placeholder : [])
       }
       if let caption = model.historyCaption {
@@ -136,7 +144,7 @@ struct TodayHeroSection: View {
       InteractiveLineChart(
         data: model.points, color: color(model.direction), currencyCode: model.seriesCurrencyCode
       )
-      .frame(height: Self.chartHeight)
+      .frame(height: model.chartHeight)
       .padding(.horizontal, -12)
       .redacted(reason: isReloadingChart ? .placeholder : [])
     }
@@ -157,11 +165,12 @@ struct TodayHeroSection: View {
   /// What VoiceOver reads for the figure block: the total, the change, then
   /// every caption the eye sees under it, as-of date included. With no line,
   /// the caption that says why (no history, too little, not converted).
-  static func accessibilityText(_ model: PortfolioHeroModel) -> String {
+  static func accessibilityText(_ model: PortfolioHeroModel, refreshFailed: Bool = false) -> String {
     let total = model.valueText ?? model.subtotalTexts.joined(separator: " + ")
     return [
       String(localized: "Portfolio value"), total, model.accessibilitySummary ?? model.deltaText,
-      model.unpricedCaption, model.asOfText, model.points.isEmpty ? model.historyCaption : nil
+      model.unpricedCaption, model.asOfText, refreshFailed ? PortfolioHeroModel.refreshFailedText : nil,
+      model.points.isEmpty ? model.historyCaption : nil
     ]
     .compactMap { $0 }
     .filter { !$0.isEmpty }

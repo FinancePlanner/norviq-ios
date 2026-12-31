@@ -113,6 +113,23 @@ final class MoneyFormatterTests: XCTestCase {
     XCTAssertNil(MoneyFormatter.symbol(for: " "))
   }
 
+  func testWholeAmountsHaveNoCents() {
+    XCTAssertEqual(MoneyFormatter.whole(400_318.49, currencyCode: "USD", locale: unitedStates), "$400,318")
+    XCTAssertEqual(MoneyFormatter.whole(269_402.6, currencyCode: "USD", locale: portugal), "269\u{00A0}403\u{00A0}US$")
+    XCTAssertEqual(MoneyFormatter.whole(-0.4, currencyCode: "EUR", locale: unitedStates), "€0")
+    XCTAssertEqual(MoneyFormatter.whole(1234, currencyCode: nil, locale: unitedStates), "1,234\u{00A0}—")
+  }
+
+  func testPercentPointsRoundBeforeTheSign() {
+    XCTAssertEqual(MoneyFormatter.percentPointsSigned(4.2, locale: unitedStates), "+4.2%")
+    XCTAssertEqual(MoneyFormatter.percentPointsSigned(-1.25, fractionDigits: 2, locale: portugal), "\u{2212}1,25%")
+    for flat in [0.04, 0, -0.0, -0.04] {
+      XCTAssertEqual(MoneyFormatter.percentPointsSigned(flat, locale: unitedStates), "0.0%", "\(flat)")
+    }
+    XCTAssertEqual(MoneyFormatter.percentPointsSigned(-0.04, fractionDigits: 2, locale: unitedStates), "\u{2212}0.04%")
+    XCTAssertEqual(MoneyFormatter.roundedPoints(-0.004, fractionDigits: 2).sign, .plus)
+  }
+
   func testNormaliseReplacesNarrowSpacesAndHyphens() {
     XCTAssertEqual(
       MoneyFormatter.normalise("-1\u{202F}234\u{2009}€"),

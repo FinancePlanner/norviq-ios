@@ -45,8 +45,10 @@ struct GrowScreen: View {
           .typography(.overline)
           .foregroundStyle(.secondary)
 
-        Text(model.headlineValue, format: .currency(code: model.currency).precision(.fractionLength(0)))
+        Text(verbatim: MoneyFormatter.whole(model.headlineValue, currencyCode: model.currency))
           .typography(.displayNumber)
+          .lineLimit(1)
+          .minimumScaleFactor(0.5)
           .contentTransition(.numericText())
 
         Text(secondaryLabel)
@@ -54,14 +56,11 @@ struct GrowScreen: View {
           .foregroundStyle(.secondary)
 
         if let result = model.result {
-          HStack(spacing: AppTheme.Spacing.lg) {
-            metric("You put in", value: result.totalContributed)
-            metric("Growth", value: result.totalGrowth)
-            VStack(alignment: .leading, spacing: 2) {
-              Text("Growth share").typography(.overline).foregroundStyle(.secondary)
-              Text(model.growthShare, format: .percent.precision(.fractionLength(0)))
-                .typography(.metricNumber)
-            }
+          // Smaller before stacked, and never a figure broken over two lines.
+          ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: AppTheme.Spacing.lg) { metrics(result) }
+            HStack(alignment: .top, spacing: AppTheme.Spacing.md) { metrics(result, style: .headline) }
+            VStack(alignment: .leading, spacing: AppTheme.Spacing.sm) { metrics(result) }
           }
           .padding(.top, AppTheme.Spacing.xs)
         }
@@ -77,18 +76,32 @@ struct GrowScreen: View {
   }
 
   private var secondaryLabel: String {
-    let other = model.secondaryValue.formatted(.currency(code: model.currency).precision(.fractionLength(0)))
+    let other = MoneyFormatter.whole(model.secondaryValue, currencyCode: model.currency)
     return model.showInTodaysMoney
-      ? String(localized: "Before inflation: \(other).")
-      : String(localized: "In today's money: \(other).")
+      ? String(localized: "Before inflation: \(other)")
+      : String(localized: "In today's money: \(other)")
   }
 
-  private func metric(_ label: LocalizedStringKey, value: Double) -> some View {
+  @ViewBuilder
+  private func metrics(_ result: ProjectionResult, style: Typography = .metricNumber) -> some View {
+    metric(
+      "You put in", value: MoneyFormatter.whole(result.totalContributed, currencyCode: model.currency), style: style)
+    metric("Growth", value: MoneyFormatter.whole(result.totalGrowth, currencyCode: model.currency), style: style)
+    metric("Growth share", value: percent(model.growthShare, fractionDigits: 0), style: style)
+  }
+
+  private func metric(_ label: LocalizedStringKey, value: String, style: Typography) -> some View {
     VStack(alignment: .leading, spacing: 2) {
       Text(label).typography(.overline).foregroundStyle(.secondary)
-      Text(value, format: .currency(code: model.currency).precision(.fractionLength(0)))
-        .typography(.metricNumber)
+      Text(verbatim: value).typography(style).monospacedDigit()
     }
+    .lineLimit(1)
+    .minimumScaleFactor(0.75)
+    .accessibilityElement(children: .combine)
+  }
+
+  private func percent(_ fraction: Double, fractionDigits: Int = 1) -> String {
+    fraction.formatted(.percent.precision(.fractionLength(fractionDigits)).locale(MoneyFormatter.defaultLocale))
   }
 
   /// Three lines rather than one. The distance between the projected value and today's money
@@ -111,18 +124,57 @@ struct GrowScreen: View {
               series: .value("Series", "In today's money")
             )
             .foregroundStyle(AppTheme.Colors.secondaryTint)
+            .lineStyle(Self.todaysMoneyLine)
 
             AreaMark(
               x: .value("Year", year.yearIndex),
               y: .value("Value", year.cumulativeContributions)
             )
-            .foregroundStyle(AppTheme.Colors.tint.opacity(0.10))
+            .foregroundStyle(Self.contributionsFill)
           }
         }
+        // The marks have fixed colors, which the built-in legend cannot read.
         .chartLegend(.hidden)
         .frame(height: 220)
         .accessibilityLabel("Projected value against today's money and what you contributed")
+
+        legend
       }
+    }
+  }
+
+  private static let todaysMoneyLine = StrokeStyle(lineWidth: 2, dash: [5, 4])
+  private static let contributionsFill = AppTheme.Colors.tint.opacity(0.18)
+
+  /// In a row where the three names fit, else one below the other.
+  private var legend: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: AppTheme.Spacing.sm) { legendItems.fixedSize() }
+      VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) { legendItems }
+    }
+    .typography(.caption)
+    .foregroundStyle(.secondary)
+    .accessibilityIdentifier("grow.chartLegend")
+  }
+
+  @ViewBuilder private var legendItems: some View {
+    legendItem("Projected value") {
+      LegendLine().stroke(AppTheme.Colors.tint, lineWidth: 2)
+    }
+    legendItem("In today's money") {
+      LegendLine().stroke(AppTheme.Colors.secondaryTint, style: Self.todaysMoneyLine)
+    }
+    legendItem("You put in") {
+      Self.contributionsFill
+    }
+  }
+
+  private func legendItem<Swatch: View>(_ name: LocalizedStringKey, @ViewBuilder swatch: () -> Swatch) -> some View {
+    HStack(spacing: AppTheme.Spacing.xs) {
+      swatch()
+        .frame(width: 14, height: 10)
+        .accessibilityHidden(true)
+      Text(name)
     }
   }
 
@@ -148,15 +200,8 @@ struct GrowScreen: View {
 
   private func currencyField(_ label: LocalizedStringKey, value: Binding<Double>) -> some View {
     LabeledContent(label) {
-      TextField(
-        label,
-        value: value,
-        format: .currency(code: model.currency).precision(.fractionLength(0))
-      )
-      .keyboardType(.decimalPad)
-      .multilineTextAlignment(.trailing)
-      .typography(.numeric)
-      .onChange(of: value.wrappedValue) { _, _ in model.recompute() }
+      WholeMoneyField(label: label, value: value, currencyCode: model.currency)
+        .onChange(of: value.wrappedValue) { _, _ in model.recompute() }
     }
   }
 
@@ -168,7 +213,7 @@ struct GrowScreen: View {
   ) -> some View {
     VStack(alignment: .leading, spacing: 2) {
       LabeledContent(label) {
-        Text(value.wrappedValue, format: .percent.precision(.fractionLength(1)))
+        Text(verbatim: percent(value.wrappedValue))
           .typography(.numeric)
       }
       // Recomputing on every tick is fine: the projection is at most 1200 iterations of
@@ -187,7 +232,7 @@ struct GrowScreen: View {
 
           ForEach(model.sensitivity) { point in
             HStack {
-              Text(point.annualReturnRate, format: .percent.precision(.fractionLength(1)))
+              Text(verbatim: percent(point.annualReturnRate))
                 .typography(.numeric)
               if abs(point.annualReturnRate - model.annualReturnRate) < 0.0001 {
                 Text("your assumption")
@@ -195,7 +240,7 @@ struct GrowScreen: View {
                   .foregroundStyle(.secondary)
               }
               Spacer()
-              Text(point.endingValueNominal, format: .currency(code: model.currency).precision(.fractionLength(0)))
+              Text(verbatim: MoneyFormatter.whole(point.endingValueNominal, currencyCode: model.currency))
                 .typography(.numeric)
             }
           }
@@ -211,7 +256,7 @@ struct GrowScreen: View {
       VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
         Text("What this assumes")
           .typography(.small, weight: .semibold)
-        Text("Returns are steady at \(model.annualReturnRate.formatted(.percent.precision(.fractionLength(1)))) a year, compounded monthly. Real markets are not steady.")
+        Text("Returns are steady at \(percent(model.annualReturnRate)) a year, compounded monthly. Real markets are not steady.")
           .typography(.nano)
           .foregroundStyle(.secondary)
         Text("Contributions are made at the end of each month.")
@@ -222,6 +267,16 @@ struct GrowScreen: View {
           .foregroundStyle(.secondary)
       }
       .frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+}
+
+/// A line across the middle of a legend's swatch.
+private nonisolated struct LegendLine: Shape {
+  func path(in rect: CGRect) -> Path {
+    Path { path in
+      path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+      path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
     }
   }
 }

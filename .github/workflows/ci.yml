@@ -206,6 +206,8 @@ jobs:
             -clonedSourcePackagesDirPath "$SPM_DIR" \
             -only-testing:financeplanTests/StockComparisonFormattingTests \
             -only-testing:financeplanTests/StockComparisonSortingTests \
+            -only-testing:financeplanTests/StockDetailsViewModelTests \
+            -only-testing:financeplanTests/StockServiceTests \
             -only-testing:financeplanTests/TelegramLinkViewModelTests \
             -only-testing:financeplanTests/SocialDeepLinkTests \
             -only-testing:financeplanTests/SocialStoreTests \
@@ -215,12 +217,14 @@ jobs:
             -only-testing:financeplanTests/MarketMoodRoutingTests \
             -only-testing:financeplanTests/MarketMoodStringsTests \
             -only-testing:financeplanTests/MarketShareTests \
+            -only-testing:financeplanTests/CompareCompaniesTests \
             -only-testing:financeplanTests/CryptoViewModelTests \
             -only-testing:financeplanTests/CadenceStockTabModelTests \
             -only-testing:financeplanTests/CadenceZoneStyleTests \
             -only-testing:financeplanTests/CadenceZonesModelTests \
             -only-testing:financeplanTests/CadenceZoneChartTests \
             -only-testing:financeplanTests/CadenceStringsTests \
+            -only-testing:financeplanTests/CadenceShareSetTests \
             -only-testing:financeplanTests/ContactHashingTests \
             -only-testing:financeplanTests/LeaderboardViewModelTests \
             -only-testing:financeplanTests/GamificationStoreTests \
@@ -258,6 +262,9 @@ jobs:
             -only-testing:financeplanTests/DisplayFontTests \
             -only-testing:financeplanTests/CanonicalTextTests \
             -only-testing:financeplanTests/MoneyFormatterTests \
+            -only-testing:financeplanTests/HomeMoneyFormatTests \
+            -only-testing:financeplanTests/GrowScreenTests \
+            -only-testing:financeplanTests/CryptoMarketsViewModelTests \
             -only-testing:financeplanTests/PortfolioHeroModelTests \
             -only-testing:financeplanTests/MetricTileTests \
             -only-testing:financeplanTests/ChartRangeTests \
@@ -305,6 +312,7 @@ jobs:
             -only-testing:financeplanUITests/CadenceUITests \
             -only-testing:financeplanUITests/ExpensesSmokeTests/testSpendingLogEditsAndDeletesAnExpense \
             -only-testing:financeplanUITests/ExpensesSmokeTests/testAFreeAccountCanOpenTheReceiptScanner \
+            -only-testing:financeplanUITests/ExpensesSmokeTests/testSaveStaysAboveTheNumberPadInRecordSpend \
             -parallel-testing-enabled NO \
             -quiet
 

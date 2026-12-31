@@ -90,6 +90,7 @@ struct UnifiedActivityFeed: View {
   /// Today's "Recent activity" title, with a "See all" action when this is set.
   var onSeeAll: (() -> Void)?
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   /// An activity's amount in the currency its kind of data is kept in:
   /// expenses in the budget's, holdings in the portfolio's base. The feed
@@ -101,12 +102,21 @@ struct UnifiedActivityFeed: View {
     locale: Locale = MoneyFormatter.defaultLocale
   ) -> String? {
     guard let amount = activity.amount else { return nil }
-    let code: String?
     switch activity.type {
-    case .expenseRecorded, .expenseUpdated: code = spendingCurrencyCode
-    case .stockAdded, .stockUpdated, .newsViewed: code = portfolioCurrencyCode
+    case .expenseRecorded, .expenseUpdated:
+      // The server sends the size of an expense; the feed shows where it went.
+      return MoneyFormatter.signed(-abs(amount), currencyCode: spendingCurrencyCode, locale: locale)
+    case .stockAdded, .stockUpdated, .newsViewed:
+      return MoneyFormatter.signed(amount, currencyCode: portfolioCurrencyCode, locale: locale)
     }
-    return MoneyFormatter.signed(amount, currencyCode: code, locale: locale)
+  }
+
+  /// At the largest text sizes the amount goes below the title: beside it, a
+  /// figure would break in the middle.
+  private var rowLayout: AnyLayout {
+    dynamicTypeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+      : AnyLayout(HStackLayout(spacing: 16))
   }
 
   private static func dateTimeText(_ date: Date) -> String {
@@ -214,29 +224,33 @@ struct UnifiedActivityFeed: View {
                     .accessibilityHidden(true)
                 )
 
-              VStack(alignment: .leading, spacing: 4) {
-                Text(activity.title)
-                  .font(.headline)
-                Text(activity.subtitle)
-                  .font(.subheadline)
-                  .foregroundStyle(.secondary)
-              }
-
-              Spacer()
-
-              VStack(alignment: .trailing, spacing: 4) {
-                if let amountText = Self.amountText(
-                  for: activity,
-                  portfolioCurrencyCode: portfolioCurrencyCode,
-                  spendingCurrencyCode: spendingCurrencyCode
-                ) {
-                  Text(verbatim: amountText)
+              rowLayout {
+                VStack(alignment: .leading, spacing: 4) {
+                  Text(activity.title)
                     .font(.headline)
-                    .foregroundStyle(activity.isGrowth ? AppTheme.Colors.gain : AppTheme.Colors.loss)
+                  Text(activity.subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
                 }
-                Text(verbatim: Self.dateTimeText(activity.createdAt))
-                  .font(.caption)
-                  .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                VStack(alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .trailing, spacing: 4) {
+                  if let amountText = Self.amountText(
+                    for: activity,
+                    portfolioCurrencyCode: portfolioCurrencyCode,
+                    spendingCurrencyCode: spendingCurrencyCode
+                  ) {
+                    Text(verbatim: amountText)
+                      .font(.headline)
+                      .monospacedDigit()
+                      .lineLimit(1)
+                      .minimumScaleFactor(0.75)
+                      .foregroundStyle(activity.isGrowth ? AppTheme.Colors.gain : AppTheme.Colors.loss)
+                  }
+                  Text(verbatim: Self.dateTimeText(activity.createdAt))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
               }
             }
             .padding(.vertical, 12)

@@ -110,8 +110,8 @@ extension CryptoMarketCoin {
     }
 }
 
-/// Signed percentage with explicit sign, e.g. "+4.20%". Inputs are percent
+/// Signed percentage, e.g. "+4.20%", with no sign on zero. Inputs are percent
 /// points, not fractions.
 func formatCryptoPercent(_ pct: Double, digits: Int = 2) -> String {
-    "\(pct >= 0 ? "+" : "")\(String(format: "%.\(digits)f", pct))%"
+    MoneyFormatter.percentPointsSigned(pct, fractionDigits: digits)
 }

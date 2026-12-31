@@ -78,7 +78,7 @@ struct GoalPlanningScreen: View {
         }
       }
       if !model.canCreateActiveGoal {
-        Label("Free includes one active goal. Pro unlocks unlimited goals and linked adjustments.", systemImage: "lock.fill")
+        Label("Free includes two active goals. Pro unlocks unlimited goals and linked adjustments.", systemImage: "lock.fill")
           .font(.caption)
           .foregroundStyle(.secondary)
       }

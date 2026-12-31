@@ -65,6 +65,27 @@ final class PortfolioViewModel {
   private(set) var cashBalance: Double = 0
   /// Last summary for the selected scope; the one-page view reads totals from it.
   private(set) var summary: PortfolioSummaryResponse?
+  /// The portfolio list `summary` was fetched for.
+  private var summaryListId: String?
+  /// The summary of the list on screen: nil until it has loaded, also while the
+  /// last one is still another list's.
+  var currentSummary: PortfolioSummaryResponse? {
+    summaryListId == selectedPortfolioListId ? summary : nil
+  }
+  /// Bumped when a summary lands, so a slower, older answer can tell it is late.
+  @ObservationIgnored private var summaryRevision = 0
+
+  /// The last values stay on screen, because a load or a pull-to-refresh failed
+  /// after a good one, or the 20-second refresh keeps failing.
+  var refreshFailed: Bool {
+    reloadFailed || performanceReloadFailed || missedLiveRefreshes >= Self.liveRefreshMissesToReport
+  }
+  private var reloadFailed = false
+  private var performanceReloadFailed = false
+  /// Live refreshes that failed in a row for the list on screen.
+  private var missedLiveRefreshes = 0
+  /// One or two misses pass in silence, the next refresh is seconds away.
+  private static let liveRefreshMissesToReport = 3
 
   var onePageModel: PortfolioOnePageModel {
     PortfolioOnePageModel(pnl: Array(pnlBySymbol.values))
@@ -77,7 +98,15 @@ final class PortfolioViewModel {
   }
   private(set) var sectorExposure: PortfolioSectorExposureResponse?
   private(set) var portfolioLists: [PortfolioListDTOResponse] = []
-  var selectedPortfolioListId: String?
+  var selectedPortfolioListId: String? {
+    didSet {
+      // What failed for the list the user left says nothing about this one.
+      guard selectedPortfolioListId != oldValue else { return }
+      reloadFailed = false
+      performanceReloadFailed = false
+      missedLiveRefreshes = 0
+    }
+  }
   private(set) var isShowingAllLists: Bool = false
   private(set) var targetAlertsBySymbol: [String: TargetResponse] = [:]
   private(set) var isSavingTargetAlert = false
@@ -87,6 +116,8 @@ final class PortfolioViewModel {
   private(set) var sentimentBySymbol: [String: SymbolSentiment] = [:]
   private(set) var portfolioSentiment: PortfolioSentimentResponse?
   private(set) var pnlBySymbol: [String: PnlBySymbol] = [:]
+  /// The portfolio list `pnlBySymbol` was fetched for.
+  @ObservationIgnored private var pnlListId: String?
   /// The stored value series behind the hero, and the list and range it was
   /// fetched for. The hero only draws a series under the range it asked for.
   private(set) var performance: PortfolioPerformanceResponse?
@@ -133,8 +164,9 @@ final class PortfolioViewModel {
     performanceKey == key ? performance : nil
   }
 
-  /// Fetches the series for one list and range. A failure leaves no series,
-  /// so the hero falls back to the live total and shows no change.
+  /// Fetches the series for one list and range. A failure keeps the series it
+  /// would have replaced (`refreshFailed`). Another list's or range's never stays:
+  /// the hero then shows the live total and no change.
   func loadPerformance(_ key: PerformanceKey) async {
     latestRequestedPerformanceKey = key
     do {
@@ -146,6 +178,7 @@ final class PortfolioViewModel {
       guard !Task.isCancelled, latestRequestedPerformanceKey == key else { return }
       performance = response
       performanceKey = key
+      performanceReloadFailed = false
     } catch {
       // Cancellation can surface as URLError.cancelled, not CancellationError.
       // A late failure of an older request must not clear the newer series.
@@ -153,6 +186,8 @@ final class PortfolioViewModel {
       portfolioViewModelLogger.warning(
         "Portfolio performance load failed: \(error.localizedDescription, privacy: .public)"
       )
+      performanceReloadFailed = performanceKey == key
+      guard !performanceReloadFailed else { return }
       performance = nil
       performanceKey = nil
     }
@@ -177,9 +212,10 @@ final class PortfolioViewModel {
           (selectedPortfolioListId == nil || !lists.contains(where: { $0.id == selectedPortfolioListId })) {
         selectedPortfolioListId = lists.first?.id
       }
+      let listId = selectedPortfolioListId
 
-      async let stocksTask = service.fetchPortfolio(portfolioListId: selectedPortfolioListId, limit: 50)
-      async let summaryTask = service.fetchPortfolioSummary(portfolioListId: selectedPortfolioListId)
+      async let stocksTask = service.fetchPortfolio(portfolioListId: listId, limit: 50)
+      async let summaryTask = service.fetchPortfolioSummary(portfolioListId: listId)
       // Price alerts are Pro-gated, so this call answers "Upgrade required." for
       // every free user. Letting it throw here failed the whole load and left
       // them staring at an error banner instead of their portfolio.
@@ -187,10 +223,10 @@ final class PortfolioViewModel {
         await self.fetchTargetsSafely()
       }
       let sectorExposureTask = Task {
-        await self.fetchPortfolioSectorExposureSafely(portfolioListId: selectedPortfolioListId)
+        await self.fetchPortfolioSectorExposureSafely(portfolioListId: listId)
       }
       let pnlTask = Task {
-        await self.fetchPnlSafely(portfolioListId: selectedPortfolioListId)
+        await self.fetchPnlSafely(portfolioListId: listId)
       }
       let (stocksResult, summary) = try await (
         stocksTask,
@@ -201,14 +237,19 @@ final class PortfolioViewModel {
       let fullSnapshot = try await fetchCompletePortfolioSnapshot(
         firstPage: remoteStocks,
         nextCursor: fetchedNextCursor,
-        portfolioListId: selectedPortfolioListId
+        portfolioListId: listId
       )
-      await syncWithSwiftData(fullSnapshot.items, listId: selectedPortfolioListId)
+      await syncWithSwiftData(fullSnapshot.items, listId: listId)
       nextCursor = fullSnapshot.nextCursor
-      cashBalance = extractCashBalance(from: summary)
-      self.summary = summary
       self.sectorExposure = await sectorExposureTask.value
-      pnlBySymbol = await pnlTask.value
+      let loadedPnl = await pnlTask.value
+      // The headline and the rows change together.
+      show(summary, for: listId)
+      // Without its P/L a row can lose its value, so a lost one keeps the last.
+      let keepsPnl = loadedPnl == nil && pnlListId == listId && !pnlBySymbol.isEmpty
+      if !keepsPnl { setPnl(loadedPnl ?? [:], for: listId) }
+      reloadFailed = keepsPnl && listId == selectedPortfolioListId
+      missedLiveRefreshes = 0
       targetAlertsBySymbol = Self.makeTargetAlertsBySymbol(targets)
 
       // Seed live quotes so row metrics + the 20s refresh timer have symbols to poll.
@@ -220,11 +261,33 @@ final class PortfolioViewModel {
 
       hasLoadedOnce = true
     } catch {
-      errorMessage = (error as? LocalizedError)?.errorDescription ?? "Failed to load portfolio."
+      guard currentSummary != nil else {
+        errorMessage = (error as? LocalizedError)?.errorDescription ?? "Failed to load portfolio."
+        return
+      }
+      portfolioViewModelLogger.warning(
+        "Portfolio refresh failed: \(error.localizedDescription, privacy: .public)"
+      )
+      // A refresh that was cancelled did not fail.
+      if !Task.isCancelled { reloadFailed = true }
     }
   }
 
-  /// Refresh only the live market quotes for currently known symbols (cheap poll for "live" feel).
+  private func show(_ summary: PortfolioSummaryResponse, for listId: String?) {
+    cashBalance = extractCashBalance(from: summary)
+    self.summary = summary
+    summaryListId = listId
+    summaryRevision += 1
+  }
+
+  private func setPnl(_ pnl: [String: PnlBySymbol], for listId: String?) {
+    pnlBySymbol = pnl
+    pnlListId = listId
+  }
+
+  /// The 20-second refresh: quotes, P/L and summary of the holdings on screen.
+  /// The rows and the headline are of one moment, so when either half is
+  /// missing nothing is replaced. `refreshFailed` says so after a few in a row.
   func refreshLiveQuotes() async {
     guard !isRefreshingLiveQuotes else { return }
     let symbols = symbolsForQuoteRefresh()
@@ -232,12 +295,28 @@ final class PortfolioViewModel {
     isRefreshingLiveQuotes = true
     defer { isRefreshingLiveQuotes = false }
 
-    await fetchAndMergeQuotes(for: symbols)
+    let listId = selectedPortfolioListId
+    let revision = summaryRevision
+    async let quotesTask = fetchQuotes(for: symbols)
+    async let pnlTask = fetchPnlSafely(portfolioListId: listId)
+    async let summaryTask = try? service.fetchPortfolioSummary(portfolioListId: listId)
+    let (quotes, pnl, summary) = await (quotesTask, pnlTask, summaryTask)
 
-    let refreshedPnl = await fetchPnlSafely(portfolioListId: selectedPortfolioListId)
-    if !refreshedPnl.isEmpty {
-      pnlBySymbol = refreshedPnl
+    // Another list was chosen, or a load or an edit has brought newer figures.
+    guard listId == selectedPortfolioListId, revision == summaryRevision else { return }
+    // Without any P/L the rows are priced by the quotes.
+    let hasRows = pnl != nil || (pnlBySymbol.isEmpty && quotes != nil)
+    guard let summary, hasRows else {
+      // A cancelled refresh did not fail, and without a total there are no last values.
+      if !Task.isCancelled, currentSummary != nil { missedLiveRefreshes += 1 }
+      return
     }
+    if let quotes { merge(quotes) }
+    if let pnl { setPnl(pnl, for: listId) }
+    show(summary, for: listId)
+    // The series was not fetched, so `performanceReloadFailed` stays.
+    reloadFailed = false
+    missedLiveRefreshes = 0
   }
 
   /// Symbols currently shown in the portfolio (kept for quote refresh even before first batch returns).
@@ -251,22 +330,31 @@ final class PortfolioViewModel {
   }
 
   private func fetchAndMergeQuotes(for symbols: [String]) async {
+    if let quotes = await fetchQuotes(for: symbols) { merge(quotes) }
+  }
+
+  private func merge(_ quotes: [QuoteResponse]) {
+    var next = liveQuotes
+    for quote in quotes {
+      next[Self.normalizedSymbol(quote.symbol)] = quote
+    }
+    liveQuotes = next
+  }
+
+  /// Nil when the call failed or there was nothing to ask for.
+  private func fetchQuotes(for symbols: [String]) async -> [QuoteResponse]? {
     let cleaned = symbols
       .map { Self.normalizedSymbol($0) }
       .filter { !$0.isEmpty }
-    guard !cleaned.isEmpty else { return }
+    guard !cleaned.isEmpty else { return nil }
 
     do {
-      let batch = try await marketDataService.fetchQuoteBatch(symbols: cleaned)
-      var next = liveQuotes
-      for quote in batch.quotes {
-        next[Self.normalizedSymbol(quote.symbol)] = quote
-      }
-      liveQuotes = next
+      return try await marketDataService.fetchQuoteBatch(symbols: cleaned).quotes
     } catch {
       portfolioViewModelLogger.warning(
-        "fetchAndMergeQuotes failed: \(error.localizedDescription, privacy: .public)"
+        "Quote refresh failed: \(error.localizedDescription, privacy: .public)"
       )
+      return nil
     }
   }
 
@@ -325,7 +413,8 @@ final class PortfolioViewModel {
     }
   }
 
-  private func fetchPnlSafely(portfolioListId: String?) async -> [String: PnlBySymbol] {
+  /// Nil when the call failed; empty when there is no P/L.
+  private func fetchPnlSafely(portfolioListId: String?) async -> [String: PnlBySymbol]? {
     do {
       let response = try await service.fetchPnl(portfolioListId: portfolioListId)
       var mapped: [String: PnlBySymbol] = [:]
@@ -335,7 +424,7 @@ final class PortfolioViewModel {
       return mapped
     } catch {
       portfolioViewModelLogger.warning("Failed to fetch P&L: \(error.localizedDescription, privacy: .public)")
-      return [:]
+      return nil
     }
   }
 
@@ -573,13 +662,13 @@ final class PortfolioViewModel {
   }
 
   private func refreshPortfolioSummary() async {
+    let listId = selectedPortfolioListId
     do {
-      async let summaryTask = service.fetchPortfolioSummary(portfolioListId: selectedPortfolioListId)
-      let sectorExposureTask = Task { await fetchPortfolioSectorExposureSafely(portfolioListId: selectedPortfolioListId) }
+      async let summaryTask = service.fetchPortfolioSummary(portfolioListId: listId)
+      let sectorExposureTask = Task { await fetchPortfolioSectorExposureSafely(portfolioListId: listId) }
       let summary = try await summaryTask
       let sectorExposure = await sectorExposureTask.value
-      cashBalance = extractCashBalance(from: summary)
-      self.summary = summary
+      show(summary, for: listId)
       self.sectorExposure = sectorExposure
     } catch {
       portfolioViewModelLogger.error("Failed to refresh portfolio summary: \(error.localizedDescription, privacy: .public)")

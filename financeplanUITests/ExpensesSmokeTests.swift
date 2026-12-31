@@ -261,6 +261,45 @@ final class ExpensesSmokeTests: XCTestCase {
     XCTAssertEqual(titleField.value as? String, "Lunch", "Cancelling the scan lost what was typed")
   }
 
+  /// The number pad has no return key: with Save behind it, as on iOS 27, the
+  /// only way out of the form was to close it.
+  @MainActor
+  func testSaveStaysAboveTheNumberPadInRecordSpend() throws {
+    let stub = try StubAPIServer(routes: Self.plannerRoutes)
+    stubAPI = stub
+    try stub.start()
+    let app = XCUIApplication()
+    app.launchAuthenticatedWithExpenses(userID: "ui-test-save-above-keyboard", billingTier: "free")
+    app.tapTab(.money)
+    let recordButton = app.buttons["expenses.recordSpendButton"]
+    // A loaded Mac can drop the tap on the tab, so it gets a second one.
+    if !recordButton.waitForExistence(timeout: 15) { app.tapTab(.money) }
+    XCTAssertTrue(recordButton.waitForExistence(timeout: 15), "No record button in the planner")
+    recordButton.tap()
+
+    let titleField = app.textFields["expenses.expenseTitleField"]
+    XCTAssertTrue(titleField.waitForExistence(timeout: 10), "The form did not open")
+    titleField.tap()
+    titleField.typeText("Gym")
+    let amountField = app.textFields["expenses.expenseAmountField"]
+    amountField.tap()
+    amountField.typeText("30")
+
+    let keyboard = app.keyboards.firstMatch
+    XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "The simulator does not show the software keyboard")
+    let saveButton = app.buttons["expenses.expenseSaveButton"]
+    let isAbove = XCTNSPredicateExpectation(
+      predicate: NSPredicate { _, _ in saveButton.frame.maxY <= keyboard.frame.minY }, object: nil)
+    XCTAssertEqual(
+      XCTWaiter.wait(for: [isAbove], timeout: 5), .completed,
+      "The keyboard, from \(keyboard.frame.minY), covers Save, down to \(saveButton.frame.maxY)")
+
+    app.dismissKeyboardIfPresent()
+    XCTAssertEqual(amountField.value as? String, "30", "Hiding the keyboard lost the amount")
+    XCTAssertTrue(saveButton.isHittable, "Save went away with the keyboard")
+    XCTAssertFalse(app.buttons["form.hideKeyboardButton"].exists, "The button stays without a keyboard")
+  }
+
   @MainActor
   func testCreateMonthlyPlan() throws {
     let app = launchApp(userID: "ui-test-expenses-plan-\(UUID().uuidString)")

@@ -78,6 +78,12 @@ final class CryptoMarketsViewModelTests: XCTestCase {
     XCTAssertTrue(viewModel.isEnabled(.oneWeek))
   }
 
+  func testAFlatMoveHasNoSign() {
+    XCTAssertFalse(formatCryptoPercent(-0.04, digits: 1).contains("\u{2212}"))
+    XCTAssertFalse(formatCryptoPercent(0.04, digits: 1).contains("+"))
+    XCTAssertTrue(formatCryptoPercent(4.2).hasPrefix("+4"))
+  }
+
   func testHeatFractionFollowsTheServerScale() {
     XCTAssertEqual(CryptoHeatColor.fraction(15, scaleMax: 15, mode: .change), 1)
     XCTAssertEqual(CryptoHeatColor.fraction(-40, scaleMax: 15, mode: .change), -1)
