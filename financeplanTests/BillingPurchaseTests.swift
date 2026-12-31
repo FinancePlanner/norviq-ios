@@ -150,7 +150,7 @@ final class BillingPurchaseTests: XCTestCase {
     makeBilling().clearCache()
   }
 
-  private func makeBilling() -> BillingManager {
+  private func makeBilling(loginTimeLimit: Duration = .seconds(15)) -> BillingManager {
     let environment = AppEnvironmentManager()
     let server = server
     return BillingManager(
@@ -163,13 +163,16 @@ final class BillingPurchaseTests: XCTestCase {
         BillingHTTPClient(baseURL: baseURL, session: server, authTokenProvider: { token })
       },
       revenueCatAPIKeyProvider: { "test-key" },
-      revenueCat: revenueCat
+      revenueCat: revenueCat,
+      loginTimeLimit: loginTimeLimit
     )
   }
 
   /// `userID` is signed in, on the paywall, with a free context loaded.
-  private func makeBillingOnPaywall(userID: String = "USER-1") -> BillingManager {
-    let billing = makeBilling()
+  private func makeBillingOnPaywall(
+    userID: String = "USER-1", loginTimeLimit: Duration = .seconds(15)
+  ) -> BillingManager {
+    let billing = makeBilling(loginTimeLimit: loginTimeLimit)
     store.setCurrentUserID(userID)
     billing.configureRevenueCat(userID: userID)
     billing.packages = [Self.package("pro_yearly")]
@@ -680,6 +683,44 @@ final class BillingPurchaseTests: XCTestCase {
     XCTAssertEqual(revenueCat.calls, ["logIn USER-2", "logIn USER-2", "logIn USER-2"])
     XCTAssertEqual(server.syncs, 0)
     XCTAssertFalse(isPending)
+  }
+
+  func testNothingIsBoughtAfterTheLoginTookTooLong() async {
+    let billing = makeBillingOnPaywall(loginTimeLimit: .milliseconds(200))
+    switchUser(billing)
+    revenueCat.holdsLogIn = true
+
+    let bought = await billing.purchaseSelectedPackage()
+    XCTAssertFalse(bought)
+    XCTAssertEqual(billing.errorMessage, Self.tryAgain)
+    await billing.restorePurchases()
+    XCTAssertEqual(billing.errorMessage, Self.tryAgain)
+
+    // The login answers during the next user's purchase, which waits for it.
+    billing.clearCache()
+    store.setCurrentUserID("USER-3")
+    billing.packages = [Self.package("pro_yearly")]
+    let next = Task { await billing.purchaseSelectedPackage() }
+    await wait { billing.isPurchasing }
+    revenueCat.holdsLogIn = false
+
+    let nextBought = await next.value
+    XCTAssertTrue(nextBought)
+    XCTAssertEqual(revenueCat.paidFor, "USER-3")
+    XCTAssertEqual(revenueCat.calls, ["logIn USER-2", "logIn USER-3", "purchase USER-3"])
+  }
+
+  func testAPaymentHasNoTimeLimit() async {
+    let billing = makeBillingOnPaywall(loginTimeLimit: .milliseconds(50))
+    revenueCat.holdsPurchase = true
+    let purchase = Task { await billing.purchaseSelectedPackage() }
+    await wait { revenueCat.calls.count == 1 }
+    try? await Task.sleep(for: .milliseconds(200))
+    XCTAssertTrue(billing.isPurchasing)
+    revenueCat.holdsPurchase = false
+
+    let bought = await purchase.value
+    XCTAssertTrue(bought)
   }
 
   func testACancelLeavesNoTextOfALoginThatFailed() async {

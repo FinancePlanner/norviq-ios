@@ -74,6 +74,8 @@ final class BillingManager {
   private let revenueCat: RevenueCatClient
   /// Goes up when RevenueCat confirms a purchase. What the server was asked before is then out of date.
   private var confirmedPurchases = 0
+  /// How long a payment or a restore waits for RevenueCat's login.
+  private let loginTimeLimit: Duration
   /// The last of the logins, purchases and restores (see `inRevenueCatTurn`).
   private var lastRevenueCatTurn: Task<Void, Never>?
   /// The user whose RevenueCat login has succeeded and was followed up. Nil after a failed one, so
@@ -103,7 +105,8 @@ final class BillingManager {
       UIApplication.shared.open(url)
     },
     appleSubscriptionManagementOpener: @escaping AppleSubscriptionManagementOpener = BillingManager.defaultAppleSubscriptionManagementOpener,
-    revenueCat: RevenueCatClient = LiveRevenueCatClient()
+    revenueCat: RevenueCatClient = LiveRevenueCatClient(),
+    loginTimeLimit: Duration = .seconds(15)
   ) {
     self.environmentManager = environmentManager
     self.authSessionManager = authSessionManager
@@ -113,6 +116,7 @@ final class BillingManager {
     self.subscriptionURLOpener = subscriptionURLOpener
     self.appleSubscriptionManagementOpener = appleSubscriptionManagementOpener
     self.revenueCat = revenueCat
+    self.loginTimeLimit = loginTimeLimit
     self.uiTestBillingTier = Self.normalizedUITestBillingTier()
     loadCachedEntitlement()
     applyUITestBillingContextIfNeeded()
@@ -535,9 +539,8 @@ final class BillingManager {
     defer { isRestoring = false }
 
     do {
-      let customerInfo = try await inRevenueCatTurn {
-        try await self.requireRevenueCatUser(userID)
-        return try await self.revenueCat.restorePurchases()
+      let customerInfo = try await withRevenueCatUser(userID) {
+        try await self.revenueCat.restorePurchases()
       }
       let status = await proStatus(of: customerInfo, userID: userID)
       guard await signedInUserID() == userID, started == clears else { return }
@@ -669,21 +672,66 @@ final class BillingManager {
   private func purchase(
     _ package: Package, for userID: String
   ) async throws -> (customerInfo: CustomerInfo, userCancelled: Bool) {
-    try await inRevenueCatTurn {
-      try await self.requireRevenueCatUser(userID)
-      return try await self.revenueCat.purchase(package)
+    try await withRevenueCatUser(userID) {
+      try await self.revenueCat.purchase(package)
     }
   }
 
-  /// Makes `userID` RevenueCat's user. Throws, before anything is bought, if that fails or if
-  /// someone else is signed in by then. Only in a turn.
-  private func requireRevenueCatUser(_ userID: String) async throws {
+  /// Runs a payment or a restore with `userID` as RevenueCat's user. Throws, before anything is
+  /// bought, if the login fails, if it takes longer than `loginTimeLimit`, or if someone else is
+  /// signed in by then. After the limit only the caller stops waiting: the SDK's login cannot be
+  /// cancelled and changes the user whenever it answers, so the next turn still waits for it.
+  private func withRevenueCatUser<T: Sendable>(
+    _ userID: String, _ work: @escaping @MainActor () async throws -> T
+  ) async throws -> T {
+    let gate = LoginGate()
+    let turn = Task {
+      try await self.inRevenueCatTurn {
+        guard !gate.isSettled, gate.settle(await self.becomeRevenueCatUser(userID)) else {
+          throw RevenueCatUserError()
+        }
+        return try await work()
+      }
+    }
+    let limit = Task {
+      try await Task.sleep(for: self.loginTimeLimit)
+      _ = gate.settle(false)
+    }
+    defer { limit.cancel() }
+    guard await gate.isOpen() else { throw RevenueCatUserError() }
+    return try await turn.value
+  }
+
+  /// Decided once: by the login, or by the time limit.
+  private final class LoginGate {
+    nonisolated deinit {}
+
+    var isSettled: Bool { decision != nil }
+    private var decision: Bool?
+    private var waiting: CheckedContinuation<Bool, Never>?
+
+    /// Returns whether the gate is open, which is the first decision.
+    func settle(_ open: Bool) -> Bool {
+      if decision == nil {
+        decision = open
+        waiting?.resume(returning: open)
+        waiting = nil
+      }
+      return decision == true
+    }
+
+    func isOpen() async -> Bool {
+      if let decision { return decision }
+      return await withCheckedContinuation { waiting = $0 }
+    }
+  }
+
+  /// Only in a turn.
+  private func becomeRevenueCatUser(_ userID: String) async -> Bool {
     if !userID.isEmpty, !isRevenueCatUser(userID) {
       _ = try? await logInToRevenueCat(userID)
     }
-    guard await signedInUserID() == userID, isRevenueCatUser(userID) else {
-      throw RevenueCatUserError()
-    }
+    return await signedInUserID() == userID && isRevenueCatUser(userID)
   }
 
   /// Leaves `configuredUserID` nil: what follows a login is `performRevenueCatLogin`'s. Only in a turn.
