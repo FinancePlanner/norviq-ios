@@ -12,7 +12,7 @@ struct DipDTOsTests {
 
     /// Only the required keys, with a status and a zone this build does not know.
     private static let newerServer = #"""
-    {"asOf":null,"items":[{"symbol":"ZZZZ","status":"halted","sessions":3,"distances":{},"trend":[],"cadenceZone":"x5"}]}
+    {"asOf":null,"items":[{"symbol":"ZZZZ","status":"halted","sessions":3,"distances":{"sma200":null,"sma100":null,"sma50":null,"sma10":null,"high52w":null,"d1":null,"w1":null,"m1":null,"m3":null,"m6":null,"y1":null},"trend":[],"cadenceZone":"x5"}]}
     """#
 
     private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
@@ -53,6 +53,11 @@ struct DipDTOsTests {
         #expect(item.cadenceZone == nil)
         #expect(item.trend.isEmpty)
         #expect(item.distances.sma200 == nil)
+    }
+
+    @Test("each status decodes to its own case")
+    func knownStatuses() throws {
+        #expect(try decode([DipStatus].self, #"["ready","stale","waiting"]"#) == [.ready, .stale, .waiting])
     }
 
     @Test("each distance keeps its wire key, digits and all")

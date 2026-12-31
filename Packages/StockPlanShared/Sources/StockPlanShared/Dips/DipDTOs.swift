@@ -2,11 +2,12 @@ import Foundation
 
 // Dip Finder (`GET /v1/dips`). Wire keys are camelCase already, so the shared
 // decoder's convertFromSnakeCase leaves them as they are. Dates stay as the
-// server's `yyyy-MM-dd` strings. Optional keys are left out, not sent as null.
+// server's `yyyy-MM-dd` strings. An item's optional keys are left out; the list's
+// `asOf` and every distance are sent as null.
 
 /// The answer of `/v1/dips`.
 public struct DipListDTO: Codable, Sendable, Equatable {
-    /// Nil when there is nothing to date, as with an empty list.
+    /// The newest day among the items; nil when no item is ready.
     public let asOf: String?
     public let items: [DipItemDTO]
 
