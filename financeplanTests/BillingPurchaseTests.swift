@@ -502,16 +502,92 @@ final class BillingPurchaseTests: XCTestCase {
     }
   }
 
-  /// The preview has nothing to show before the server has the pack.
-  func testATaxPackChargeWithoutRevenueCatStaysAnError() async {
+  // MARK: - A tax pack was charged, and RevenueCat did not hear of it
+
+  private static let pack = "norviq_tax_pack_2026"
+
+  func testATaxPackChargeCountsWhenRevenueCatCannotBeReached() async {
     let billing = makeBillingOnPaywall(userID: Self.buyer)
     revenueCat.purchaseAnswer = .fails(Self.networkError)
-    revenueCat.unfinished = [unfinished("norviq_tax_pack_2026", expiresIn: nil)]
+    revenueCat.unfinished = [unfinished(Self.pack, expiresIn: nil)]
 
-    let bought = await billing.purchaseTaxPack(Self.package("norviq_tax_pack_2026"))
+    let bought = await billing.purchaseTaxPack(Self.package(Self.pack))
 
-    XCTAssertFalse(bought)
-    XCTAssertNotNil(billing.errorMessage)
+    XCTAssertTrue(bought)
+    XCTAssertNil(billing.errorMessage)
+    XCTAssertFalse(billing.isPro, "a pack is not Pro")
+    XCTAssertFalse(isPending)
+    // The SDK sends the payment again before it answers.
+    await wait { revenueCat.fetches == 1 }
+  }
+
+  func testATaxPackErrorWithoutItsPaymentStaysAnError() async {
+    let billing = makeBillingOnPaywall(userID: Self.buyer)
+    revenueCat.purchaseAnswer = .fails(Self.networkError)
+    let others = [
+      unfinished("norviq_tax_pack_2025", expiresIn: nil),
+      unfinished("pro_yearly"),
+      unfinished(Self.pack, token: "00000000-0000-0000-0000-000000000002", expiresIn: nil),
+      unfinished(Self.pack, token: nil, expiresIn: nil)
+    ]
+    for purchases in [[]] + others.map({ [$0] }) {
+      revenueCat.unfinished = purchases
+
+      let bought = await billing.purchaseTaxPack(Self.package(Self.pack))
+      let isPaid = await billing.hasUnfinishedTaxPack(taxYear: 2026)
+
+      XCTAssertFalse(bought)
+      XCTAssertFalse(isPaid)
+      XCTAssertNotNil(billing.errorMessage)
+    }
+  }
+
+  func testATaxPackChargeDoesNotHideACancelOrAnApproval() async {
+    let billing = makeBillingOnPaywall(userID: Self.buyer)
+    revenueCat.unfinished = [unfinished(Self.pack, expiresIn: nil)]
+    for error in [ErrorCode.purchaseCancelledError, .paymentPendingError] {
+      revenueCat.purchaseAnswer = .fails(error)
+
+      let bought = await billing.purchaseTaxPack(Self.package(Self.pack))
+
+      XCTAssertFalse(bought)
+      XCTAssertEqual(billing.errorMessage == nil, error == .purchaseCancelledError)
+    }
+  }
+
+  func testAnUnfinishedTaxPackIsKnownWhenTheSheetOpensAgain() async {
+    revenueCat.unfinished = [unfinished(Self.pack, expiresIn: nil)]
+    let billing = makeBillingOnPaywall(userID: Self.buyer)
+
+    let isPaid = await billing.hasUnfinishedTaxPack(taxYear: 2026)
+    XCTAssertTrue(isPaid)
+    let isOtherYearPaid = await billing.hasUnfinishedTaxPack(taxYear: 2025)
+    XCTAssertFalse(isOtherYearPaid)
+
+    billing.clearCache()
+    store.setCurrentUserID("00000000-0000-0000-0000-000000000002")
+    let isPaidByTheNextUser = await billing.hasUnfinishedTaxPack(taxYear: 2026)
+    XCTAssertFalse(isPaidByTheNextUser)
+  }
+
+  func testATaxPackChargeOfAnEndedSessionLeavesTheNextOneAlone() async {
+    for answer in [PurchaseAnswer.fails(Self.networkError), .paid(active: false)] {
+      let billing = makeBillingOnPaywall(userID: Self.buyer)
+      revenueCat.purchaseAnswer = answer
+      revenueCat.unfinished = [unfinished(Self.pack, expiresIn: nil)]
+      revenueCat.holdsPurchase = true
+      let asked = revenueCat.calls.filter { $0.hasPrefix("purchase") }.count
+      let purchase = Task { await billing.purchaseTaxPack(Self.package(Self.pack)) }
+      await wait { revenueCat.calls.filter { $0.hasPrefix("purchase") }.count == asked + 1 }
+
+      billing.clearCache()
+      store.setCurrentUserID("USER-2")
+      revenueCat.holdsPurchase = false
+
+      let bought = await purchase.value
+      XCTAssertFalse(bought)
+      XCTAssertNil(billing.errorMessage)
+    }
   }
 
   // MARK: - RevenueCat's server is down, and the SDK answers itself

@@ -144,12 +144,13 @@ final class TaxFilingPackViewModelTests: XCTestCase {
     ]
     let model = TaxFilingPackViewModel(service: service, taxYear: 2025)
 
-    await model.reloadAfterPurchase(attempts: 5, delay: .zero)
+    await model.reloadAfterPurchase(of: 2025, attempts: 5, delay: .zero)
 
     guard case .loaded = model.state else {
       return XCTFail("expected .loaded after the webhook landed, got \(model.state)")
     }
     XCTAssertEqual(service.previewTaxYears.count, 3)
+    XCTAssertFalse(model.isAwaitingPack)
   }
 
   func testReloadAfterPurchase_StopsAfterTheLastAttempt() async {
@@ -157,10 +158,82 @@ final class TaxFilingPackViewModelTests: XCTestCase {
     service.previewResult = .failure(TaxServiceError.http(statusCode: 402, message: nil))
     let model = TaxFilingPackViewModel(service: service, taxYear: 2025)
 
-    await model.reloadAfterPurchase(attempts: 3, delay: .zero)
+    XCTAssertFalse(model.isAwaitingPack)
+    await model.reloadAfterPurchase(of: 2025, attempts: 3, delay: .zero)
 
     XCTAssertEqual(model.state, .paywalled)
     XCTAssertEqual(service.previewTaxYears.count, 3)
+    XCTAssertTrue(model.isAwaitingPack, "a pack that was paid for is not offered again")
+  }
+
+  /// The connection that failed after the payment can fail here too.
+  func testReloadAfterPurchase_GoesOnWithoutAnAnswer() async throws {
+    let service = FilingPackServiceMock()
+    service.previewQueue = try [
+      .failure(URLError(.notConnectedToInternet)),
+      .failure(TaxServiceError.http(statusCode: 500, message: nil)),
+      .success(Self.decodePreview())
+    ]
+    let model = TaxFilingPackViewModel(service: service, taxYear: 2025)
+
+    await model.reloadAfterPurchase(of: 2025, attempts: 2, delay: .zero)
+    guard case .failed = model.state else { return XCTFail("expected .failed, got \(model.state)") }
+    XCTAssertTrue(model.isAwaitingPack)
+
+    await model.reloadAfterPurchase(of: 2025, attempts: 2, delay: .zero)
+    guard case .loaded = model.state else { return XCTFail("expected .loaded, got \(model.state)") }
+    XCTAssertFalse(model.isAwaitingPack)
+  }
+
+  func testAwaitingPack_IsOnlyForTheYearThatWasPaidFor() async {
+    let service = FilingPackServiceMock()
+    service.previewResult = .failure(TaxServiceError.http(statusCode: 402, message: nil))
+    let model = TaxFilingPackViewModel(service: service, taxYear: 2025)
+    await model.reloadAfterPurchase(of: 2025, attempts: 1)
+
+    model.taxYear = 2024
+    await model.load()
+    XCTAssertFalse(model.isAwaitingPack)
+    // The payment for 2025 was slow, and the picker shows 2024 by now.
+    await model.reloadAfterPurchase(of: 2025, attempts: 3, delay: .zero)
+    XCTAssertEqual(service.previewTaxYears, [2025, 2024])
+    XCTAssertFalse(model.isAwaitingPack)
+
+    model.taxYear = 2025
+    await model.load()
+    XCTAssertTrue(model.isAwaitingPack)
+
+    service.previewResult = .failure(TaxServiceError.http(statusCode: 409, message: nil))
+    await model.load()
+    XCTAssertFalse(model.isAwaitingPack, "the user has to do something first")
+  }
+
+  func testLoad_IgnoresTheAnswerForAnotherYear() async throws {
+    let results: [Result<FilingPackPreviewResponse, Error>] = try [
+      .success(Self.decodePreview()), .failure(URLError(.timedOut)),
+      .failure(TaxServiceError.http(statusCode: 402, message: nil))
+    ]
+    for result in results {
+      let service = FilingPackServiceMock()
+      service.previewResult = result
+      let model = TaxFilingPackViewModel(service: service, taxYear: 2025)
+      service.onPreview = { model.taxYear = 2024 }
+
+      await model.load()
+
+      XCTAssertEqual(model.state, .loading)
+    }
+  }
+
+  func testPaymentReceived_HasPortuguese() throws {
+    let path = try XCTUnwrap(Bundle.main.path(forResource: "pt-PT", ofType: "lproj"))
+    let portuguese = try XCTUnwrap(Bundle(path: path))
+    let key = TaxFilingPackSheet.paymentReceived.key
+    XCTAssertEqual(key, "Payment received. Your tax pack will appear shortly.")
+    XCTAssertEqual(
+      portuguese.localizedString(forKey: key, value: nil, table: nil),
+      "Pagamento recebido. O seu pacote fiscal aparecerá em breve."
+    )
   }
 
   func testDefaultTaxYear_FlipsFromLastYearToThisYearInJuly() async throws {
@@ -249,10 +322,12 @@ private final class FilingPackServiceMock: TaxServiceProtocol, @unchecked Sendab
   var previewQueue: [Result<FilingPackPreviewResponse, Error>] = []
   var createReportResult: Result<TaxReportResponse, Error> = .failure(FilingPackServiceMockError.unexpected)
   var previewTaxYears: [Int] = []
+  var onPreview: @MainActor () -> Void = {}
   var createReportRequests: [TaxReportRequest] = []
 
   func filingPreview(taxYear: Int) async throws -> FilingPackPreviewResponse {
     previewTaxYears.append(taxYear)
+    await onPreview()
     if !previewQueue.isEmpty {
       return try previewQueue.removeFirst().get()
     }
