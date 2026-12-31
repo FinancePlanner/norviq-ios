@@ -359,6 +359,7 @@ public struct ContentView: View {
     billingManager.clearCache()
     sessionManager.reset()
     pushNotificationsCoordinator.handleSessionDidInvalidate()
+    Container.shared.onboardingAnswersUploader().cancel()
     Container.shared.onboardingStateStore().reset()
     Container.shared.socialStore().reset()
     Container.shared.groupsStore().reset()

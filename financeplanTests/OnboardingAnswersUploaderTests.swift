@@ -140,6 +140,40 @@ struct OnboardingAnswersUploaderTests {
     #expect(recorder.storedCount == 0)
   }
 
+  /// The session ended while it waited: the next attempt would carry the token
+  /// of whoever has signed in since.
+  @Test("After cancel there is no further attempt")
+  func cancelStopsTheRetries() async {
+    let client = FakeAnswersClient([offline, .success(OnboardingAnswersDTO())])
+    let recorder = Recorder()
+    var isWaiting = false
+    var isOver = false
+    let uploader = OnboardingAnswersUploader(
+      client: client,
+      retryDelays: [.seconds(30)],
+      sleep: { _ in
+        isWaiting = true
+        while !isOver { await Task.yield() }
+      },
+      onStored: { recorder.storedCount += 1 }
+    )
+    uploader.submit(answers)
+    while !isWaiting { await Task.yield() }
+    var isAsked = false
+    let outcome = Task {
+      isAsked = true
+      return await uploader.settle()
+    }
+    while !isAsked { await Task.yield() }
+
+    uploader.cancel()
+    isOver = true
+
+    #expect(await outcome.value == .gaveUp)
+    #expect(client.requests.count == 1)
+    #expect(recorder.storedCount == 0)
+  }
+
   @Test("A request the server will not take is not retried", arguments: [400, 401, 403, 404])
   func doesNotRetryRejections(code: Int) async {
     let client = FakeAnswersClient([status(code)])
