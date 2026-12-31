@@ -24,6 +24,8 @@ final class BillingPurchaseTests: XCTestCase {
     var isAnonymous: Bool { appUserID.hasPrefix("$RCAnonymousID:") }
     /// What RevenueCat says about the user's Pro. After a payment only the buyer has it.
     var isActive = false
+    /// Nil for a purchase without an end.
+    var endsAt: Date? = Date(timeIntervalSinceNow: 3600)
     var purchaseAnswer = PurchaseAnswer.paid(active: true)
     var logInFails = false
     var fetchFails = false
@@ -80,8 +82,8 @@ final class BillingPurchaseTests: XCTestCase {
     private var info: CustomerInfo {
       let isActive = isActive && (paidFor == nil || paidFor == appUserID)
       let pro = EntitlementInfo(
-        identifier: "pro_access", isActive: isActive, willRenew: isActive, periodType: .normal, store: .appStore,
-        productIdentifier: "pro_yearly", isSandbox: true, ownershipType: .purchased
+        identifier: "pro_access", isActive: isActive, willRenew: isActive, periodType: .normal, expirationDate: endsAt,
+        store: .appStore, productIdentifier: "pro_yearly", isSandbox: true, ownershipType: .purchased
       )
       return CustomerInfo(
         entitlements: EntitlementInfos(entitlements: ["pro_access": pro]),
@@ -133,6 +135,7 @@ final class BillingPurchaseTests: XCTestCase {
   private let revenueCat = RevenueCatStub()
   private let server = ServerStub()
   private var store: UserDefaultsAuthSessionStore!
+  private var now = Date()
 
   override func setUp() async throws {
     // These purchases are not to be counted.
@@ -164,7 +167,8 @@ final class BillingPurchaseTests: XCTestCase {
       },
       revenueCatAPIKeyProvider: { "test-key" },
       revenueCat: revenueCat,
-      loginTimeLimit: loginTimeLimit
+      loginTimeLimit: loginTimeLimit,
+      now: { [weak self] in self?.now ?? Date() }
     )
   }
 
@@ -514,6 +518,139 @@ final class BillingPurchaseTests: XCTestCase {
 
     XCTAssertTrue(billing.isPro)
     XCTAssertTrue(isPending)
+  }
+
+  /// The app comes to the foreground.
+  private func foreground(_ billing: BillingManager) async {
+    await billing.reconcilePendingBackendSyncIfNeeded()
+    await billing.refreshBillingContext()
+  }
+
+  /// Paid with the server down. From then on RevenueCat cannot be reached.
+  private func makeBillingWithProOnRevenueCatsWord() async -> BillingManager {
+    let billing = makeBillingOnPaywall()
+    server.isDown = true
+    server.syncIsPro = false
+    _ = await billing.purchaseSelectedPackage()
+    revenueCat.fetchFails = true
+    return billing
+  }
+
+  func testWithoutRevenueCatTheServersFreeAnswerCountsOnceTheTimeIsOver() async throws {
+    let billing = await makeBillingWithProOnRevenueCatsWord()
+    server.isDown = false
+    let end = try XCTUnwrap(revenueCat.endsAt)
+
+    now = end.addingTimeInterval(-1)
+    await foreground(billing)
+    XCTAssertTrue(billing.isPro)
+    XCTAssertTrue(isPending)
+
+    now = end.addingTimeInterval(1)
+    await billing.refreshBillingContext()
+    XCTAssertFalse(billing.isPro)
+    XCTAssertEqual(billing.context?.plan, "free")
+    XCTAssertTrue(isPending, "RevenueCat has not said that it is over")
+
+    // It was renewed.
+    revenueCat.fetchFails = false
+    revenueCat.endsAt = end.addingTimeInterval(3600)
+    await foreground(billing)
+    XCTAssertTrue(billing.isPro)
+  }
+
+  func testWithoutRevenueCatAndTheServerProEndsWhenTheTimeIsOver() async throws {
+    let end = try XCTUnwrap(revenueCat.endsAt)
+    for isRestarted in [false, true] {
+      now = Date()
+      revenueCat.fetchFails = false
+      var billing = await makeBillingWithProOnRevenueCatsWord()
+      if isRestarted {
+        billing = makeBilling()
+        billing.configureRevenueCat(userID: "USER-1")
+      }
+
+      now = end.addingTimeInterval(-1)
+      await foreground(billing)
+      XCTAssertTrue(billing.isPro)
+
+      now = end.addingTimeInterval(1)
+      await foreground(billing)
+      XCTAssertFalse(billing.isPro)
+      XCTAssertTrue(isPending)
+    }
+  }
+
+  func testAPurchaseWithoutAnEndStays() async {
+    revenueCat.endsAt = nil
+    let billing = await makeBillingWithProOnRevenueCatsWord()
+    now = Date(timeIntervalSinceNow: 50 * 365 * 86_400)
+
+    for isDown in [true, false] {
+      server.isDown = isDown
+      await foreground(billing)
+      XCTAssertTrue(billing.isPro)
+      XCTAssertTrue(isPending)
+    }
+  }
+
+  /// RevenueCat keeps the entitlement active for a while after a payment that failed.
+  func testRevenueCatsAnswerCountsMoreThanTheEnd() async throws {
+    let billing = await makeBillingWithProOnRevenueCatsWord()
+    revenueCat.fetchFails = false
+    now = try XCTUnwrap(revenueCat.endsAt).addingTimeInterval(1)
+
+    await foreground(billing)
+
+    XCTAssertTrue(billing.isPro)
+  }
+
+  func testAnUnsentPaymentCountsUntilItEnds() async {
+    let billing = await makeBillingAfterAChargeWithoutRevenueCat()
+    server.isDown = true
+    revenueCat.fetchFails = true
+
+    // The store has renewed it.
+    now = Date(timeIntervalSinceNow: 3700)
+    revenueCat.unfinished = [unfinished(), unfinished(expiresIn: 7200)]
+    await foreground(billing)
+    XCTAssertTrue(billing.isPro)
+
+    now = Date(timeIntervalSinceNow: 7300)
+    await foreground(billing)
+    XCTAssertFalse(billing.isPro)
+  }
+
+  func testAnUnsentPaymentCountsAfterSigningOutAndInAgain() async {
+    let billing = await makeBillingAfterAChargeWithoutRevenueCat()
+    revenueCat.fetchFails = true
+    revenueCat.logInFails = true
+    server.syncIsPro = false
+
+    // Second time RevenueCat has somebody else, and the login fails.
+    for otherUser in [nil, "USER-2"] {
+      billing.clearCache()
+      XCTAssertFalse(billing.isPro)
+      if let otherUser { revenueCat.appUserID = otherUser }
+      let syncs = server.syncs
+
+      billing.configureRevenueCat(userID: Self.buyer)
+      await wait { server.syncs == syncs + 1 }
+      await foreground(billing)
+
+      XCTAssertTrue(billing.isPro)
+      XCTAssertTrue(isPending)
+      XCTAssertNil(billing.errorMessage)
+    }
+
+    // Not for another user.
+    billing.clearCache()
+    store.setCurrentUserID("00000000-0000-0000-0000-000000000002")
+    billing.configureRevenueCat(userID: "00000000-0000-0000-0000-000000000002")
+    await wait { billing.errorMessage != nil }
+    await billing.refreshBillingContext()
+    XCTAssertFalse(billing.isPro)
+    XCTAssertFalse(isPending)
   }
 
   func testAFreeTrialDoesNotEndAPendingPurchase() async {
