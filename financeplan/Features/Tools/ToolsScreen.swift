@@ -6,7 +6,6 @@ import SwiftUI
 /// tool keeps its own gate.
 struct ToolsScreen: View {
   @InjectedObservable(\Container.billingManager) private var billingManager
-  @InjectedObservable(\Container.cadenceStore) private var cadenceStore
 
   var body: some View {
     ScrollView {
@@ -17,7 +16,7 @@ struct ToolsScreen: View {
           subtitle: "Calculators and planners for your money, in one place."
         )
 
-        ForEach(ToolsCatalog.visibleEntries(cadenceAvailable: cadenceStore.isAvailable)) { entry in
+        ForEach(ToolsCatalog.entries) { entry in
           NavigationLink(value: entry.route) {
             ToolRow(entry: entry, showsProMark: entry.requiresPro && !billingManager.isPro)
           }
@@ -30,11 +29,6 @@ struct ToolsScreen: View {
     .vigilScreenBackground()
     .vigilNavigationTitle("Tools")
     .vigilInlineNavigationBar()
-    .task {
-      if cadenceStore.needsProbe {
-        await cadenceStore.load()
-      }
-    }
   }
 }
 
@@ -54,14 +48,8 @@ private struct ToolRow: View {
       // `Text(String)` skips localization, so the catalog's strings go through
       // a key to reach the string catalog.
       VStack(alignment: .leading, spacing: 3) {
-        Group {
-          if entry.isProperName {
-            Text(verbatim: entry.title)
-          } else {
-            Text(LocalizedStringKey(entry.title))
-          }
-        }
-        .font(.headline)
+        Text(LocalizedStringKey(entry.title))
+          .font(.headline)
         Text(LocalizedStringKey(entry.question))
           .font(.subheadline)
           .foregroundStyle(.secondary)
@@ -109,7 +97,6 @@ extension View {
       case .terminalPositions: TerminalPositionsScreen()
       case .simulator: PortfolioSimulatorScreen()
       case .rebalancingRules: ToolsRebalancingDestination()
-      case .cadence: CadenceZonesScreen()
       case let .cadenceStock(symbol, isHeld): CadenceStockScreen(symbol: symbol, isHeld: isHeld)
       }
     }

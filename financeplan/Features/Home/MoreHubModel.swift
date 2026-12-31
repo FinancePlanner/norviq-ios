@@ -92,7 +92,6 @@ nonisolated enum MoreHubModel {
           HubRow(
             id: "marketBrief", title: "Market brief", systemImage: "newspaper",
             action: .selectTab(.today, .marketBrief)),
-          HubRow(id: "markets", title: "Markets", systemImage: "square.grid.3x3", action: .push(.markets)),
           HubRow(id: "economy", title: "Economy", systemImage: "chart.bar", action: .push(.economy)),
           HubRow(id: "insights", title: "Insights", systemImage: "sparkles", isPro: true, action: .push(.insights)),
           HubRow(id: "reports", title: "Reports", systemImage: "chart.bar.doc.horizontal", action: .push(.reports)),

@@ -86,7 +86,7 @@ nonisolated enum PortfolioPaginationSentinel {
 // MARK: - Stock Link Row
 
 /// Value pushed by a position row; resolved to StockDetailScreen by the
-/// `navigationDestination(for:)` registered in PortfolioRoot, so the detail
+/// `navigationDestination(for:)` registered in WealthRoot, so the detail
 /// screen is not constructed for every visible row.
 struct PortfolioStockRoute: Hashable {
   let stockID: String

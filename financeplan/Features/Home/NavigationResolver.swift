@@ -11,7 +11,7 @@ nonisolated enum NavigationRequest: Equatable, Sendable {
   case boardPost
   case groups
   case marketBrief
-  /// A market mood push or link: Markets, where its card is.
+  /// A market mood push or link: Wealth › Markets, where its card is.
   case marketMood
   case crypto
   case reports
@@ -27,6 +27,9 @@ nonisolated enum NavigationRequest: Equatable, Sendable {
 nonisolated struct NavigationTarget: Equatable, Sendable {
   let tab: AppTab
   let path: [AppDestination]
+  /// Set for every Wealth target: the tab keeps the segment it was left on, so
+  /// a request that names none would land on the wrong screen.
+  var segment: WealthSegment?
 }
 
 /// The one place that maps a request to a tab and a path. It decides only
@@ -39,9 +42,9 @@ nonisolated enum NavigationResolver {
   ) -> NavigationTarget? {
     switch request {
     case .stock, .portfolio, .thesisWatch, .rebalancing:
-      NavigationTarget(tab: .wealth, path: [])
+      NavigationTarget(tab: .wealth, path: [], segment: .portfolio)
     case .crypto:
-      NavigationTarget(tab: .wealth, path: [.crypto])
+      NavigationTarget(tab: .wealth, path: [.crypto], segment: .portfolio)
     case .budget:
       NavigationTarget(tab: .money, path: [])
     case .tax:
@@ -51,7 +54,7 @@ nonisolated enum NavigationResolver {
     case .marketBrief:
       NavigationTarget(tab: .today, path: [])
     case .marketMood:
-      NavigationTarget(tab: .more, path: [.markets])
+      NavigationTarget(tab: .wealth, path: [], segment: .markets)
     case .social:
       socialEnabled ? NavigationTarget(tab: .more, path: [.friends]) : nil
     case .groups:

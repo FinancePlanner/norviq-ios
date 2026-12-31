@@ -1,38 +1,30 @@
 import SwiftUI
 
 /// Finviz-style markets overview: index strip, sector heat-map treemap,
-/// top gainers/losers, and market headlines.
+/// top gainers/losers, and market headlines. Wealth's Markets segment; the
+/// models live in `WealthRoot`, so a segment change keeps what is loaded.
 struct MarketsScreen: View {
   @Environment(\.colorScheme) private var scheme
   @Environment(\.scenePhase) private var scenePhase
-  @State private var viewModel = MarketsViewModel()
-  @State private var newsViewModel = MacroViewModel()
-  @State private var moodViewModel = MarketMoodViewModel()
+  let viewModel: MarketsViewModel
+  let newsViewModel: MacroViewModel
+  let moodViewModel: MarketMoodViewModel
   @State private var shareModel = MarketShareModel()
 
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 20) {
-        VigilPageHeader(
-          watch: .wealth,
-          title: "Markets"
-        )
-
         if let mood = moodViewModel.mood {
           MarketMoodCard(mood: mood)
         }
 
-        NavigationLink {
-          MarketSentimentScreen()
-        } label: {
+        NavigationLink(value: AppDestination.retailSentiment) {
           linkRow("News sentiment", systemImage: "newspaper")
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("markets.retailSentimentLink")
 
-        NavigationLink {
-          CompareCompaniesScreen()
-        } label: {
+        NavigationLink(value: AppDestination.compareCompanies) {
           linkRow("Compare companies", systemImage: "square.split.2x1")
         }
         .buttonStyle(.plain)
@@ -75,9 +67,7 @@ struct MarketsScreen: View {
     }
     .marketShare(shareModel)
     .vigilScreenBackground()
-    .vigilNavigationTitle("Markets")
     .qScope(.markets)
-    .vigilInlineNavigationBar()
     .refreshable {
       async let mood: Void = moodViewModel.load()
       await viewModel.load()

@@ -41,7 +41,7 @@ final class MoreHubModelTests: XCTestCase {
     let sections = more()
     XCTAssertEqual(sections.map { text($0.title) }, ["Intelligence", "Community", "Account"])
     XCTAssertEqual(
-      titles(sections[0]), ["Market brief", "Markets", "Economy", "Insights", "Reports", "Chart builder"])
+      titles(sections[0]), ["Market brief", "Economy", "Insights", "Reports", "Chart builder"])
     XCTAssertEqual(titles(sections[1]), ["Groups", "Friends", "Boards"])
     XCTAssertEqual(titles(sections[2]), ["Brokers and imports", "Settings"])
   }
@@ -59,7 +59,7 @@ final class MoreHubModelTests: XCTestCase {
     XCTAssertEqual(
       sections.flatMap(\.rows).dropFirst().map(\.action),
       [
-        .push(.markets), .push(.economy), .push(.insights), .push(.reports), .push(.chartBuilder),
+        .push(.economy), .push(.insights), .push(.reports), .push(.chartBuilder),
         .push(.groups), .push(.friends), .push(.boards),
         .push(.brokers), .push(.settings)
       ])
