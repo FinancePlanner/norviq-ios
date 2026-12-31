@@ -65,6 +65,26 @@
         }
       }
     },
+    "Within plan in %lld of %lld months" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dentro do plano em %1$lld de %2$lld meses"
+          }
+        }
+      }
+    },
+    "Within plan in %lld of 1 month" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dentro do plano em %lld de 1 mês"
+          }
+        }
+      }
+    },
     "You can add one more." : {
       "localizations" : {
         "en" : {
