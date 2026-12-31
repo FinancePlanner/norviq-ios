@@ -268,7 +268,9 @@ on designed surfaces. The ladder uses fixed design sizes that scale relative to 
 - **Display number** (semibold, 40pt scaled as largeTitle, tabular): the one large figure on a screen.
 - **Display title** (Brygada 1918 SemiBold, 28pt scaled as title, `.typography(.displayTitle)`): the
   page title in `VigilPageHeader` and the Home greeting (iOS 26 large-title slot; iOS 18 keeps the
-  system title). Wraps, never truncates: the greeting takes up to two lines, then shrinks to 80%. A
+  system title). Wraps, never truncates: the greeting takes up to two lines, then shrinks to 80%. Once
+  the greeting collapses into the bar it uses `.inlineDisplayTitle`: the same face at 20pt on one line,
+  which stops growing at xxxLarge. A
   ticker title (stock and crypto detail) passes `titleStyle: .title` and stays SF.
 - **Hero** (bold, 32pt scaled as title): a screen's lead statement.
 - **Title** (bold, 24pt scaled as title2): section and card titles. `metricNumber` shares the size,

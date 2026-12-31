@@ -25,7 +25,7 @@ public struct TypographyStyle {
     case .hero: 32
     case .displayTitle: 28
     case .metricNumber, .title: 24
-    case .headline: 20
+    case .headline, .inlineDisplayTitle: 20
     case .body, .numeric: 17
     // 15, not 16. The ladder used to run 17/16/16/16 at the top and
     // 13/13/13/13/12/11 at the bottom, so "one step quieter than body" was a 1pt
@@ -53,7 +53,7 @@ public struct TypographyStyle {
       .title
     case .metricNumber, .title:
       .title2
-    case .headline:
+    case .headline, .inlineDisplayTitle:
       .title3
     case .body, .numeric:
       .body
@@ -79,8 +79,12 @@ public struct TypographyStyle {
   /// fallback when the bundled font fails to register. Numeric roles are never
   /// serif: figures stay SF tabular.
   public var fontDesign: UIFontDescriptor.SystemDesign {
-    if type == .displayTitle { return .serif }
+    if usesDisplayFace { return .serif }
     return isMonospaced ? .monospaced : .default
+  }
+
+  private var usesDisplayFace: Bool {
+    type == .displayTitle || type == .inlineDisplayTitle
   }
 
   /// PostScript name of the bundled display face (financeplan/Resources/Fonts,
@@ -133,7 +137,7 @@ public struct TypographyStyle {
       traits.map { metrics.scaledFont(for: base, compatibleWith: $0) } ?? metrics.scaledFont(for: base)
     }
 
-    if type == .displayTitle,
+    if usesDisplayFace,
        let display = UIFont(name: displayFontName ?? self.displayFontName, size: size) {
       return scaled(display)
     }
