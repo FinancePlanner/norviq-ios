@@ -22,7 +22,7 @@ final class BillingPurchaseTests: XCTestCase {
 
     var appUserID = "$RCAnonymousID:0123"
     var isAnonymous: Bool { appUserID.hasPrefix("$RCAnonymousID:") }
-    /// What RevenueCat says about the user's Pro.
+    /// What RevenueCat says about the user's Pro. After a payment only the buyer has it.
     var isActive = false
     var purchaseAnswer = PurchaseAnswer.paid(active: true)
     var logInFails = false
@@ -69,6 +69,7 @@ final class BillingPurchaseTests: XCTestCase {
     }
 
     private var info: CustomerInfo {
+      let isActive = isActive && (paidFor == nil || paidFor == appUserID)
       let pro = EntitlementInfo(
         identifier: "pro_access", isActive: isActive, willRenew: isActive, periodType: .normal, store: .appStore,
         productIdentifier: "pro_yearly", isSandbox: true, ownershipType: .purchased
@@ -89,6 +90,8 @@ final class BillingPurchaseTests: XCTestCase {
     var contextIsPro = false
     var syncIsPro = true
     var holdsContext = false
+    /// The number of the sync that waits.
+    var heldSync: Int?
     private(set) var syncs = 0
     private(set) var contexts = 0
 
@@ -97,7 +100,8 @@ final class BillingPurchaseTests: XCTestCase {
       let url = try XCTUnwrap(request.url)
       let isSync = url.path == "/v1/billing/restore"
       if isSync { syncs += 1 } else { contexts += 1 }
-      while holdsContext, !isSync { await Task.yield() }
+      let number = syncs
+      while isSync ? heldSync == number : holdsContext { await Task.yield() }
       if isDown { throw URLError(.cannotConnectToHost) }
       let body = try JSONEncoder.stockPlanShared.encode(BillingPurchaseTests.context(isPro: isSync ? syncIsPro : contextIsPro))
       return (body, try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
@@ -351,6 +355,85 @@ final class BillingPurchaseTests: XCTestCase {
     XCTAssertEqual(server.syncs, 1)
   }
 
+  // MARK: - An answer after the sign-out
+
+  func testARefreshThatAnswersAfterTheSignOutIsDropped() async {
+    let billing = makeBillingOnPaywall()
+    server.isDown = true
+    _ = await billing.purchaseSelectedPackage()
+    server.isDown = false
+    for isPro in [false, true] {
+      server.contextIsPro = isPro
+      server.holdsContext = true
+      let asked = server.contexts
+      let refresh = Task { await billing.refreshBillingContext() }
+      await wait { server.contexts == asked + 1 }
+
+      billing.clearCache()
+      server.holdsContext = false
+      await refresh.value
+
+      XCTAssertNil(billing.context)
+      XCTAssertFalse(billing.isPro)
+      XCTAssertFalse(isPending)
+    }
+  }
+
+  func testASyncOfAPurchaseEndsWithTheSignOut() async {
+    let billing = makeBillingOnPaywall()
+    server.heldSync = 1
+    let purchase = Task { await billing.purchaseSelectedPackage() }
+    await wait { server.syncs == 1 }
+
+    billing.clearCache()
+    store.setCurrentUserID("USER-2")
+    // Its retries would go out with the next user's token.
+    server.isDown = true
+    server.heldSync = nil
+    _ = await purchase.value
+
+    XCTAssertEqual(server.syncs, 1)
+    XCTAssertNil(billing.context)
+    XCTAssertFalse(billing.isPro)
+    XCTAssertFalse(isPending)
+    XCTAssertNil(billing.errorMessage)
+  }
+
+  func testAPurchaseThatFailsAfterTheSignOutLeavesNoText() async {
+    let billing = makeBillingOnPaywall()
+    revenueCat.purchaseAnswer = .fails(URLError(.notConnectedToInternet))
+    revenueCat.holdsPurchase = true
+    let purchase = Task { await billing.purchaseSelectedPackage() }
+    await wait { revenueCat.calls.count == 1 }
+
+    // The same user is back before the answer: only `clearCache` tells the two sessions apart.
+    billing.clearCache()
+    revenueCat.holdsPurchase = false
+
+    let bought = await purchase.value
+    XCTAssertFalse(bought)
+    XCTAssertFalse(billing.isPro)
+    XCTAssertFalse(isPending)
+    XCTAssertNil(billing.errorMessage)
+  }
+
+  /// The first login ends when the same user has signed out and in again.
+  func testASecondSignInOfTheSameUserIsFollowedUp() async {
+    let billing = makeBillingOnPaywall()
+    switchUser(billing)
+    revenueCat.isActive = true
+    revenueCat.holdsLogIn = true
+    billing.configureRevenueCat(userID: "USER-2")
+    await wait { revenueCat.calls == ["logIn USER-2"] }
+
+    billing.clearCache()
+    billing.configureRevenueCat(userID: "USER-2")
+    revenueCat.holdsLogIn = false
+
+    await wait { server.syncs == 1 && !isPending }
+    XCTAssertTrue(billing.isPro)
+  }
+
   // MARK: - It goes to the signed-in user
 
   private static let tryAgain = "Subscriptions are currently unavailable. Please try again later."
@@ -395,6 +478,51 @@ final class BillingPurchaseTests: XCTestCase {
     XCTAssertEqual(revenueCat.calls, ["logIn USER-2", "logIn USER-2", "logIn USER-2"])
     XCTAssertEqual(server.syncs, 0)
     XCTAssertFalse(isPending)
+  }
+
+  func testACancelLeavesNoTextOfALoginThatFailed() async {
+    let billing = makeBillingOnPaywall()
+    let error = NSError(domain: ErrorCode.errorDomain, code: ErrorCode.purchaseCancelledError.rawValue)
+    for answer in [PurchaseAnswer.cancelled, .fails(error)] {
+      for isPack in [false, true] {
+        revenueCat.purchaseAnswer = answer
+        revenueCat.holdsPurchase = true
+        let asked = revenueCat.calls.count
+        let purchase = Task {
+          isPack
+            ? await billing.purchaseTaxPack(Self.package("norviq_tax_pack_2026"))
+            : await billing.purchaseSelectedPackage()
+        }
+        await wait { revenueCat.calls.count == asked + 1 }
+        billing.errorMessage = "The login failed."
+        revenueCat.holdsPurchase = false
+
+        let bought = await purchase.value
+        XCTAssertFalse(bought)
+        XCTAssertNil(billing.errorMessage)
+      }
+    }
+  }
+
+  /// The last retry of the login's sync fails when the purchase is already through.
+  func testAFailedSyncOfALoginLeavesNoTextBesideAPurchase() async {
+    let billing = makeBillingOnPaywall()
+    switchUser(billing)
+    server.isDown = true
+    server.heldSync = 3
+    billing.configureRevenueCat(userID: "USER-2")
+    await wait { server.syncs == 3 }
+
+    server.isDown = false
+    let bought = await billing.purchaseSelectedPackage()
+    XCTAssertTrue(bought)
+    XCTAssertEqual(server.syncs, 4)
+    server.isDown = true
+    server.heldSync = nil
+    try? await Task.sleep(for: .milliseconds(100))
+
+    XCTAssertTrue(billing.isPro)
+    XCTAssertNil(billing.errorMessage)
   }
 
   func testATaxPackAndARestoreLogTheSignedInUserInFirst() async {
