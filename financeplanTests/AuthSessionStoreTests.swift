@@ -174,6 +174,70 @@ final class AuthSessionStoreTests: XCTestCase {
     XCTAssertTrue(store.hasCompletedOnboardingQuestionnaire(for: "user-1"))
   }
 
+  /// A phone can still have the code of an earlier session, also the same user's.
+  @MainActor
+  func testANewSessionStartsWithoutASecurityCode() async throws {
+    await Task.yield()
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: #function))
+    defaults.removePersistentDomain(forName: #function)
+    let securityCode = SecurityCodeManager(store: InMemorySecureStore())
+    let store = UserDefaultsAuthSessionStore(
+      defaults: defaults,
+      secureStore: InMemorySecureStore(),
+      clearSecurityCode: { securityCode.clearCode() }
+    )
+    try securityCode.setCode("123456")
+
+    store.store(authResponse: makeResponse(refreshToken: "refresh-1"))
+
+    XCTAssertFalse(securityCode.isEnabled)
+    XCTAssertEqual(store.refreshToken, "refresh-1")
+  }
+
+  @MainActor
+  func testARefreshedSessionKeepsItsSecurityCode() async throws {
+    await Task.yield()
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: #function))
+    defaults.removePersistentDomain(forName: #function)
+    let securityCode = SecurityCodeManager(store: InMemorySecureStore())
+    let store = UserDefaultsAuthSessionStore(
+      defaults: defaults,
+      secureStore: InMemorySecureStore(),
+      clearSecurityCode: { securityCode.clearCode() }
+    )
+    store.store(authResponse: makeResponse(refreshToken: "refresh-1"))
+    try securityCode.setCode("123456")
+
+    // As the app calls it. The stubs' versions of these two would win otherwise.
+    let session: any AuthSessionStoring = store
+    let renewed = await session.store(authResponse: makeResponse(refreshToken: "refresh-2"), replacing: "refresh-1")
+    let late = await session.store(authResponse: makeResponse(refreshToken: "refresh-3"), replacing: "refresh-1")
+    let endedAnOldOne = await session.clearSession(ifRefreshTokenIs: "refresh-1")
+
+    XCTAssertEqual(renewed, "opaque-token")
+    XCTAssertNil(late)
+    XCTAssertFalse(endedAnOldOne)
+    XCTAssertTrue(try securityCode.verifyCode("123456"))
+    XCTAssertEqual(store.refreshToken, "refresh-2")
+
+    let ended = await session.clearSession(ifRefreshTokenIs: "refresh-2")
+    XCTAssertTrue(ended)
+    XCTAssertFalse(securityCode.isEnabled)
+  }
+
+  private func makeResponse(refreshToken: String) -> AuthResponse {
+    AuthResponse(
+      token: "opaque-token",
+      userId: UUID(),
+      expiresIn: 3600,
+      refreshToken: refreshToken,
+      refreshExpiresIn: 86_400,
+      username: "valid_user",
+      email: "user@example.com",
+      dateOfBirth: Date(timeIntervalSince1970: 946_684_800)
+    )
+  }
+
   private func makeJWT(userID: UUID, expiresAt: Date) -> String {
     let header = ["alg": "none", "typ": "JWT"]
     let payload: [String: Any] = [

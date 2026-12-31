@@ -114,8 +114,8 @@ nonisolated final class AuthHTTPClient: Sendable {
                 }
                 return headers
             },
-            requestLogger: { [logger] path, method, parameters in
-                AuthHTTPClient.logRequest(logger: logger, endpointPath: path, method: method, parameters: parameters)
+            requestLogger: { [logger] path, method, _ in
+                AuthHTTPClient.logRequest(logger: logger, endpointPath: path, method: method)
             },
             logger: logger,
             decoder: .stockPlanShared
@@ -385,29 +385,12 @@ nonisolated final class AuthHTTPClient: Sendable {
         return Date(timeIntervalSinceReferenceDate: rawValue)
     }
     
-    nonisolated private static func logRequest(logger: Logger, endpointPath: String, method: HTTPMethod, parameters: Parameters) {
+    /// Never what was sent: it says who the user is.
+    nonisolated private static func logRequest(logger: Logger, endpointPath: String, method: HTTPMethod) {
         guard endpointPath == "/v1/auth/login" || endpointPath == "/auth/register" else {
             return
         }
-        
-        var masked = parameters
-        for key in masked.keys {
-            let lower = key.lowercased()
-            if lower.contains("password") || lower.contains("token") {
-                masked[key] = "***"
-            }
-        }
-        
-        let payloadDescription: String
-        if let data = try? JSONSerialization.data(withJSONObject: masked, options: [.sortedKeys]),
-           let json = String(data: data, encoding: .utf8) {
-            payloadDescription = json
-        } else {
-            payloadDescription = "\(masked)"
-        }
-        
-        logger.debug(
-            "Auth request [\(method.rawValue, privacy: .public) \(endpointPath, privacy: .public)] body=\(payloadDescription, privacy: .public)"
-        )
+
+        logger.debug("Auth request [\(method.rawValue, privacy: .public) \(endpointPath, privacy: .public)]")
     }
 }

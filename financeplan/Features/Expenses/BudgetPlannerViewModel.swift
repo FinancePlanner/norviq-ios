@@ -36,6 +36,8 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
   private let calendar: Calendar
   private let expensesService: any ExpensesServicing
   private let now: () -> Date
+  /// Empty when nobody is signed in.
+  private let signedInUserID: @MainActor () async -> String
   /// Month the planner last saw the clock in. When the calendar turns while the
   /// app is alive, the next load moves the selection onto the new month.
   private var lastObservedMonthStart: Date?
@@ -66,6 +68,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
     self.calendar = Calendar(identifier: .gregorian)
     self.expensesService = Container.shared.expensesService()
     self.now = now
+    self.signedInUserID = { await Container.shared.authSessionStore().currentUserID }
     self.selectedMonthStart = self.calendar.startOfMonth(for: now())
   }
 
@@ -78,12 +81,14 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
     monthlySnapshots: [MonthlyBudgetSnapshot],
     activities: [BudgetActivity],
     expensesService: any ExpensesServicing = Container.shared.expensesService(),
+    signedInUserID: @escaping @MainActor () async -> String,
     now: @escaping () -> Date = Date.init
   ) {
     let calendar = Calendar(identifier: .gregorian)
     self.calendar = calendar
     self.expensesService = expensesService
     self.now = now
+    self.signedInUserID = signedInUserID
     self.monthlySnapshots = monthlySnapshots.sorted { $0.monthStart < $1.monthStart }
     self.activities = activities.sorted { $0.occurredOn > $1.occurredOn }
     let availableMonths = Self.makeAvailableMonths(
@@ -632,12 +637,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
 
     let month = selectedMonthStart
     let targetShares = Dictionary(uniqueKeysWithValues: normalizeShares(shares).map { ($0.key.rawValue, $0.value) })
-    let budget: BudgetSnapshotResponse?
-    do {
-      budget = try await lookUpBudget(on: month)
-    } catch {
-      throw NetSalaryUpdateError.lookupFailed
-    }
+    let budget = try await lookUpBudgetToSave(on: month)
     defer { reloadChangedBudget() }
     do {
       try await writeBudget(budget?.netSalary ?? 0, shares: targetShares, currency: nil, on: month, over: budget)
@@ -1423,12 +1423,7 @@ extension BudgetPlannerViewModel: MonthlyBudgetStore {
     isSavingBudget = true
     defer { isSavingBudget = false }
 
-    let budget: BudgetSnapshotResponse?
-    do {
-      budget = try await lookUpBudget(on: month)
-    } catch {
-      throw NetSalaryUpdateError.lookupFailed
-    }
+    let budget = try await lookUpBudgetToSave(on: month)
     let now = ShownBudget(budget, on: month)
     guard now == shown else {
       reloadChangedBudget()
@@ -1450,7 +1445,22 @@ extension BudgetPlannerViewModel: MonthlyBudgetStore {
     return .saved
   }
 
-  /// `budget` has to be fresh from `lookUpBudget(on:)`. Without `shares` it keeps its own.
+  /// The budget to save over. Throws `notSaved` when the user signed out during
+  /// the lookup: the save would go to whoever is signed in now. The write has to
+  /// follow without another wait.
+  private func lookUpBudgetToSave(on month: Date) async throws -> BudgetSnapshotResponse? {
+    let userID = await signedInUserID()
+    let budget: BudgetSnapshotResponse?
+    do {
+      budget = try await lookUpBudget(on: month)
+    } catch {
+      throw NetSalaryUpdateError.lookupFailed
+    }
+    guard !userID.isEmpty, await signedInUserID() == userID else { throw NetSalaryUpdateError.notSaved }
+    return budget
+  }
+
+  /// `budget` has to be fresh from `lookUpBudgetToSave(on:)`. Without `shares` it keeps its own.
   private func writeBudget(
     _ netSalary: Double, shares: [String: Double]? = nil, currency: String?, on month: Date, over budget: BudgetSnapshotResponse?
   ) async throws {

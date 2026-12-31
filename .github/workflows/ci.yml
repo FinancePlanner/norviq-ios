@@ -293,6 +293,13 @@ jobs:
             -only-testing:financeplanTests/MonthlyBudgetEditorTests \
             -only-testing:financeplanTests/UnreadableNumberTests \
             -only-testing:financeplanTests/AppCoverControllerTests \
+            -only-testing:financeplanTests/AppLockManagerTests \
+            -only-testing:financeplanTests/AuthSessionManagerTests \
+            -only-testing:financeplanTests/AuthSessionStoreTests \
+            -only-testing:financeplanTests/BillingSessionEndTests \
+            -only-testing:financeplanTests/LoginViewModelTests \
+            -only-testing:financeplanTests/OnboardingAnswersUploaderTests \
+            -only-testing:financeplanTests/SignInRouterTests \
             -parallel-testing-enabled NO \
             -quiet
 

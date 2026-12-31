@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import LocalAuthentication
 import Observation
+import OSLog
 import Security
 
 enum AppDeviceAuthenticationResult: Equatable {
@@ -240,6 +241,9 @@ protocol SecurityCodeManaging {
   func verifyCode(_ code: String) throws -> Bool
   func changeCode(currentCode: String, newCode: String) throws
   func removeCode(currentCode: String) throws
+  /// Removes the code without asking for it: it ends with the session. Never
+  /// fails, so that nothing keeps the user from signing out or in.
+  func clearCode()
 }
 
 final class SecurityCodeManager: SecurityCodeManaging {
@@ -252,6 +256,10 @@ final class SecurityCodeManager: SecurityCodeManaging {
 
   private static let storageKey = "app_security_code_hash"
   private let store: SecureStringStoring
+  private let logger = Logger(
+    subsystem: Bundle.main.bundleIdentifier ?? "financeplan",
+    category: "SecurityCodeManager"
+  )
 
   init(store: SecureStringStoring) {
     self.store = store
@@ -292,6 +300,14 @@ final class SecurityCodeManager: SecurityCodeManaging {
       throw SecurityCodeError.verificationFailed
     }
     try store.removeValue(for: Self.storageKey)
+  }
+
+  func clearCode() {
+    do {
+      try store.removeValue(for: Self.storageKey)
+    } catch {
+      logger.error("The security code could not be removed")
+    }
   }
 
   private func storedCode() throws -> StoredCode? {

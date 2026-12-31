@@ -60,6 +60,9 @@ final class BillingManager {
   private var configuredUserID: String?
   private var didConfigureRevenueCat = false
   private var hasUserSelectedProduct = false
+  /// Goes up at every `clearCache`. What was asked for before belongs to a user
+  /// who has signed out, and is not applied any more.
+  private var clears = 0
   private let uiTestBillingTier: String?
 
   init(
@@ -277,8 +280,9 @@ final class BillingManager {
     }
 
     if didConfigureRevenueCat {
+      let started = clears
       Task {
-        await performRevenueCatLogin(userID: userID)
+        await performRevenueCatLogin(userID: userID, started: started)
       }
     } else {
       Purchases.configure(withAPIKey: apiKey, appUserID: userID)
@@ -291,13 +295,14 @@ final class BillingManager {
   func linkCurrentUserAndSyncEntitlements() async {
     guard uiTestBillingTier == nil else { return }
 
+    let started = clears
     let userID = await sessionStore.currentUserID.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !userID.isEmpty else { return }
 
     if configuredUserID != userID {
       configureRevenueCat(userID: userID)
     } else if didConfigureRevenueCat, Purchases.shared.isAnonymous {
-      await performRevenueCatLogin(userID: userID)
+      await performRevenueCatLogin(userID: userID, started: started)
     }
 
     await reconcilePendingBackendSyncIfNeeded()
@@ -308,12 +313,16 @@ final class BillingManager {
       applyUITestBillingContextIfNeeded()
       return
     }
+    let started = clears
     isLoading = true
     errorMessage = nil
     defer { isLoading = false }
     do {
-      apply(try await authorized { try await $0.fetchContext() })
+      let context = try await authorized { try await $0.fetchContext() }
+      guard started == clears else { return }
+      apply(context)
     } catch {
+      guard started == clears else { return }
       errorMessage = error.localizedDescription
     }
   }
@@ -354,7 +363,9 @@ final class BillingManager {
       return false
     }
 
+    let started = clears
     let userID = await sessionStore.currentUserID.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard started == clears else { return false }
     if userID.isEmpty {
       configureAnonymousIfNeeded()
     } else {
@@ -366,7 +377,8 @@ final class BillingManager {
     isPurchasing = true
     errorMessage = nil
     clearRestoreStatus()
-    defer { isPurchasing = false }
+    // Later, it may be the next user's purchase that is under way.
+    defer { if started == clears { isPurchasing = false } }
 
     do {
       let result = try await Purchases.shared.purchase(package: selectedPackage)
@@ -374,6 +386,10 @@ final class BillingManager {
       PostHogSDK.shared.capture("subscription_purchased", properties: [
         "product_id": selectedPackage.storeProduct.productIdentifier,
       ])
+      // The buyer signed out meanwhile, and nothing is applied to whoever is
+      // here now. The backend learns of the purchase from RevenueCat's webhook,
+      // or if the buyer signs in again before the app is closed.
+      guard started == clears else { return false }
 
       // The charge has gone through. Optimistically unlock from the RevenueCat entitlement so the
       // paywall dismisses immediately, even if the backend sync below is slow or fails.
@@ -383,19 +399,20 @@ final class BillingManager {
 
       if !userID.isEmpty {
         do {
-          try await syncBackendEntitlement()
+          try await syncBackendEntitlement(started: started)
           clearPendingBackendSync()
         } catch {
           // User already paid; do not surface this as a purchase error. Persist intent to
           // reconcile on the next app foreground (see reconcilePendingBackendSyncIfNeeded).
-          markPendingBackendSync()
+          if started == clears { markPendingBackendSync() }
         }
 
       }
 
-      try await syncBackendEntitlement()
+      try await syncBackendEntitlement(started: started)
       return true
     } catch {
+      guard started == clears else { return false }
       errorMessage = error.localizedDescription
       return false
     }
@@ -434,9 +451,10 @@ final class BillingManager {
   /// the backend grants the pack from RevenueCat's webhook, so callers reload
   /// the filing preview afterwards instead of reading a local flag.
   func purchaseTaxPack(_ package: Package) async -> Bool {
+    let started = clears
     isPurchasing = true
     errorMessage = nil
-    defer { isPurchasing = false }
+    defer { if started == clears { isPurchasing = false } }
     do {
       let result = try await Purchases.shared.purchase(package: package)
       guard !result.userCancelled else { return false }
@@ -445,6 +463,7 @@ final class BillingManager {
       ])
       return true
     } catch {
+      guard started == clears else { return false }
       errorMessage = error.localizedDescription
       return false
     }
@@ -456,7 +475,9 @@ final class BillingManager {
       recordRestoreResult(foundActiveRevenueCatEntitlement: isPro, syncedContext: context)
       return
     }
+    let started = clears
     await configureRevenueCatForCurrentSession()
+    guard started == clears else { return }
     guard didConfigureRevenueCat else {
       if errorMessage == nil {
         errorMessage = "Subscriptions are currently unavailable. Please try again later."
@@ -467,16 +488,17 @@ final class BillingManager {
     isRestoring = true
     errorMessage = nil
     clearRestoreStatus()
-    defer { isRestoring = false }
+    defer { if started == clears { isRestoring = false } }
 
     do {
       _ = try await Purchases.shared.restorePurchases()
-      try await syncBackendEntitlement()
+      try await syncBackendEntitlement(started: started)
       clearPendingBackendSync()
       // PostHog: Track successful subscription restore
       PostHogSDK.shared.capture("subscription_restored")
 
     } catch {
+      guard started == clears else { return }
       errorMessage = error.localizedDescription
       clearRestoreStatus()
     }
@@ -514,11 +536,15 @@ final class BillingManager {
   }
 
   func clearCache() {
+    clears += 1
     context = nil
     packages = []
     selectedProductID = Constants.annualProductID
     hasUserSelectedProduct = false
     configuredUserID = nil
+    errorMessage = nil
+    isPurchasing = false
+    isRestoring = false
     clearRestoreStatus()
     UserDefaults.standard.removeObject(forKey: Keys.entitlementLevel)
     UserDefaults.standard.removeObject(forKey: Keys.isPro)
@@ -526,20 +552,24 @@ final class BillingManager {
     UserDefaults.standard.removeObject(forKey: Keys.pendingBackendSync)
   }
 
-  private func restoreBackendEntitlement() async throws -> BillingContextResponse {
+  /// `started` is `clears` from when the user asked, or signed in.
+  private func restoreBackendEntitlement(started: Int) async throws {
+    guard started == clears else { throw AuthSessionError.notAuthenticated }
     let context = try await authorized { try await $0.restorePurchases() }
+    guard started == clears else { throw AuthSessionError.notAuthenticated }
     apply(context)
-    return context
   }
 
-  private func performRevenueCatLogin(userID: String) async {
+  private func performRevenueCatLogin(userID: String, started: Int) async {
     do {
       let (customerInfo, _) = try await Purchases.shared.logIn(userID)
+      guard started == clears else { return }
       if customerInfo.entitlements[Constants.entitlementID]?.isActive == true {
         applyOptimisticPro(from: customerInfo)
       }
-      try await syncBackendEntitlement()
+      try await syncBackendEntitlement(started: started)
     } catch {
+      guard started == clears else { return }
       errorMessage = error.localizedDescription
     }
   }
@@ -646,11 +676,11 @@ final class BillingManager {
   /// Syncs the backend entitlement with bounded retry. The backend write is idempotent (entitlement
   /// upsert keyed on the user), so retries are safe. An expired token is refreshed once and retried
   /// immediately, mirroring the pattern in `redeemCoupon`. Throws only after all attempts fail.
-  private func syncBackendEntitlement(maxAttempts: Int = 3) async throws {
+  private func syncBackendEntitlement(started: Int, maxAttempts: Int = 3) async throws {
     var attempt = 0
     while true {
       do {
-        try await restoreBackendEntitlement()
+        try await restoreBackendEntitlement(started: started)
         return
       } catch where error is AuthSessionError || (error as? BillingHTTPClient.Error)?.isUnauthorized == true {
         // Refused with a new token too, or the session has ended.
@@ -670,11 +700,12 @@ final class BillingManager {
   func reconcilePendingBackendSyncIfNeeded() async {
     guard uiTestBillingTier == nil else { return }
     guard hasPendingBackendSync else { return }
+    let started = clears
     let userID = await sessionStore.currentUserID.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !userID.isEmpty else { return }
     configureRevenueCat(userID: userID)
     do {
-      try await syncBackendEntitlement()
+      try await syncBackendEntitlement(started: started)
       clearPendingBackendSync()
     } catch {
       // Leave the flag set; retry on the next foreground.
