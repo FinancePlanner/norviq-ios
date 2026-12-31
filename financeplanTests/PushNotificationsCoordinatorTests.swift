@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import StockPlanShared
 import XCTest
@@ -208,6 +209,25 @@ final class PushNotificationsCoordinatorTests: XCTestCase {
     lock.lockIfNeeded(isAuthenticated: true, isEnabled: true)
 
     XCTAssertTrue(lock.isLocked)
+  }
+
+  /// Each arrival finds its own route, not the one before it.
+  func testARouteCanBeConsumedWhenItsArrivalIsAnnounced() async {
+    let coordinator = makeCoordinator()
+    var consumed: [PushNotificationRoute?] = []
+    var arrival: XCTestExpectation?
+    let subscription = coordinator.routeArrivals.sink { _ in
+      consumed.append(coordinator.consumePendingNotificationRoute())
+      arrival?.fulfill()
+    }
+    for route in [push] + invites {
+      let announced = expectation(description: "\(route.kind)")
+      arrival = announced
+      coordinator.handleIncomingRoute(route)
+      await fulfillment(of: [announced], timeout: 2)
+    }
+    subscription.cancel()
+    XCTAssertEqual(consumed, [push] + invites)
   }
 
   func testSigningOutDropsTheWaitingRoute() {
