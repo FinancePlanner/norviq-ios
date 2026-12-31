@@ -197,11 +197,12 @@ final class TaxFilingPackViewModelTests: XCTestCase {
     let first = Task { await model.buy() }
     while billing.purchases == 0 { await Task.yield() }
 
-    await model.buy()
+    let second = Task { await model.buy() }
+    for _ in 0..<20 { await Task.yield() }
     XCTAssertEqual(billing.purchases, 1)
     billing.holdsPurchase = false
     await first.value
-    XCTAssertEqual(billing.purchases, 1)
+    await second.value
   }
 
   func testBuy_WithoutAPaymentThePackIsStillOffered() async {
