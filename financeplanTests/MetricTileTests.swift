@@ -47,9 +47,12 @@ final class MetricTileTests: XCTestCase {
     XCTAssertNil(text.range(of: #"cornerRadius:\s*[0-9]"#, options: .regularExpression))
   }
 
+  /// One line with scaling, except a bare tile at accessibility sizes, where
+  /// wrapping beats cutting the number off.
   func testValueNeverWrapsMidNumber() throws {
     let text = try source("financeplan/Components/MetricTile.swift")
-    XCTAssertTrue(text.contains(".lineLimit(1)"))
+    XCTAssertTrue(text.contains(".lineLimit(valueLineLimit)"))
+    XCTAssertTrue(text.contains("surface == .plain && dynamicTypeSize.isAccessibilitySize ? nil : 1"))
     XCTAssertTrue(text.contains(".minimumScaleFactor("))
   }
 
@@ -160,6 +163,133 @@ final class MetricTileTests: XCTestCase {
       XCTAssertEqual(both.width, changed.width, accuracy: 1, "\(surface)")
       XCTAssertEqual(both.height, changed.height, accuracy: 1, "\(surface)")
     }
+  }
+
+  // MARK: - Text size, colour and weight
+
+  private let longLabel = "Valor médio investido em cada posição aberta da carteira"
+  private let longValue = "1\u{00A0}234\u{00A0}567\u{00A0}890,12\u{00A0}€"
+
+  /// The height a view takes at a width. `largestText` sets SwiftUI's text
+  /// size, which the tile's limits follow. The app's fonts follow the device
+  /// setting, which a test cannot change, so long texts stand in for large ones.
+  @MainActor
+  private func height(width: CGFloat, largestText: Bool, of view: some View) -> CGFloat {
+    UIHostingController(
+      rootView: view
+        .environment(\.dynamicTypeSize, largestText ? .accessibility5 : .large)
+        .frame(width: width)
+        .fixedSize(horizontal: false, vertical: true)
+    )
+    .sizeThatFits(in: CGSize(width: width, height: 10000)).height
+  }
+
+  /// The texts of a tile, each limited only as asked.
+  @MainActor
+  private func texts(
+    _ label: String,
+    _ labelType: Typography,
+    value: String,
+    weight: TypographyFontWeight?,
+    labelLines: Int? = nil,
+    valueLines: Int? = nil
+  ) -> some View {
+    VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
+      Text(verbatim: label).typography(labelType).lineLimit(labelLines)
+      Text(verbatim: value)
+        .typography(.numeric, weight: weight)
+        .monospacedDigit()
+        .lineLimit(valueLines)
+        .minimumScaleFactor(0.6)
+    }
+    .frame(maxWidth: .infinity, alignment: .topLeading)
+  }
+
+  @MainActor
+  func testPlainTileIsNotCutAtTheLargestTextSize() {
+    let label = "\(longLabel) \(longLabel)"
+    let value = "\(longValue) \(longValue) \(longValue)"
+    for width in [CGFloat(140), 280] {
+      for (label, value) in [(label, "12"), ("Cash", value)] {
+        let message = "\(width) pt, \(label), \(value)"
+        let tile = height(
+          width: width, largestText: true,
+          of: MetricTile(LocalizedStringKey(label), value: value, surface: .plain)
+        )
+        let whole = height(
+          width: width, largestText: true, of: texts(label, .caption, value: value, weight: .semibold)
+        )
+        let limited = height(
+          width: width, largestText: true,
+          of: texts(label, .caption, value: value, weight: .semibold, labelLines: 2, valueLines: 1)
+        )
+        XCTAssertEqual(tile, whole, accuracy: 1, message)
+        // Guards the test itself: these texts do not fit in two lines and one.
+        XCTAssertGreaterThan(whole, limited, message)
+      }
+    }
+  }
+
+  @MainActor
+  func testPlainValueStaysOnOneLineAtUsualTextSizes() {
+    let value = "\(longValue) \(longValue)"
+    let tile = height(width: 140, largestText: false, of: MetricTile("Cash", value: value, surface: .plain))
+    let oneLine = height(
+      width: 140, largestText: false,
+      of: texts("Cash", .caption, value: value, weight: .semibold, valueLines: 1)
+    )
+    XCTAssertEqual(tile, oneLine, accuracy: 1)
+  }
+
+  @MainActor
+  func testRaisedLabelStillStopsAtTwoLines() {
+    let padding = 2 * AppTheme.Spacing.md
+    for largestText in [false, true] {
+      let tile = height(
+        width: 140, largestText: largestText,
+        of: MetricTile(LocalizedStringKey(longLabel), value: "12", valueStyle: .compact)
+      )
+      let capped = height(
+        width: 140 - padding, largestText: largestText,
+        of: texts(longLabel, .label, value: "12", weight: nil, labelLines: 2, valueLines: 1)
+      )
+      let whole = height(
+        width: 140 - padding, largestText: largestText, of: texts(longLabel, .label, value: "12", weight: nil)
+      )
+      XCTAssertEqual(tile, capped + padding, accuracy: 1, "largest text: \(largestText)")
+      XCTAssertLessThan(capped, whole, "largest text: \(largestText)")
+    }
+  }
+
+  @MainActor
+  func testPlainValueIsSemibold() {
+    func replica(_ weight: TypographyFontWeight?) -> some View {
+      Text(verbatim: longValue).typography(.numeric, weight: weight).monospacedDigit()
+    }
+    let tile = idealSize(MetricTile("Cash", value: longValue, surface: .plain)).width
+    XCTAssertEqual(tile, idealSize(replica(.semibold)).width, accuracy: 0.5)
+    XCTAssertGreaterThan(tile, idealSize(replica(nil)).width + 1)
+  }
+
+  @MainActor
+  func testChangeIsDrawnWithItsBasisAndSpokenInFull() throws {
+    let long = DeltaText.Model(
+      glyph: "\u{25BC}",
+      text: "\u{25BC} \u{2212}12.4% compared with the previous quarter",
+      accessibilityLabel: "down \u{2212}12.4% compared with the previous quarter",
+      tone: .loss
+    )
+    let tile = idealSize(MetricTile("Cash", value: "12", surface: .plain, change: long))
+    let drawn = idealSize(Text(verbatim: long.text).typography(.caption).monospacedDigit())
+    XCTAssertEqual(tile.width, drawn.width, accuracy: 0.5)
+    // Rendering cannot show what VoiceOver says.
+    let text = try source("financeplan/Components/MetricTile.swift")
+    XCTAssertTrue(text.contains(".accessibilityLabel(supporting.accessibilityLabel)"))
+  }
+
+  func testCaptionColourFollowsTheSurface() throws {
+    let text = try source("financeplan/Components/MetricTile.swift")
+    XCTAssertTrue(text.contains("surface == .plain ? AppTheme.Colors.secondaryText : AppTheme.Colors.tertiaryText"))
   }
 
   // MARK: - String catalog

@@ -566,7 +566,7 @@ and Android; the SwiftUI column is what iOS uses. Status is as of DS 2.0 P2b.
 | Insight line | `InsightLine` | canonical |
 | Module pair | `ModuleRow`: two columns in regular width, one in compact | canonical |
 | MoneyText / DeltaText | `MoneyText`, `DeltaText` (pure `DeltaText.Model`), on top of `MoneyFormatter` | done (P2b) |
-| MetricTile | `MetricTile`, tones neutral/gain/loss/warning, value style `.regular` (24pt `metricNumber`) or `.compact` (~17pt `numeric`, for rows of three or more, e.g. the portfolio hero); replaces the Budget `MetricItem` view, `SummaryMetric` and `PortfolioMetricPill` | done (P2b); other tiles (e.g. `PillarMetricItem` in `ExpensesPlannerScreen`, stock-insight tiles) stay legacy until P4 |
+| MetricTile | `MetricTile`, tones neutral/gain/loss/warning, value style `.regular` (24pt `metricNumber`) or `.compact` (~17pt `numeric`, for rows of three or more, e.g. the portfolio hero); `surface: .plain` drops the background and padding for a strip inside a module, and a `change` (`DeltaText.Model`) replaces the caption; replaces the Budget `MetricItem` view, `SummaryMetric` and `PortfolioMetricPill` | done (P2b); other tiles (e.g. `PillarMetricItem` in `ExpensesPlannerScreen`, stock-insight tiles) stay legacy until P4 |
 | DataTable | `Table` (iPad) / `List` rows | not yet (P3/P4) |
 | RangeControl | `RangePicker` (native segmented) over `ChartRange`; replaces `PortfolioRangeButton` (removed) | done (P2b) |
 | SegmentedControl | native `.segmented` picker | exists (system) |
