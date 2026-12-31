@@ -7,36 +7,40 @@ import SwiftUI
 ///
 /// It draws no card, background or outer padding: the module that holds it does.
 struct SourceFooter: View {
+  nonisolated enum Role {
+    case plain, link, warning
+  }
+
+  nonisolated struct Part: Equatable {
+    let text: String
+    let role: Role
+  }
+
   nonisolated struct Model: Equatable {
-    let source: String
-    /// Nil when `asOf` is not a date.
-    let date: String?
-    /// "Out of date" for stale data, nil for fresh.
-    let staleNote: String?
-    /// Nil for a cadence this version does not know.
-    let cadence: String?
-    let isStale: Bool
+    /// Source, date, "Out of date", cadence, in this order. The line draws
+    /// these and nothing else. A date that is not a date and a cadence this
+    /// version does not know are left out.
+    let parts: [Part]
     /// Only an `https` source is a link.
     let url: URL?
 
-    var text: String { parts.joined(separator: Self.separator) }
+    var text: String { parts.map(\.text).joined(separator: Self.separator) }
 
     /// Commas, so VoiceOver pauses instead of reading the dots.
-    var accessibilityLabel: String { parts.joined(separator: ", ") }
+    var accessibilityLabel: String { parts.map(\.text).joined(separator: ", ") }
 
     static let separator = " \u{00B7} "
 
-    private var parts: [String] { [source, date, staleNote, cadence].compactMap { $0 } }
-
     static func make(_ meta: DataMeta, locale: Locale) -> Model {
-      Model(
-        source: meta.source,
-        date: dateText(meta, locale: locale),
-        staleNote: meta.stale ? String(localized: LocalizedStringResource("Out of date", locale: locale)) : nil,
-        cadence: cadenceText(meta.cadence, locale: locale),
-        isStale: meta.stale,
-        url: link(meta.sourceUrl)
-      )
+      let url = link(meta.sourceUrl)
+      let staleNote = meta.stale ? String(localized: LocalizedStringResource("Out of date", locale: locale)) : nil
+      let parts = [
+        Part(text: meta.source, role: url == nil ? .plain : .link),
+        dateText(meta, locale: locale).map { Part(text: $0, role: meta.stale ? .warning : .plain) },
+        staleNote.map { Part(text: $0, role: .warning) },
+        cadenceText(meta.cadence, locale: locale).map { Part(text: $0, role: .plain) }
+      ]
+      return Model(parts: parts.compactMap { $0 }, url: url)
     }
 
     /// `asOf` is a civil date: read and printed in UTC, so no device time zone
@@ -88,14 +92,16 @@ struct SourceFooter: View {
 
   var body: some View {
     let model = Model.make(meta, locale: MoneyFormatter.defaultLocale)
-    VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
+    // The link's own room is the space above the notice.
+    VStack(alignment: .leading, spacing: model.url == nil ? AppTheme.Spacing.xs : 0) {
       if let url = model.url {
         Link(destination: url) {
-          // A taller tap area that takes no extra room in the layout.
+          // Real room in the layout: a tap area that reached out of it would lie
+          // over the notice or over the body above.
           line(model)
             .padding(.vertical, AppTheme.Spacing.md)
+            .frame(minHeight: Self.linkHeight)
             .contentShape(Rectangle())
-            .padding(.vertical, -AppTheme.Spacing.md)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(model.accessibilityLabel)
@@ -112,30 +118,29 @@ struct SourceFooter: View {
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 
-  /// One wrapping `Text`: the source underlined when it is a link, the date and
-  /// the stale note in the warning colour.
-  private func line(_ model: Model) -> some View {
-    var source = AttributedString(model.source)
-    if model.url != nil {
-      source.underlineStyle = .single
-    }
-    var line = source
-    if let date = model.date {
-      var run = AttributedString(date)
-      if model.isStale {
-        run.foregroundColor = AppTheme.Colors.warning
+  private static let linkHeight: CGFloat = 44
+
+  /// The text of `model`, each part in the style of its role: a link is
+  /// underlined, a warning has the warning colour.
+  nonisolated static func line(_ model: Model) -> AttributedString {
+    var line = AttributedString()
+    for (index, part) in model.parts.enumerated() {
+      if index > 0 {
+        line += AttributedString(Model.separator)
       }
-      line += AttributedString(Model.separator) + run
+      var run = AttributedString(part.text)
+      switch part.role {
+      case .plain: break
+      case .link: run.swiftUI.underlineStyle = .single
+      case .warning: run.swiftUI.foregroundColor = AppTheme.Colors.warning
+      }
+      line += run
     }
-    if let staleNote = model.staleNote {
-      var run = AttributedString(staleNote)
-      run.foregroundColor = AppTheme.Colors.warning
-      line += AttributedString(Model.separator) + run
-    }
-    if let cadence = model.cadence {
-      line += AttributedString(Model.separator + cadence)
-    }
-    return Text(line)
+    return line
+  }
+
+  private func line(_ model: Model) -> some View {
+    Text(Self.line(model))
       .multilineTextAlignment(.leading)
       .fixedSize(horizontal: false, vertical: true)
   }

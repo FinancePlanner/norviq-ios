@@ -20,8 +20,9 @@ struct MetricTile: View {
 
   /// `raised` is a tile with its own background and padding. `plain` has
   /// neither, for a strip of figures inside a card that already has both. It
-  /// sets its own type sizes, so `valueStyle` does not apply to it, and it
-  /// never cuts text off: labels wrap, and a long value shrinks to fit.
+  /// sets its own type sizes, so `valueStyle` does not apply to it. Its labels
+  /// wrap. A long value shrinks, and is truncated only if it still does not fit
+  /// at the smallest scale (`valueScale`).
   enum Surface {
     case raised, plain
   }
@@ -89,8 +90,8 @@ struct MetricTile: View {
   }
 
   /// How far a long value may shrink: a figure is never broken across lines.
-  private var valueScaleFactor: CGFloat {
-    surface == .plain && dynamicTypeSize.isAccessibilitySize ? 0.4 : 0.6
+  static func valueScale(surface: Surface, isAccessibilitySize: Bool) -> CGFloat {
+    surface == .plain && isAccessibilitySize ? 0.4 : 0.6
   }
 
   private func changeColor(_ tone: DeltaText.Tone) -> Color {
@@ -131,7 +132,7 @@ struct MetricTile: View {
         .monospacedDigit()
         .foregroundStyle(valueColor)
         .lineLimit(1)
-        .minimumScaleFactor(valueScaleFactor)
+        .minimumScaleFactor(Self.valueScale(surface: surface, isAccessibilitySize: dynamicTypeSize.isAccessibilitySize))
       if let supporting = Self.supportingText(change: change, caption: caption) {
         if let change {
           Text(verbatim: supporting.text)

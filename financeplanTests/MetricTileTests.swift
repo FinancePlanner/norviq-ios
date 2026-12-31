@@ -204,7 +204,7 @@ final class MetricTileTests: XCTestCase {
   }
 
   @MainActor
-  func testPlainTileIsNotCutAtTheLargestTextSize() {
+  func testPlainLabelIsNotCutAtTheLargestTextSize() {
     let label = "\(longLabel) \(longLabel)"
     for width in [CGFloat(140), 280] {
       let message = "\(width) pt"
@@ -246,8 +246,17 @@ final class MetricTileTests: XCTestCase {
   private func shrunkWidth(_ value: String, at size: DynamicTypeSize) -> CGFloat {
     let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
     let full = TypographyStyle(.numeric, weight: .semibold).uiFont(compatibleWith: traits)
-    let shrunk = UIFont.monospacedDigitSystemFont(ofSize: full.pointSize * 0.4, weight: .semibold)
+    let scale = MetricTile.valueScale(surface: .plain, isAccessibilitySize: size.isAccessibilitySize)
+    let shrunk = UIFont.monospacedDigitSystemFont(ofSize: full.pointSize * scale, weight: .semibold)
     return (value as NSString).size(withAttributes: [.font: shrunk]).width
+  }
+
+  @MainActor
+  func testHowFarAValueMayShrink() {
+    XCTAssertEqual(MetricTile.valueScale(surface: .raised, isAccessibilitySize: false), 0.6)
+    XCTAssertEqual(MetricTile.valueScale(surface: .raised, isAccessibilitySize: true), 0.6)
+    XCTAssertEqual(MetricTile.valueScale(surface: .plain, isAccessibilitySize: false), 0.6)
+    XCTAssertEqual(MetricTile.valueScale(surface: .plain, isAccessibilitySize: true), 0.4)
   }
 
   /// 280 pt only: in half that width the longest value does not fit at

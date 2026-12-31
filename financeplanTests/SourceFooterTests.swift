@@ -1,4 +1,5 @@
 import StockPlanShared
+import SwiftUI
 import XCTest
 @testable import financeplan
 
@@ -12,11 +13,12 @@ final class SourceFooterTests: XCTestCase {
     sourceUrl: String? = nil,
     asOf: String = "2026-09-30",
     cadence: DataCadence = .quarterly,
-    stale: Bool = false
+    stale: Bool = false,
+    notice: String? = nil
   ) -> DataMeta {
     DataMeta(
       source: source, sourceUrl: sourceUrl, asOf: asOf, updatedAt: "2026-12-30T01:00:00Z",
-      cadence: cadence, stale: stale, notice: nil
+      cadence: cadence, stale: stale, notice: notice
     )
   }
 
@@ -73,7 +75,7 @@ final class SourceFooterTests: XCTestCase {
 
   func testAStaleLineSaysItIsOutOfDateAfterTheDate() {
     let model = SourceFooter.Model.make(meta(stale: true), locale: english)
-    XCTAssertTrue(model.isStale)
+    XCTAssertEqual(texts(model, .warning), ["Quarter to 30 Sep 2026", "Out of date"])
     XCTAssertEqual(model.text, "SEC filings (13F) · Quarter to 30 Sep 2026 · Out of date · Quarterly")
   }
 
@@ -90,7 +92,7 @@ final class SourceFooterTests: XCTestCase {
 
   func testAFreshLineDoesNotSayOutOfDate() {
     let model = SourceFooter.Model.make(meta(), locale: english)
-    XCTAssertFalse(model.isStale)
+    XCTAssertEqual(texts(model, .warning), [])
     XCTAssertFalse(model.text.contains("Out of date"), model.text)
     XCTAssertFalse(model.accessibilityLabel.contains("Out of date"), model.accessibilityLabel)
   }
@@ -103,14 +105,68 @@ final class SourceFooterTests: XCTestCase {
   func testTheCivilDateDoesNotMoveWithTheDeviceTimeZone() throws {
     let saved = NSTimeZone.default
     defer { NSTimeZone.default = saved }
-    NSTimeZone.default = try XCTUnwrap(TimeZone(identifier: "Pacific/Honolulu"))
-    XCTAssertTrue(text(meta()).contains("30 Sep 2026"))
+    // The furthest behind UTC and the furthest ahead of it.
+    for zone in ["Pacific/Honolulu", "Pacific/Kiritimati"] {
+      NSTimeZone.default = try XCTUnwrap(TimeZone(identifier: zone))
+      XCTAssertTrue(text(meta()).contains("30 Sep 2026"), zone)
+    }
   }
 
   func testThePassedLocaleChoosesTheLanguage() {
     let line = text(meta(), portuguese)
     XCTAssertTrue(line.contains("Trimestre até 30"), line)
     XCTAssertTrue(line.hasSuffix(" · Trimestral"), line)
+  }
+
+  // MARK: - What the view draws
+
+  private func texts(_ model: SourceFooter.Model, _ role: SourceFooter.Role) -> [String] {
+    model.parts.filter { $0.role == role }.map(\.text)
+  }
+
+  func testPartsSayWhatIsALinkAndWhatIsAWarning() {
+    let linked = SourceFooter.Model.make(meta(sourceUrl: "https://www.sec.gov/", stale: true), locale: english)
+    XCTAssertEqual(texts(linked, .link), ["SEC filings (13F)"])
+    XCTAssertEqual(texts(linked, .warning), ["Quarter to 30 Sep 2026", "Out of date"])
+    XCTAssertEqual(texts(linked, .plain), ["Quarterly"])
+
+    let bare = SourceFooter.Model.make(meta(), locale: english)
+    XCTAssertEqual(texts(bare, .plain), ["SEC filings (13F)", "Quarter to 30 Sep 2026", "Quarterly"])
+    XCTAssertEqual(bare.parts.count, 3)
+  }
+
+  func testTheDrawnLineIsTheTextWithEachPartInItsOwnStyle() {
+    let metas = [
+      meta(), meta(stale: true), meta(sourceUrl: "https://www.sec.gov/", stale: true),
+      meta(sourceUrl: "https://www.sec.gov/", asOf: "soon", cadence: .unknown)
+    ]
+    for meta in metas {
+      let model = SourceFooter.Model.make(meta, locale: english)
+      let line = SourceFooter.line(model)
+      XCTAssertEqual(String(line.characters), model.text)
+      let underlined = line.runs.filter { $0.swiftUI.underlineStyle != nil }.map { String(line[$0.range].characters) }
+      let coloured = line.runs.filter { $0.swiftUI.foregroundColor == AppTheme.Colors.warning }
+        .map { String(line[$0.range].characters) }
+      XCTAssertEqual(underlined, texts(model, .link), model.text)
+      XCTAssertEqual(coloured, texts(model, .warning), model.text)
+    }
+  }
+
+  @MainActor
+  private func height(_ meta: DataMeta) -> CGFloat {
+    UIHostingController(rootView: SourceFooter(meta).frame(width: 340))
+      .sizeThatFits(in: CGSize(width: 340, height: 1000)).height
+  }
+
+  /// The tap area is room in the layout, so it cannot reach over a neighbour.
+  @MainActor
+  func testALinkTakes44PointsAndTheNoticeComesBelowThem() {
+    let url = "https://www.sec.gov/"
+    let bare = height(meta())
+    let notice = height(meta(notice: "Filed late.")) - bare - AppTheme.Spacing.xs
+    XCTAssertLessThan(bare, 20)
+    XCTAssertEqual(height(meta(sourceUrl: url)), 44, accuracy: 0.5)
+    XCTAssertEqual(height(meta(sourceUrl: url, notice: "Filed late.")), 44 + notice, accuracy: 0.5)
   }
 
   // MARK: - String catalog
@@ -126,7 +182,9 @@ final class SourceFooterTests: XCTestCase {
     let expected = [
       "Intraday": "Durante o dia", "Daily": "Diário", "Twice a month": "Duas vezes por mês",
       "Monthly": "Mensal", "Quarterly": "Trimestral", "Fixed": "Fixo",
-      "Quarter to %@": "Trimestre até %@", "Out of date": "Desatualizado"
+      "Quarter to %@": "Trimestre até %@", "Out of date": "Desatualizado",
+      // Beside "Quarterly" in the chart builder.
+      "Annual": "Anual", "Period": "Período"
     ]
     for (key, value) in expected {
       let entry = strings[key] as? [String: Any]
