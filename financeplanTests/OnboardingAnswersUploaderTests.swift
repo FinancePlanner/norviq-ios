@@ -22,6 +22,9 @@ private final class FakeAnswersClient: OnboardingAnswersClientProtocol {
 private final class Recorder {
   var slept: [Duration] = []
   var storedCount = 0
+  /// For a wait that lasts until `isOver`.
+  var isWaiting = false
+  var isOver = false
 }
 
 @MainActor
@@ -146,19 +149,17 @@ struct OnboardingAnswersUploaderTests {
   func cancelStopsTheRetries() async {
     let client = FakeAnswersClient([offline, .success(OnboardingAnswersDTO())])
     let recorder = Recorder()
-    var isWaiting = false
-    var isOver = false
     let uploader = OnboardingAnswersUploader(
       client: client,
       retryDelays: [.seconds(30)],
       sleep: { _ in
-        isWaiting = true
-        while !isOver { await Task.yield() }
+        recorder.isWaiting = true
+        while !recorder.isOver { await Task.yield() }
       },
       onStored: { recorder.storedCount += 1 }
     )
     uploader.submit(answers)
-    while !isWaiting { await Task.yield() }
+    while !recorder.isWaiting { await Task.yield() }
     var isAsked = false
     let outcome = Task {
       isAsked = true
@@ -167,7 +168,7 @@ struct OnboardingAnswersUploaderTests {
     while !isAsked { await Task.yield() }
 
     uploader.cancel()
-    isOver = true
+    recorder.isOver = true
 
     #expect(await outcome.value == .gaveUp)
     #expect(client.requests.count == 1)
