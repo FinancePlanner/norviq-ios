@@ -331,6 +331,9 @@ fill plus the separator stroke.
 - **Fallback capsule and circle shadow** (`.shadow(color: .black.opacity(0.04), radius: 8, y: 3)`).
 - **System materials** (`.thinMaterial`, `.regularMaterial`, `.ultraThinMaterial`): floating circles,
   sheets and the tab bar capsule. Not cards, not page backgrounds.
+- **Scroll edges** (`.vigilScrollEdges()`, on every tab's root): the system's hard scroll edge effect on
+  iOS 26 and later, so content is cut off under the bars instead of showing through behind them. No
+  hand-made gradient or opaque bar.
 - **Page** (`.vigilScreenBackground()` and `.vigilListChrome()`): a flat `VigilPageBackground` canvas
   under every themed screen and list.
 

@@ -133,4 +133,13 @@ final class LiquidGlassTests: XCTestCase {
       "the opaque UINavigationBarAppearance must not apply on iOS 26"
     )
   }
+
+  /// CI runs iOS 18, which has no edge effect, so this only checks the wiring.
+  func testEveryTabCutsContentOffUnderTheBars() async throws {
+    await Task.yield()
+    let home = try source("financeplan/Features/Home/HomeScreen.swift")
+    XCTAssertTrue(home.contains("root(for: tab).qEntryPoint().vigilScrollEdges()"))
+    let style = try source("financeplan/Components/VigilScreenStyle.swift")
+    XCTAssertTrue(style.contains("scrollEdgeEffectStyle(.hard, for: .vertical)"))
+  }
 }
