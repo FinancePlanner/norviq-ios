@@ -75,11 +75,17 @@ final class PortfolioViewModel {
   /// Bumped when a summary lands, so a slower, older answer can tell it is late.
   @ObservationIgnored private var summaryRevision = 0
 
-  /// A load or a pull-to-refresh failed after a good one: the last values stay.
-  /// The 20-second refresh never sets it.
-  var refreshFailed: Bool { reloadFailed || performanceReloadFailed }
+  /// The last values stay on screen, because a load or a pull-to-refresh failed
+  /// after a good one, or the 20-second refresh keeps failing.
+  var refreshFailed: Bool {
+    reloadFailed || performanceReloadFailed || missedLiveRefreshes >= Self.liveRefreshMissesToReport
+  }
   private var reloadFailed = false
   private var performanceReloadFailed = false
+  /// Live refreshes that failed in a row for the list on screen.
+  private var missedLiveRefreshes = 0
+  /// One or two misses pass in silence, the next refresh is seconds away.
+  private static let liveRefreshMissesToReport = 3
 
   var onePageModel: PortfolioOnePageModel {
     PortfolioOnePageModel(pnl: Array(pnlBySymbol.values))
@@ -92,7 +98,15 @@ final class PortfolioViewModel {
   }
   private(set) var sectorExposure: PortfolioSectorExposureResponse?
   private(set) var portfolioLists: [PortfolioListDTOResponse] = []
-  var selectedPortfolioListId: String?
+  var selectedPortfolioListId: String? {
+    didSet {
+      // What failed for the list the user left says nothing about this one.
+      guard selectedPortfolioListId != oldValue else { return }
+      reloadFailed = false
+      performanceReloadFailed = false
+      missedLiveRefreshes = 0
+    }
+  }
   private(set) var isShowingAllLists: Bool = false
   private(set) var targetAlertsBySymbol: [String: TargetResponse] = [:]
   private(set) var isSavingTargetAlert = false
@@ -102,6 +116,8 @@ final class PortfolioViewModel {
   private(set) var sentimentBySymbol: [String: SymbolSentiment] = [:]
   private(set) var portfolioSentiment: PortfolioSentimentResponse?
   private(set) var pnlBySymbol: [String: PnlBySymbol] = [:]
+  /// The portfolio list `pnlBySymbol` was fetched for.
+  @ObservationIgnored private var pnlListId: String?
   /// The stored value series behind the hero, and the list and range it was
   /// fetched for. The hero only draws a series under the range it asked for.
   private(set) var performance: PortfolioPerformanceResponse?
@@ -197,8 +213,6 @@ final class PortfolioViewModel {
         selectedPortfolioListId = lists.first?.id
       }
       let listId = selectedPortfolioListId
-      // A failed refresh of the list the user left says nothing about this one.
-      if currentSummary == nil { reloadFailed = false }
 
       async let stocksTask = service.fetchPortfolio(portfolioListId: listId, limit: 50)
       async let summaryTask = service.fetchPortfolioSummary(portfolioListId: listId)
@@ -231,7 +245,11 @@ final class PortfolioViewModel {
       let loadedPnl = await pnlTask.value
       // The headline and the rows change together.
       show(summary, for: listId)
-      pnlBySymbol = loadedPnl
+      // Without its P/L a row can lose its value, so a lost one keeps the last.
+      let keepsPnl = loadedPnl == nil && pnlListId == listId && !pnlBySymbol.isEmpty
+      if !keepsPnl { setPnl(loadedPnl ?? [:], for: listId) }
+      reloadFailed = keepsPnl && listId == selectedPortfolioListId
+      missedLiveRefreshes = 0
       targetAlertsBySymbol = Self.makeTargetAlertsBySymbol(targets)
 
       // Seed live quotes so row metrics + the 20s refresh timer have symbols to poll.
@@ -242,7 +260,6 @@ final class PortfolioViewModel {
       await fetchSentiment(for: Array(trackedSymbols))
 
       hasLoadedOnce = true
-      reloadFailed = false
     } catch {
       guard currentSummary != nil else {
         errorMessage = (error as? LocalizedError)?.errorDescription ?? "Failed to load portfolio."
@@ -263,9 +280,14 @@ final class PortfolioViewModel {
     summaryRevision += 1
   }
 
+  private func setPnl(_ pnl: [String: PnlBySymbol], for listId: String?) {
+    pnlBySymbol = pnl
+    pnlListId = listId
+  }
+
   /// The 20-second refresh: quotes, P/L and summary of the holdings on screen.
   /// The rows and the headline are of one moment, so when either half is
-  /// missing nothing is replaced, silently: the next one is seconds away.
+  /// missing nothing is replaced. `refreshFailed` says so after a few in a row.
   func refreshLiveQuotes() async {
     guard !isRefreshingLiveQuotes else { return }
     let symbols = symbolsForQuoteRefresh()
@@ -283,11 +305,18 @@ final class PortfolioViewModel {
     // Another list was chosen, or a load or an edit has brought newer figures.
     guard listId == selectedPortfolioListId, revision == summaryRevision else { return }
     // Without any P/L the rows are priced by the quotes.
-    let hasRows = !pnl.isEmpty || (pnlBySymbol.isEmpty && quotes != nil)
-    guard let summary, hasRows else { return }
+    let hasRows = pnl != nil || (pnlBySymbol.isEmpty && quotes != nil)
+    guard let summary, hasRows else {
+      // A cancelled refresh did not fail, and without a total there are no last values.
+      if !Task.isCancelled, currentSummary != nil { missedLiveRefreshes += 1 }
+      return
+    }
     if let quotes { merge(quotes) }
-    if !pnl.isEmpty { pnlBySymbol = pnl }
+    if let pnl { setPnl(pnl, for: listId) }
     show(summary, for: listId)
+    // The series was not fetched, so `performanceReloadFailed` stays.
+    reloadFailed = false
+    missedLiveRefreshes = 0
   }
 
   /// Symbols currently shown in the portfolio (kept for quote refresh even before first batch returns).
@@ -384,7 +413,8 @@ final class PortfolioViewModel {
     }
   }
 
-  private func fetchPnlSafely(portfolioListId: String?) async -> [String: PnlBySymbol] {
+  /// Nil when the call failed; empty when there is no P/L.
+  private func fetchPnlSafely(portfolioListId: String?) async -> [String: PnlBySymbol]? {
     do {
       let response = try await service.fetchPnl(portfolioListId: portfolioListId)
       var mapped: [String: PnlBySymbol] = [:]
@@ -394,7 +424,7 @@ final class PortfolioViewModel {
       return mapped
     } catch {
       portfolioViewModelLogger.warning("Failed to fetch P&L: \(error.localizedDescription, privacy: .public)")
-      return [:]
+      return nil
     }
   }
 

@@ -134,16 +134,27 @@ private let todayLoaderLogger = Logger(
 
   /// Performance only, for a range change. While a load runs it does nothing:
   /// that load fetches the current range when it commits. Overlapping reloads
-  /// keep only the newest response.
+  /// keep only the newest response. When it fails, a good hero stays as it is
+  /// and the picker goes back to the range of its line.
   func reloadHero() async {
     guard !isLoading else { return }
     guard var current = raw else { return }
     let requested = range
     heroGeneration += 1
     let generation = heroGeneration
+    // The picker is back on the range on screen: nothing to fetch.
+    guard requested != fetchedRange || current.heroFailed else { return }
     let perf = await fetchPerformance(range: Self.wireRange(requested))
     guard !Task.isCancelled, generation == heroGeneration else { return }
     current = raw ?? current
+    if perf == nil, !current.heroFailed {
+      current.seriesRefreshFailed = true
+      raw = current
+      if range == requested { range = fetchedRange }
+      rebuild()
+      return
+    }
+    current.seriesRefreshFailed = false
     current.performance = perf
     current.performanceFailed = perf == nil
     raw = current

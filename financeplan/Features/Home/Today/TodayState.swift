@@ -35,6 +35,9 @@ nonisolated struct TodayRaw: Sendable {
   var briefHeadline: String?
   /// True when a refresh failed and figures of an earlier load are kept.
   var refreshFailed = false
+  /// True when another range could not be fetched and the last series stays.
+  /// Apart from `refreshFailed`: a new series does not make a kept total new.
+  var seriesRefreshFailed = false
 
   /// Nothing honest to show in the hero. Without the portfolios call the
   /// currency is unknown. A mixed hero has no chart, so a failed performance
@@ -149,7 +152,7 @@ nonisolated struct TodayState: Sendable {
       hero: hero,
       focusInput: focusInput(raw),
       thisMonth: thisMonth(raw, today: today, calendar: calendar),
-      refreshFailed: raw.refreshFailed)
+      refreshFailed: raw.refreshFailed || raw.seriesRefreshFailed)
   }
 
   // MARK: - Focus input

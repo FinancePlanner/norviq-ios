@@ -111,7 +111,7 @@ struct PortfolioHeroModel: Equatable {
     // The series is in one base currency. Under per-currency subtotals a
     // change or an axis in it would imply a summed total, so mixed holdings
     // show neither.
-    let isMixed = byCurrency.values.filter { $0 != 0 }.count > 1
+    let isMixed = Self.isMixed(byCurrency)
 
     // Value and its currency.
     var valueText: String?
@@ -191,6 +191,12 @@ struct PortfolioHeroModel: Equatable {
     )
   }
 
+  /// Worth something in more than one currency. A currency worth nothing does
+  /// not stand in the way of a total.
+  private static func isMixed(_ byCurrency: [String: Double]) -> Bool {
+    byCurrency.values.filter { $0 != 0 }.count > 1
+  }
+
   /// The recorded series ending at the live total, now, in place of a day
   /// recorded today. An empty series stays empty: one value is no history.
   private static func endingLive(_ recorded: [Point], at liveTotal: Double?, now: Date) -> [Point] {
@@ -220,7 +226,7 @@ struct PortfolioHeroModel: Equatable {
     now: Date,
     locale: Locale
   ) -> PortfolioHeroModel {
-    let isMixed = rows.byCurrency.count > 1
+    let isMixed = Self.isMixed(rows.byCurrency)
     let live = rows.isLoaded && !isMixed ? summary : nil
     return make(
       performance: performance,
@@ -231,27 +237,6 @@ struct PortfolioHeroModel: Equatable {
       locale: locale,
       unpricedCount: unpricedCount(summary.map { [$0] } ?? [])
     )
-  }
-
-  /// The range Home asks the backend for, so its change label is known
-  /// rather than inferred from the server's default.
-  static let homeRange = PortfolioScreen.TimeRange.month
-
-  /// Home's hero: the stored series for `homeRange`, falling back to the
-  /// reports' live holdings total when the series draws no line. The
-  /// reports carry no currency, so that total is labelled with the series'
-  /// base currency.
-  static func forHome(
-    performance: PortfolioPerformanceResponse?,
-    reportTotal: Double?,
-    now: Date,
-    locale: Locale
-  ) -> PortfolioHeroModel {
-    let recorded = make(
-      performance: performance, liveTotal: nil, subtotals: [:], range: homeRange, now: now, locale: locale)
-    guard recorded.points.isEmpty else { return recorded }
-    return make(
-      performance: performance, liveTotal: reportTotal, subtotals: [:], range: homeRange, now: now, locale: locale)
   }
 
   /// Today's hero: the unscoped series for `range`, labelled with `account.code`

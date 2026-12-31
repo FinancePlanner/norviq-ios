@@ -65,6 +65,10 @@ private final class TodayStub {
   var points: [PerformancePoint] = []
   var budgets: [BudgetMonthSummaryResponse] = []
   var goals: [TodayRaw.Goal] = []
+  /// Runs while a load is under way, when it asks for the portfolios.
+  var duringLoad: () -> Void = {}
+  /// Wire ranges asked for, failed ones too.
+  private(set) var requestedRanges: [String] = []
 
   private func answer<Value>(_ call: Call, _ value: Value?) throws -> Value {
     guard !failing.contains(call), let value else { throw URLError(.notConnectedToInternet) }
@@ -73,10 +77,14 @@ private final class TodayStub {
 
   var fetches: TodayLoader.Fetches {
     TodayLoader.Fetches(
-      portfolios: { try self.answer(.portfolios, self.portfolios) },
+      portfolios: {
+        self.duringLoad()
+        return try self.answer(.portfolios, self.portfolios)
+      },
       currentUserID: { "me" },
       performance: { range in
-        try self.answer(
+        self.requestedRanges.append(range)
+        return try self.answer(
           .performance, PortfolioPerformanceResponse(baseCurrency: "USD", points: self.points, range: range))
       },
       summary: { id in try self.answer(.summary, self.summaries[id]) },
@@ -302,7 +310,8 @@ final class TodayLoaderTests: XCTestCase {
     let good = try XCTUnwrap(loader.state)
     let value = try XCTUnwrap(good.hero.valueText)
     let change = try XCTUnwrap(good.hero.deltaText)
-    XCTAssertTrue(value.contains("153"), value)
+    XCTAssertEqual(
+      value, MoneyFormatter.string(18153.92, currencyCode: "EUR", locale: MoneyFormatter.defaultLocale))
     XCTAssertFalse(good.refreshFailed)
 
     stub.failing = Set(TodayStub.Call.allCases)
@@ -323,6 +332,91 @@ final class TodayLoaderTests: XCTestCase {
     await loader.load()
     XCTAssertEqual(loader.state?.refreshFailed, false)
     XCTAssertNotEqual(loader.state?.hero.valueText, value)
+  }
+
+  /// A range that cannot be fetched changes nothing: value, line and picker
+  /// stay on the last good range, with the note.
+  func testAFailedRangeChangeKeepsTheHero() async throws {
+    let stub = makeStub()
+    let loader = makeLoader(stub)
+    await loader.load()
+    let good = try XCTUnwrap(loader.state?.hero)
+
+    stub.failing = [.performance]
+    loader.range = .oneWeek
+    await loader.reloadHero()
+    XCTAssertEqual(loader.state?.hero.loadFailed, false)
+    XCTAssertEqual(loader.state?.hero.valueText, good.valueText)
+    XCTAssertEqual(loader.state?.hero.deltaText, good.deltaText)
+    XCTAssertEqual(loader.state?.hero.basisText, good.basisText)
+    XCTAssertEqual(loader.state?.hero.points.map(\.value), good.points.map(\.value))
+    XCTAssertEqual(loader.state?.refreshFailed, true)
+    XCTAssertEqual(loader.range, .oneMonth, "the picker shows the range of the line")
+    XCTAssertEqual(loader.fetchedRange, .oneMonth)
+
+    // The picker moving back is a range change too. It must not fetch again.
+    XCTAssertEqual(stub.requestedRanges, ["1M", "1W"])
+    await loader.reloadHero()
+    XCTAssertEqual(stub.requestedRanges, ["1M", "1W"])
+    XCTAssertEqual(loader.state?.refreshFailed, true)
+
+    // The next failed refresh still has a hero to keep.
+    stub.failing = Set(TodayStub.Call.allCases)
+    await loader.load()
+    XCTAssertEqual(loader.state?.hero.valueText, good.valueText)
+
+    stub.failing = []
+    await loader.load()
+    XCTAssertEqual(loader.state?.refreshFailed, false)
+  }
+
+  func testAGoodRangeAfterAFailedOneClearsTheNote() async {
+    let stub = makeStub()
+    let loader = makeLoader(stub)
+    await loader.load()
+    stub.failing = [.performance]
+    loader.range = .oneWeek
+    await loader.reloadHero()
+    XCTAssertEqual(loader.state?.refreshFailed, true)
+
+    stub.failing = []
+    loader.range = .threeMonths
+    await loader.reloadHero()
+    XCTAssertEqual(loader.state?.refreshFailed, false)
+    XCTAssertEqual(loader.fetchedRange, .threeMonths)
+    XCTAssertEqual(loader.state?.hero.basisText, String(localized: "3 months"))
+  }
+
+  /// A new line does not make a kept total new.
+  func testAGoodRangeAfterAFailedLoadKeepsTheNote() async {
+    let stub = makeStub()
+    let loader = makeLoader(stub)
+    await loader.load()
+    stub.failing = Set(TodayStub.Call.allCases)
+    await loader.load()
+
+    stub.failing = []
+    loader.range = .threeMonths
+    await loader.reloadHero()
+    XCTAssertEqual(loader.fetchedRange, .threeMonths)
+    XCTAssertEqual(loader.state?.refreshFailed, true)
+  }
+
+  func testARangePickedDuringAFailingLoadKeepsTheHero() async throws {
+    let stub = makeStub()
+    let loader = makeLoader(stub)
+    await loader.load()
+    let value = try XCTUnwrap(loader.state?.hero.valueText)
+
+    stub.failing = Set(TodayStub.Call.allCases)
+    stub.duringLoad = { loader.range = .oneWeek }
+    await loader.load()
+    XCTAssertEqual(loader.state?.hero.loadFailed, false)
+    XCTAssertEqual(loader.state?.hero.valueText, value)
+    XCTAssertEqual(loader.state?.refreshFailed, true)
+    XCTAssertEqual(loader.range, .oneMonth)
+    XCTAssertEqual(loader.fetchedRange, .oneMonth)
+    XCTAssertEqual(stub.requestedRanges, ["1M", "1M", "1W"], "the picked range is asked for once")
   }
 
   /// One lost summary must not swap the live total for the last recorded day.

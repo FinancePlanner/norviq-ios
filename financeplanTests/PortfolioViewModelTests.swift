@@ -354,30 +354,245 @@ final class PortfolioViewModelTests: XCTestCase {
     XCTAssertNil(viewModel.errorMessage)
   }
 
-  /// A refresh that was under way when the user chose another portfolio
-  /// belongs to the one they left.
-  func testRefreshLiveQuotesOfALeftPortfolioIsDropped() async {
-    let service = makeLoadedService()
-    service.fetchPortfolioListsResult = .success([
+  private var twoLists: [PortfolioListDTOResponse] {
+    [
       PortfolioListDTOResponse(id: "a", name: "A", isDefault: true, createdAt: nil, updatedAt: nil),
       PortfolioListDTOResponse(id: "b", name: "B", isDefault: false, createdAt: nil, updatedAt: nil)
-    ])
+    ]
+  }
+
+  /// Starts a 20-second refresh and returns once it waits for its summary.
+  /// Every later summary call answers `later`.
+  private func startHeldRefresh(
+    of viewModel: PortfolioViewModel, _ service: MockStockService, later: Result<PortfolioSummaryResponse, Error>
+  ) async -> (refresh: Task<Void, Never>, held: PendingSummary) {
+    let held = PendingSummary()
+    service.summaryHandler = { _ in
+      if held.continuation == nil { return try await withCheckedThrowingContinuation { held.continuation = $0 } }
+      return try later.get()
+    }
+    let refresh = Task { await viewModel.refreshLiveQuotes() }
+    for _ in 0..<1000 where held.continuation == nil { await Task.yield() }
+    XCTAssertNotNil(held.continuation, "the refresh asks for the summary")
+    return (refresh, held)
+  }
+
+  /// A refresh that was under way when the user chose another portfolio
+  /// belongs to the one they left. The other one never loads here, so no newer
+  /// summary lands and only the change of portfolio can tell.
+  func testRefreshLiveQuotesOfALeftPortfolioIsDropped() async {
+    let service = makeLoadedService()
+    service.fetchPortfolioListsResult = .success(twoLists)
     let viewModel = PortfolioViewModel(service: service, marketDataService: MarketDataServiceStub())
     await viewModel.load()
 
-    let pending = PendingSummary()
-    service.summaryHandler = { listId in
-      if listId == "a" { return try await withCheckedThrowingContinuation { pending.continuation = $0 } }
-      return self.total(500)
-    }
-    let refresh = Task { await viewModel.refreshLiveQuotes() }
-    for _ in 0..<1000 where pending.continuation == nil { await Task.yield() }
-    XCTAssertNotNil(pending.continuation, "the refresh asks for the summary")
+    service.fetchPnlResult = .success(pnl("AAPL", value: 99999))
+    let (refresh, held) = await startHeldRefresh(of: viewModel, service, later: .failure(MockError("Offline.")))
     await viewModel.selectPortfolioList("b")
-    pending.continuation?.resume(returning: total(99999))
+    held.continuation?.resume(returning: total(99999))
     await refresh.value
 
+    XCTAssertEqual(viewModel.selectedPortfolioListId, "b")
+    XCTAssertEqual(viewModel.summary?.totalValue, 18153.92)
+    XCTAssertEqual(viewModel.pnl(for: "AAPL")?.marketValue, 18000)
+    XCTAssertNil(viewModel.currentSummary)
+  }
+
+  /// The same portfolio, but a load has brought newer figures meanwhile.
+  func testRefreshLiveQuotesOlderThanALoadIsDropped() async {
+    let service = makeLoadedService()
+    let viewModel = PortfolioViewModel(service: service, marketDataService: MarketDataServiceStub())
+    await viewModel.load()
+
+    let (refresh, held) = await startHeldRefresh(of: viewModel, service, later: .success(total(18200)))
+    await viewModel.load(force: true)
+    XCTAssertEqual(viewModel.currentSummary?.totalValue, 18200)
+    held.continuation?.resume(returning: total(99999))
+    await refresh.value
+
+    XCTAssertEqual(viewModel.currentSummary?.totalValue, 18200)
+  }
+
+  func testAGoodLiveRefreshClearsTheNoteOfAFailedReload() async {
+    let service = makeLoadedService()
+    let viewModel = PortfolioViewModel(service: service, marketDataService: MarketDataServiceStub())
+    await viewModel.load()
+    service.fetchPortfolioSummaryResult = .failure(MockError("Offline."))
+    await viewModel.load(force: true)
+    XCTAssertTrue(viewModel.refreshFailed)
+
+    service.fetchPortfolioSummaryResult = .success(total(18200))
+    await viewModel.refreshLiveQuotes()
+    XCTAssertEqual(viewModel.currentSummary?.totalValue, 18200)
+    XCTAssertFalse(viewModel.refreshFailed)
+  }
+
+  /// The 20-second refresh does not fetch the series, so it cannot vouch for it.
+  func testAGoodLiveRefreshKeepsTheNoteOfAFailedSeries() async {
+    let service = makeLoadedService()
+    let viewModel = PortfolioViewModel(service: service, marketDataService: MarketDataServiceStub())
+    await viewModel.load()
+    let key = PortfolioViewModel.PerformanceKey(portfolioListId: viewModel.selectedPortfolioListId, range: "1M")
+    service.performanceHandler = { _ in
+      PortfolioPerformanceResponse(baseCurrency: "USD", points: [PerformancePoint(date: "2026-11-23", value: 1)])
+    }
+    await viewModel.loadPerformance(key)
+    service.performanceHandler = { _ in throw URLError(.timedOut) }
+    await viewModel.loadPerformance(key)
+
+    await viewModel.refreshLiveQuotes()
+    XCTAssertTrue(viewModel.refreshFailed)
+  }
+
+  /// One or two misses pass in silence; a third in a row does not.
+  func testThreeMissedLiveRefreshesInARowShowTheNote() async {
+    let service = makeLoadedService()
+    let viewModel = PortfolioViewModel(service: service, marketDataService: MarketDataServiceStub())
+    await viewModel.load()
+
+    func miss(_ times: Int) async {
+      service.fetchPortfolioSummaryResult = .failure(MockError("Bad gateway."))
+      for _ in 0..<times { await viewModel.refreshLiveQuotes() }
+    }
+    func succeed() async {
+      service.fetchPortfolioSummaryResult = .success(total(18200))
+      await viewModel.refreshLiveQuotes()
+    }
+
+    await miss(2)
+    XCTAssertFalse(viewModel.refreshFailed)
+    // A good one starts the count again.
+    await succeed()
+    await miss(2)
+    XCTAssertFalse(viewModel.refreshFailed)
+
+    await miss(1)
+    XCTAssertTrue(viewModel.refreshFailed)
+    XCTAssertEqual(viewModel.currentSummary?.totalValue, 18200)
+    XCTAssertNil(viewModel.errorMessage)
+
+    await succeed()
+    XCTAssertFalse(viewModel.refreshFailed)
+    await miss(2)
+    XCTAssertFalse(viewModel.refreshFailed)
+  }
+
+  func testCancelledAndDroppedLiveRefreshesAreNotMisses() async {
+    let service = makeLoadedService()
+    let viewModel = PortfolioViewModel(service: service, marketDataService: MarketDataServiceStub())
+    await viewModel.load()
+    service.fetchPortfolioSummaryResult = .failure(MockError("Offline."))
+    await viewModel.refreshLiveQuotes()
+    await viewModel.refreshLiveQuotes()
+
+    let cancelled = Task { await viewModel.refreshLiveQuotes() }
+    cancelled.cancel()
+    await cancelled.value
+    XCTAssertFalse(viewModel.refreshFailed, "a cancelled refresh")
+
+    // Two misses on the first load's figures, then newer figures land while a
+    // refresh is under way: that one fails, but it is dropped, not missed.
+    let (refresh, held) = await startHeldRefresh(of: viewModel, service, later: .success(total(18200)))
+    await viewModel.load(force: true)
+    service.summaryHandler = { _ in throw MockError("Offline.") }
+    held.continuation?.resume(throwing: MockError("Offline."))
+    await refresh.value
+    await viewModel.refreshLiveQuotes()
+    await viewModel.refreshLiveQuotes()
+    XCTAssertFalse(viewModel.refreshFailed, "two misses since the load")
+    await viewModel.refreshLiveQuotes()
+    XCTAssertTrue(viewModel.refreshFailed)
+  }
+
+  func testMissedLiveRefreshesDoNotFollowTheUserToAnotherPortfolio() async {
+    let service = makeLoadedService()
+    service.fetchPortfolioListsResult = .success(twoLists)
+    let viewModel = PortfolioViewModel(service: service, marketDataService: MarketDataServiceStub())
+    await viewModel.load()
+    service.fetchPortfolioSummaryResult = .failure(MockError("Offline."))
+    for _ in 0..<3 { await viewModel.refreshLiveQuotes() }
+    XCTAssertTrue(viewModel.refreshFailed)
+
+    // Nothing of B has loaded, so there are no last values to speak of.
+    await viewModel.selectPortfolioList("b")
+    XCTAssertFalse(viewModel.refreshFailed)
+    for _ in 0..<3 { await viewModel.refreshLiveQuotes() }
+    XCTAssertFalse(viewModel.refreshFailed)
+  }
+
+  /// The user goes offline on A, then opens B.
+  func testTheNoteDoesNotFollowTheUserToAnotherPortfolio() async {
+    let service = makeLoadedService()
+    service.fetchPortfolioListsResult = .success(twoLists)
+    let viewModel = PortfolioViewModel(service: service, marketDataService: MarketDataServiceStub())
+    await viewModel.load()
+    let key = PortfolioViewModel.PerformanceKey(portfolioListId: "a", range: "1M")
+    service.performanceHandler = { _ in
+      PortfolioPerformanceResponse(baseCurrency: "USD", points: [PerformancePoint(date: "2026-11-23", value: 1)])
+    }
+    await viewModel.loadPerformance(key)
+
+    service.fetchPortfolioListsResult = .failure(MockError("Offline."))
+    service.performanceHandler = { _ in throw URLError(.notConnectedToInternet) }
+    await viewModel.load(force: true)
+    await viewModel.loadPerformance(key)
+    XCTAssertTrue(viewModel.refreshFailed)
+
+    await viewModel.selectPortfolioList("b")
+    XCTAssertFalse(viewModel.refreshFailed)
+    XCTAssertNil(viewModel.currentSummary)
+  }
+
+  /// NVDA in dollars and ASML in euros, priced by their P/L only. Losing the
+  /// P/L must not turn two subtotals into one total.
+  func testAReloadThatLosesOnlyThePnlKeepsItAndSaysSo() async {
+    let service = makeLoadedService()
+    service.fetchPortfolioResult = .success([
+      makeStock(id: "nvda", symbol: "NVDA", shares: 10, buyPrice: 100),
+      makeStock(id: "asml", symbol: "ASML", shares: 2, buyPrice: 600)
+    ])
+    service.fetchPnlResult = .success(
+      PnlResponse(
+        baseCurrency: "USD",
+        items: [
+          PnlBySymbol(symbol: "NVDA", currency: "USD", realizedPnl: 0, unrealizedPnl: 0, currentPrice: 120.5, marketValue: 1205),
+          PnlBySymbol(symbol: "ASML", currency: "EUR", realizedPnl: 0, unrealizedPnl: 0, currentPrice: 650, marketValue: 1300)
+        ]))
+    let viewModel = PortfolioViewModel(service: service, marketDataService: MarketDataServiceStub())
+    func subtotals() -> [String] {
+      PortfolioHeroModel.forWealth(
+        performance: nil,
+        summary: viewModel.currentSummary,
+        rows: PortfolioHeroModel.valuation(
+          [.init(symbol: "NVDA", shares: 10, costBasis: 1000), .init(symbol: "ASML", shares: 2, costBasis: 1200)],
+          pnlBySymbol: viewModel.pnlBySymbol, quotes: viewModel.liveQuotes),
+        range: .month,
+        now: makeDate(2026, 11, 24),
+        locale: Locale(identifier: "en_US")
+      ).subtotalTexts
+    }
+    await viewModel.load()
+    XCTAssertEqual(subtotals(), ["€1,300.00", "$1,205.00"])
+    XCTAssertFalse(viewModel.refreshFailed)
+
+    service.fetchPnlResult = .failure(MockError("Bad gateway."))
+    await viewModel.load(force: true)
+    XCTAssertEqual(subtotals(), ["€1,300.00", "$1,205.00"])
+    XCTAssertTrue(viewModel.refreshFailed)
+  }
+
+  /// "No P/L" is an answer: the headline moves on, and no row keeps an old value.
+  func testAnEmptyPnlIsNotAFailedOne() async {
+    let service = makeLoadedService()
+    let viewModel = PortfolioViewModel(service: service, marketDataService: MarketDataServiceStub())
+    await viewModel.load()
+
+    service.fetchPortfolioSummaryResult = .success(total(500))
+    service.fetchPnlResult = .success(PnlResponse(baseCurrency: "USD", items: []))
+    await viewModel.refreshLiveQuotes()
     XCTAssertEqual(viewModel.currentSummary?.totalValue, 500)
+    XCTAssertTrue(viewModel.pnlBySymbol.isEmpty)
+    XCTAssertFalse(viewModel.refreshFailed)
   }
 
   func testAFailedReloadKeepsTheLastValuesAndSaysSo() async {

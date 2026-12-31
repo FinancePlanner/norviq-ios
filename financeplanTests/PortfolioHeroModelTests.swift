@@ -272,37 +272,6 @@ final class PortfolioHeroModelTests: XCTestCase {
     XCTAssertNil(model(unpriced: 0).unpricedCaption)
   }
 
-  func testHomeStaleSeriesFallsBackToLiveTotalWithoutDelta() {
-    let model = PortfolioHeroModel.forHome(
-      performance: performance([("2026-11-05", 810.19), ("2026-11-07", 850), ("2026-11-11", 919.06)]),
-      reportTotal: 46874.85,
-      now: now,
-      locale: unitedStates
-    )
-    XCTAssertEqual(model.valueText, "$46,874.85")
-    XCTAssertNil(model.deltaText)
-    XCTAssertTrue(model.points.isEmpty)
-    XCTAssertTrue(model.asOfText?.contains("11 Nov") ?? false, model.asOfText ?? "nil")
-  }
-
-  func testHomeFreshSeriesShowsItsRangeChange() {
-    let model = PortfolioHeroModel.forHome(
-      performance: freshMonth,
-      reportTotal: 48000,
-      now: now,
-      locale: portugal
-    )
-    XCTAssertEqual(model.valueText, "48\u{00A0}432,05\u{00A0}US$")
-    XCTAssertEqual(model.basisText, PortfolioHeroModel.basis(for: PortfolioHeroModel.homeRange, firstDate: now, locale: portugal))
-    XCTAssertNotNil(model.deltaText)
-  }
-
-  func testHomeWithoutReportTotalOrSeriesShowsNoValue() {
-    let model = PortfolioHeroModel.forHome(performance: nil, reportTotal: nil, now: now, locale: unitedStates)
-    XCTAssertNil(model.valueText)
-    XCTAssertNil(model.deltaText)
-  }
-
   // MARK: - One total for Today and Wealth
 
   private func summary(
@@ -428,6 +397,15 @@ final class PortfolioHeroModelTests: XCTestCase {
     XCTAssertNil(model.deltaText)
     XCTAssertTrue(model.points.isEmpty)
     XCTAssertFalse(model.showsRangePicker)
+  }
+
+  /// A holding worth nothing in a second currency adds no currency to the total.
+  func testAZeroValueHoldingInAnotherCurrencyKeepsTheTotal() {
+    let model = wealth(fallingMonth, summary(18153.92), rows: rows(["USD": 18153.92, "EUR": 0]))
+    XCTAssertEqual(model.valueText, "$18,153.92")
+    XCTAssertTrue(model.subtotalTexts.isEmpty)
+    XCTAssertEqual(model.deltaText, "\u{2212}$727.48 (\u{2212}3.9%)")
+    XCTAssertTrue(model.showsRangePicker)
   }
 
   /// Until the rows have a price, one currency or several is not known.
