@@ -233,6 +233,32 @@ final class TodayUITests: XCTestCase {
         XCTAssertEqual(below.frame.minY, before, accuracy: 2, "The page scrolled under a held finger")
     }
 
+    // MARK: - Search
+
+    /// A vertical scroll view is as wide as its content, and so is the page's
+    /// background: a card that shrinks to its text leaves a strip on black.
+    @MainActor
+    func testSearchFillsTheWidthWithoutResults() throws {
+        try startStub(["/v1/assets/search": Data("[]".utf8)])
+        let app = launch()
+        app.dismissNotificationsPromptIfPresent(timeout: 25)
+
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 25), "No search field")
+        search.tap()
+        search.typeText("Caden")
+        XCTAssertTrue(
+            app.staticTexts["No assets found for this query."].waitForExistence(timeout: 10),
+            "The search did not come back empty")
+
+        let card = element(app, "today.search")
+        XCTAssertTrue(card.exists, "No search card")
+        // 16 pt of page margin on each side.
+        XCTAssertEqual(
+            card.frame.width, app.windows.firstMatch.frame.width - 32, accuracy: 2,
+            "The search card does not fill the page: \(card.frame)")
+    }
+
     // MARK: - Focus this week
 
     private static func goal(_ status: String) -> String {
