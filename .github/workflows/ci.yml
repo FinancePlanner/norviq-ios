@@ -268,6 +268,7 @@ jobs:
             -only-testing:financeplanTests/PortfolioHeroModelTests \
             -only-testing:financeplanTests/MetricTileTests \
             -only-testing:financeplanTests/ChartRangeTests \
+            -only-testing:financeplanTests/ValueLineModelTests \
             -only-testing:financeplanTests/VigilDesignSystemTests/testEveryThemeColorsetMatchesTokensExactly \
             -only-testing:financeplanTests/VigilDesignSystemTests/testSpacingAndRadiusMatchTokens \
             -only-testing:financeplanTests/VigilDesignSystemTests/testGlassCardIsSolid \

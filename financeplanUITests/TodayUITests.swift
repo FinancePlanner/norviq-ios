@@ -57,7 +57,7 @@ final class TodayUITests: XCTestCase {
         )
     }
 
-    /// The start of the figure block's VoiceOver summary for the stub's series
+    /// The start of the chart's VoiceOver summary for the stub's series
     /// (10,000 to 10,900) over `basis`; the amounts after it follow the locale.
     private static func changeSummary(over basis: String) -> String {
         "Portfolio up 9.0 percent over \(basis), from"
@@ -137,18 +137,19 @@ final class TodayUITests: XCTestCase {
             XCTAssertEqual(buttons.count, 5, "Range picker should have 5 buttons (\(appearance))")
 
             // The chart and its change are drawn: the summary only exists for a fresh line.
-            let figure = element(app, "today.hero.figure")
-            XCTAssertTrue(figure.waitForExistence(timeout: 5), "No hero figure (\(appearance))")
+            XCTAssertTrue(element(app, "today.hero.figure").waitForExistence(timeout: 5), "No hero figure (\(appearance))")
+            let chart = element(app, "today.hero.chart")
+            XCTAssertTrue(chart.waitForExistence(timeout: 5), "No chart (\(appearance))")
             XCTAssertTrue(
-                waitForLabel(figure, containing: Self.changeSummary(over: "1 month")),
-                "No 1-month change summary (\(appearance)): \(figure.label)")
+                waitForLabel(chart, containing: Self.changeSummary(over: "1 month")),
+                "No 1-month change summary (\(appearance)): \(chart.label)")
 
             buttons["3M"].tap()
             XCTAssertTrue(hero.waitForExistence(timeout: 5), "Hero gone after 3M (\(appearance))")
             XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 2), "An alert appeared after 3M (\(appearance))")
             XCTAssertTrue(
-                waitForLabel(figure, containing: Self.changeSummary(over: "3 months")),
-                "The change did not follow 3M (\(appearance)): \(figure.label)")
+                waitForLabel(chart, containing: Self.changeSummary(over: "3 months")),
+                "The change did not follow 3M (\(appearance)): \(chart.label)")
 
             XCTAssertTrue(scrollTo("today.thisMonth", in: app), "No This month section (\(appearance))")
             XCTAssertTrue(scrollTo("today.activity", in: app), "No Activity section (\(appearance))")
@@ -183,6 +184,31 @@ final class TodayUITests: XCTestCase {
 
             app.terminate()
         }
+    }
+
+    // MARK: - The chart
+
+    /// The chart sits directly above the range picker and takes a horizontal
+    /// drag to pick a day, so a swipe up from it must still scroll the page.
+    @MainActor
+    func testSwipeStartingOnTheChartScrollsThePage() throws {
+        try startStub()
+        let app = launch()
+        app.dismissNotificationsPromptIfPresent(timeout: 25)
+
+        let range = element(app, "today.hero.range")
+        XCTAssertTrue(range.waitForExistence(timeout: 25), "No range picker")
+        let figure = element(app, "today.hero.figure")
+        XCTAssertTrue(waitForLabel(figure, containing: "Portfolio value"), "No hero figure")
+        let before = range.frame.minY
+
+        // 90 points above the picker is the middle of the 180-point plot.
+        let onChart = range.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+            .withOffset(CGVector(dx: 0, dy: -90))
+        onChart.press(forDuration: 0.05, thenDragTo: onChart.withOffset(CGVector(dx: 0, dy: -250)))
+
+        let after = range.exists ? range.frame.minY : -.greatestFiniteMagnitude
+        XCTAssertLessThan(after, before - 40, "A swipe that started on the chart did not scroll the page")
     }
 
     // MARK: - Focus this week
