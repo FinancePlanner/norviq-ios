@@ -8,6 +8,18 @@ extension View {
     }
   }
 
+  /// Attach to each tab's root. Content that scrolls under the bars is cut off
+  /// at an edge there instead of showing through behind titles and buttons.
+  /// iOS 26 and later; below that the navigation bar is opaque.
+  @ViewBuilder
+  func vigilScrollEdges() -> some View {
+    if #available(iOS 26, *) {
+      scrollEdgeEffectStyle(.hard, for: .vertical)
+    } else {
+      self
+    }
+  }
+
   /// List screens: hide system chrome, use Vigil card rows when active.
   func vigilListChrome() -> some View {
     modifier(VigilListChromeModifier())
