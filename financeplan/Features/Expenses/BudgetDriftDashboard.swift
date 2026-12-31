@@ -214,14 +214,13 @@ struct BudgetDriftDashboardCard: View {
             categoryRow(category, currency: dashboard.currencyCode)
           }
 
-          if let discipline = viewModel.discipline {
+          if let discipline = viewModel.discipline, let text = Self.planMonthsText(discipline) {
             Divider()
-            HStack(spacing: 18) {
-              metric(title: "Score", value: discipline.currentScore.map { "\(Int($0.rounded()))/100" } ?? "—")
-              metric(title: "Streak", value: "\(discipline.completedMonthStreak) mo")
-              metric(title: "On plan", value: "\(discipline.compliantMonths)/\(discipline.evaluatedMonths)")
-            }
-            .accessibilityElement(children: .combine)
+            Text(verbatim: text)
+              .font(.subheadline)
+              .foregroundStyle(.secondary)
+              .fixedSize(horizontal: false, vertical: true)
+              .accessibilityIdentifier("budget.planMonths")
           }
 
           if !viewModel.eligibleCategories.isEmpty {
@@ -238,6 +237,16 @@ struct BudgetDriftDashboardCard: View {
           ContentUnavailableView("Drift unavailable", systemImage: "chart.bar.xaxis", description: Text(viewModel.errorMessage ?? "Add targets to calculate drift."))
         }
       }
+    }
+  }
+
+  /// How many finished months stayed within plan. Nil before the first month
+  /// has finished: "0 of 0" says nothing.
+  static func planMonthsText(_ discipline: BudgetDisciplineSummaryWire) -> String? {
+    switch discipline.evaluatedMonths {
+    case ...0: nil
+    case 1: String(localized: "Within plan in \(discipline.compliantMonths) of 1 month")
+    default: String(localized: "Within plan in \(discipline.compliantMonths) of \(discipline.evaluatedMonths) months")
     }
   }
 
@@ -296,9 +305,6 @@ struct BudgetDriftDashboardCard: View {
   private func statusLabel(_ level: BudgetDriftLevelWire) -> some View {
     Label(level.rawValue.capitalized, systemImage: icon(level))
       .font(.caption.weight(.semibold)).foregroundStyle(color(level))
-  }
-  private func metric(title: String, value: String) -> some View {
-    VStack(alignment: .leading, spacing: 2) { Text(value).font(.subheadline.bold()); Text(title).font(.caption).foregroundStyle(.secondary) }
   }
   private func color(_ level: BudgetDriftLevelWire) -> Color { switch level { case .green: AppTheme.Colors.success; case .yellow: AppTheme.Colors.warning; case .red: AppTheme.Colors.danger } }
   private func icon(_ level: BudgetDriftLevelWire) -> String { switch level { case .green: "checkmark.circle.fill"; case .yellow: "exclamationmark.circle.fill"; case .red: "exclamationmark.octagon.fill" } }

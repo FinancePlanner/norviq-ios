@@ -241,7 +241,7 @@ struct HomeScreen: View {
     TabView(selection: $selectedTab) {
       ForEach(AppTab.allCases, id: \.self) { tab in
         Tab(value: tab) {
-          root(for: tab).qEntryPoint()
+          root(for: tab).qEntryPoint().vigilScrollEdges()
         } label: {
           Label { Text(tab.title) } icon: { Image(systemName: tab.systemImage) }
         }

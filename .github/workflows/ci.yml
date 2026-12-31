@@ -283,6 +283,7 @@ jobs:
             -only-testing:financeplanTests/BillingPurchaseTests \
             -only-testing:financeplanTests/TaxFilingPackViewModelTests \
             -only-testing:financeplanTests/BudgetCurrencyTests \
+            -only-testing:financeplanTests/BudgetDriftViewModelTests \
             -only-testing:financeplanTests/ReceiptBatchImportViewModelTests \
             -only-testing:financeplanTests/ReceiptCaptureModelTests \
             -only-testing:financeplanTests/ScanLaunchCoordinatorTests \

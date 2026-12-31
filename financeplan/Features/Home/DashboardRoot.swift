@@ -88,6 +88,7 @@ struct DashboardRoot: View {
       }
       .vigilScreenBackground()
       .navigationTitle(greetingText)
+      .collapsedDisplayTitle(greetingText)
       .navigationBarTitleDisplayMode(.large)
       .qScope(.home)
       .toolsDestinations()

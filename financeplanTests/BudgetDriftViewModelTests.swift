@@ -1,3 +1,4 @@
+import Foundation
 import StockPlanShared
 import Testing
 @testable import financeplan
@@ -44,5 +45,36 @@ struct BudgetDriftViewModelTests {
     #expect(parameters["totalThreshold"] as? Double == 8)
     #expect(parameters["alertsEnabled"] as? Bool == false)
     #expect(parameters["alertOnUnbudgeted"] as? Bool == true)
+  }
+
+  @Test("Months within plan read as one sentence", arguments: [
+    (5, 5, "Within plan in 5 of 5 months"),
+    (0, 3, "Within plan in 0 of 3 months"),
+    (1, 1, "Within plan in 1 of 1 month"),
+    (0, 1, "Within plan in 0 of 1 month")
+  ])
+  func planMonthsSentence(compliant: Int, evaluated: Int, expected: String) {
+    #expect(BudgetDriftDashboardCard.planMonthsText(Self.discipline(compliant, of: evaluated)) == expected)
+  }
+
+  @Test("No sentence before the first month has finished")
+  func planMonthsHiddenWithoutFinishedMonths() {
+    #expect(BudgetDriftDashboardCard.planMonthsText(Self.discipline(0, of: 0)) == nil)
+  }
+
+  @Test("The sentence is translated", arguments: [
+    ("Within plan in %lld of 1 month", "Dentro do plano em %lld de 1 mês"),
+    ("Within plan in %lld of %lld months", "Dentro do plano em %1$lld de %2$lld meses")
+  ])
+  func planMonthsInPortuguese(key: String, expected: String) throws {
+    let path = try #require(Bundle.main.path(forResource: "pt-PT", ofType: "lproj"))
+    let bundle = try #require(Bundle(path: path))
+    #expect(bundle.localizedString(forKey: key, value: nil, table: nil) == expected)
+  }
+
+  private static func discipline(_ compliant: Int, of evaluated: Int) -> BudgetDisciplineSummaryWire {
+    BudgetDisciplineSummaryWire(
+      currentScore: 80, completedMonthStreak: 1, compliantMonths: compliant, evaluatedMonths: evaluated, months: []
+    )
   }
 }
