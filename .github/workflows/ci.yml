@@ -260,6 +260,9 @@ jobs:
             -only-testing:financeplanTests/DisplayFontTests \
             -only-testing:financeplanTests/CanonicalTextTests \
             -only-testing:financeplanTests/MoneyFormatterTests \
+            -only-testing:financeplanTests/HomeMoneyFormatTests \
+            -only-testing:financeplanTests/GrowScreenTests \
+            -only-testing:financeplanTests/CryptoMarketsViewModelTests \
             -only-testing:financeplanTests/PortfolioHeroModelTests \
             -only-testing:financeplanTests/MetricTileTests \
             -only-testing:financeplanTests/ChartRangeTests \

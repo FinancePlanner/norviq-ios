@@ -17,7 +17,7 @@ struct AdvancedReportingScreen: View {
           watch: .reports,
           title: "Reporting Center"
         )
-        .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
+        .vigilHeaderRowInsets()
         .listRowBackground(Color.clear)
       }
 
