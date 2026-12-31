@@ -39,7 +39,7 @@ final class SourceFooterTests: XCTestCase {
 
   func testEveryKnownCadenceHasALabel() {
     let labels: [DataCadence: String] = [
-      .intraday: "Intraday", .daily: "Daily", .twiceMonthly: "Twice a month",
+      .intraday: "May be delayed", .daily: "Daily", .twiceMonthly: "Twice a month",
       .monthly: "Monthly", .quarterly: "Quarterly", .fixed: "Fixed"
     ]
     for (cadence, label) in labels {
@@ -180,7 +180,7 @@ final class SourceFooterTests: XCTestCase {
       JSONSerialization.jsonObject(with: Data(contentsOf: catalog)) as? [String: Any])
     let strings = try XCTUnwrap(json["strings"] as? [String: Any])
     let expected = [
-      "Intraday": "Durante o dia", "Daily": "Diário", "Twice a month": "Duas vezes por mês",
+      "May be delayed": "Pode ter atraso", "Daily": "Diário", "Twice a month": "Duas vezes por mês",
       "Monthly": "Mensal", "Quarterly": "Trimestral", "Fixed": "Fixo",
       "Quarter to %@": "Trimestre até %@", "Out of date": "Desatualizado",
       // Beside "Quarterly" in the chart builder.

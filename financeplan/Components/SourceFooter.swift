@@ -65,7 +65,7 @@ struct SourceFooter: View {
 
     private static func cadenceText(_ cadence: DataCadence, locale: Locale) -> String? {
       let label: LocalizedStringResource? = switch cadence {
-      case .intraday: LocalizedStringResource("Intraday", locale: locale)
+      case .intraday: LocalizedStringResource("May be delayed", locale: locale)
       case .daily: LocalizedStringResource("Daily", locale: locale)
       case .twiceMonthly: LocalizedStringResource("Twice a month", locale: locale)
       case .monthly: LocalizedStringResource("Monthly", locale: locale)

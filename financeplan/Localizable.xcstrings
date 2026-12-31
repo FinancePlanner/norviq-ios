@@ -8815,18 +8815,18 @@
         }
       }
     },
-    "Intraday" : {
+    "May be delayed" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Intraday"
+            "value" : "May be delayed"
           }
         },
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Durante o dia"
+            "value" : "Pode ter atraso"
           }
         }
       }
