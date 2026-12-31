@@ -136,7 +136,7 @@ struct MetricTile: View {
       if let supporting = Self.supportingText(change: change, caption: caption) {
         if let change {
           Text(verbatim: supporting.text)
-            .typography(.caption)
+            .typography(.caption, weight: surface == .plain ? .semibold : nil)
             .monospacedDigit()
             .foregroundStyle(changeColor(change.tone))
             .accessibilityLabel(supporting.accessibilityLabel)

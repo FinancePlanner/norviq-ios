@@ -76,7 +76,7 @@ struct SourceFooter: View {
       return label.map { String(localized: $0) }
     }
 
-    private static func link(_ raw: String?) -> URL? {
+    static func link(_ raw: String?) -> URL? {
       guard let raw, let url = URL(string: raw), url.scheme?.lowercased() == "https",
         url.host()?.isEmpty == false
       else { return nil }

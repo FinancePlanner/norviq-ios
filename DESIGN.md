@@ -378,7 +378,7 @@ that is only read.
 - **Spacing:** padding 12 on phones, 16 from 600pt. Gap 12 inside a module; between modules 12 on
   phones, 16 wider.
 - **Type:** code mono 12 semibold with no extra letter spacing; title 15 semibold; figure label 12,
-  value 17 semibold tabular, change 12; insight 13; source line 12. Small text uses
+  value 17 semibold tabular, change 12 semibold; insight 13; source line 12. Small text uses
   `VigilSecondaryText`, never the tertiary ink.
 - **Exceptions, for modules only:** a card holds content that is not an actionable object; and the
   module code is a second uppercase style beside the overline. The code is in the system monospaced
@@ -387,13 +387,20 @@ that is only read.
   Gold is never a value.
 - **Figures:** the strip is not a row of tiles: no fill, no padding of its own, a hairline between
   values.
-- **Source line:** `SourceFooter`. Once data is on screen, this line is
+- **Source line:** `SourceFooter`, under a 1pt separator. Once data is on screen, this line is
   on screen too. Stale data shows the words "Out of date" after the date and before the cadence, both
   in the warning colour; without a date the words still show. A refresh that failed looks the same.
 - **Out of date:** the module keeps its values and shows no changes and no insight.
 - **One body:** one chart, table or list. Never a card inside a module.
-- **States:** each module handles the six states below. A failure or a retry in one module leaves
-  the others alone.
+- **States:** each module handles its own states. A failure or a retry in one module leaves the others
+  alone.
+  - Ready shows everything. Badge, insight and figures show in no other state.
+  - Loading is the body as a grey placeholder.
+  - Empty, filtered ("Nothing matches"), error and Pro say so in the middle of the body, centred.
+    Error has a warning triangle above the words and Pro a lock, both in `VigilSecondaryText`. Their
+    button is secondary, never gold.
+- **Large text:** at accessibility sizes the figures are in one column, and the code, the title and
+  the buttons each have a line of their own.
 
 ### Inputs / Fields
 

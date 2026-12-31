@@ -307,11 +307,29 @@ final class MetricTileTests: XCTestCase {
       tone: .loss
     )
     let tile = idealSize(MetricTile("Cash", value: "12", surface: .plain, change: long))
-    let drawn = idealSize(Text(verbatim: long.text).typography(.caption).monospacedDigit())
+    let drawn = idealSize(Text(verbatim: long.text).typography(.caption, weight: .semibold).monospacedDigit())
     XCTAssertEqual(tile.width, drawn.width, accuracy: 0.5)
     // Rendering cannot show what VoiceOver says.
     let text = try source("financeplan/Components/MetricTile.swift")
     XCTAssertTrue(text.contains(".accessibilityLabel(supporting.accessibilityLabel)"))
+  }
+
+  @MainActor
+  func testTheChangeIsSemiboldOnlyOnThePlainSurface() {
+    let long = DeltaText.Model(
+      glyph: "\u{25B2}", text: "\u{25B2} +12.4% compared with the previous quarter",
+      accessibilityLabel: "up +12.4% compared with the previous quarter", tone: .gain
+    )
+    func drawn(_ weight: TypographyFontWeight?) -> CGFloat {
+      idealSize(Text(verbatim: long.text).typography(.caption, weight: weight).monospacedDigit()).width
+    }
+    XCTAssertGreaterThan(drawn(.semibold), drawn(nil) + 1)
+    XCTAssertEqual(
+      idealSize(MetricTile("Cash", value: "12", surface: .plain, change: long)).width, drawn(.semibold), accuracy: 0.5
+    )
+    XCTAssertEqual(
+      idealSize(MetricTile("Cash", value: "12", change: long)).width, drawn(nil) + 2 * AppTheme.Spacing.md, accuracy: 0.5
+    )
   }
 
   func testCaptionColourFollowsTheSurface() throws {
