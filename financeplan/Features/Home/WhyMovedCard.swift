@@ -94,7 +94,7 @@ struct WhyMovedCard: View {
   }
 
   private func sentimentSourceLine(_ source: WhyMovedSentimentSource) -> String {
-    var line = "\(source.postsAnalyzed) X posts across \(source.symbolsCovered) holdings"
+    var line = "\(RetailSentimentDisplay.postLabel(source.postsAnalyzed)) across \(source.symbolsCovered) holdings"
     if let raw = source.lastPostAt, let posted = MacroNewsDateFormatting.parse(raw) {
       let formatter = RelativeDateTimeFormatter()
       formatter.unitsStyle = .abbreviated
