@@ -376,7 +376,8 @@ final class BillingManager {
     isPurchasing = true
     errorMessage = nil
     clearRestoreStatus()
-    defer { isPurchasing = false }
+    // Later, it may be the next user's purchase that is under way.
+    defer { if started == clears { isPurchasing = false } }
 
     do {
       let result = try await Purchases.shared.purchase(package: selectedPackage)
@@ -384,8 +385,9 @@ final class BillingManager {
       PostHogSDK.shared.capture("subscription_purchased", properties: [
         "product_id": selectedPackage.storeProduct.productIdentifier,
       ])
-      // The buyer signed out meanwhile. RevenueCat keeps the purchase on their
-      // account, and their next sign-in brings it to the backend.
+      // The buyer signed out meanwhile, and nothing is applied to whoever is
+      // here now. The backend learns of the purchase from RevenueCat's webhook,
+      // or if the buyer signs in again before the app is closed.
       guard started == clears else { return false }
 
       // The charge has gone through. Optimistically unlock from the RevenueCat entitlement so the
@@ -448,9 +450,10 @@ final class BillingManager {
   /// the backend grants the pack from RevenueCat's webhook, so callers reload
   /// the filing preview afterwards instead of reading a local flag.
   func purchaseTaxPack(_ package: Package) async -> Bool {
+    let started = clears
     isPurchasing = true
     errorMessage = nil
-    defer { isPurchasing = false }
+    defer { if started == clears { isPurchasing = false } }
     do {
       let result = try await Purchases.shared.purchase(package: package)
       guard !result.userCancelled else { return false }
@@ -459,6 +462,7 @@ final class BillingManager {
       ])
       return true
     } catch {
+      guard started == clears else { return false }
       errorMessage = error.localizedDescription
       return false
     }
@@ -482,7 +486,7 @@ final class BillingManager {
     isRestoring = true
     errorMessage = nil
     clearRestoreStatus()
-    defer { isRestoring = false }
+    defer { if started == clears { isRestoring = false } }
 
     do {
       _ = try await Purchases.shared.restorePurchases()
@@ -536,6 +540,9 @@ final class BillingManager {
     selectedProductID = Constants.annualProductID
     hasUserSelectedProduct = false
     configuredUserID = nil
+    errorMessage = nil
+    isPurchasing = false
+    isRestoring = false
     clearRestoreStatus()
     UserDefaults.standard.removeObject(forKey: Keys.entitlementLevel)
     UserDefaults.standard.removeObject(forKey: Keys.isPro)

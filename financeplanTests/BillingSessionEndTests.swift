@@ -104,6 +104,19 @@ final class BillingSessionEndTests: XCTestCase {
     XCTAssertNil(billing.errorMessage)
   }
 
+  func testTheNextUserStartsWithNoErrorAndNothingUnderWay() throws {
+    let billing = try makeBilling()
+    billing.errorMessage = "The purchase failed."
+    billing.isPurchasing = true
+    billing.isRestoring = true
+
+    billing.clearCache()
+
+    XCTAssertNil(billing.errorMessage)
+    XCTAssertFalse(billing.isPurchasing)
+    XCTAssertFalse(billing.isRestoring)
+  }
+
   func testAnErrorAfterTheSessionEndedIsNotShown() async throws {
     let billing = try makeBilling()
     let refresh = Task { await billing.refreshBillingContext() }
