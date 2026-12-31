@@ -710,6 +710,25 @@ final class BillingPurchaseTests: XCTestCase {
     XCTAssertEqual(revenueCat.calls, ["logIn USER-2", "logIn USER-3", "purchase USER-3"])
   }
 
+  /// The user is still the same, and may have left the paywall.
+  func testALateLoginStartsNoPayment() async {
+    let billing = makeBillingOnPaywall(loginTimeLimit: .milliseconds(100))
+    switchUser(billing)
+    revenueCat.holdsLogIn = true
+    let bought = await billing.purchaseSelectedPackage()
+    XCTAssertFalse(bought)
+
+    revenueCat.holdsLogIn = false
+    await wait { revenueCat.appUserID == "USER-2" }
+    try? await Task.sleep(for: .milliseconds(50))
+    XCTAssertEqual(revenueCat.calls, ["logIn USER-2"])
+    XCTAssertFalse(billing.isPro)
+
+    let boughtNow = await billing.purchaseSelectedPackage()
+    XCTAssertTrue(boughtNow)
+    XCTAssertEqual(revenueCat.calls, ["logIn USER-2", "purchase USER-2"])
+  }
+
   func testAPaymentHasNoTimeLimit() async {
     let billing = makeBillingOnPaywall(loginTimeLimit: .milliseconds(50))
     revenueCat.holdsPurchase = true
