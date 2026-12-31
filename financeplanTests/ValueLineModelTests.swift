@@ -122,23 +122,103 @@ final class ValueLineModelTests: XCTestCase {
     return { ($0 as NSString).size(withAttributes: [.font: font]).width }
   }
 
+  private let textSizes: [UIContentSizeCategory] = [.large, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge]
+
+  /// The plot of a 375 point phone: less the page's and the card's padding, and
+  /// a money column as wide as `money`.
+  private func narrowPlot(beside money: String, size: UIContentSizeCategory) -> CGFloat {
+    375 - 64 - textWidth(size)(money) - 8
+  }
+
+  private func assertApart(
+    _ labels: [ValueLineModel.AxisLabel], plot: CGFloat, _ message: String,
+    file: StaticString = #filePath, line: UInt = #line
+  ) {
+    for label in labels {
+      XCTAssertGreaterThanOrEqual(label.span.lowerBound, 0, message, file: file, line: line)
+      XCTAssertLessThanOrEqual(label.span.upperBound, plot, message, file: file, line: line)
+    }
+    for (left, right) in zip(labels, labels.dropFirst()) {
+      XCTAssertGreaterThanOrEqual(
+        right.span.lowerBound - left.span.upperBound, 12, message, file: file, line: line)
+    }
+  }
+
   func testDateLabelsNeverOverlapOnANarrowPhone() {
-    let model = ValueLineModel(points: series([("2025-12-30", 17_000), ("2026-06-30", 18_000), ("2026-12-30", 19_000)]))
-    let sizes: [UIContentSizeCategory] = [
-      .large, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge
-    ]
+    let lines = [("2025-12-30", "2026-12-30"), ("2025-11-20", "2026-03-01"), ("2021-12-30", "2026-12-30")]
     for locale in [unitedStates, Locale(identifier: "pt_PT")] {
-      for size in sizes {
-        let width = textWidth(size)
-        // 375 points less the page's and the card's padding, and the money axis.
-        let money = width(model.axisMoney(18_500, currencyCode: "USD", locale: locale))
-        let plot = 375 - 64 - money - 8
-        let labels = model.axisLabels(plotWidth: plot, locale: locale, width: width)
-        XCTAssertEqual(labels.first?.date, model.axisDates.first, "\(locale.identifier) \(size.rawValue)")
-        XCTAssertEqual(labels.last?.date, model.axisDates.last, "\(locale.identifier) \(size.rawValue)")
-        for (left, right) in zip(labels, labels.dropFirst()) {
-          XCTAssertLessThan(left.span.upperBound, right.span.lowerBound, "\(locale.identifier) \(size.rawValue)")
+      for size in textSizes {
+        for amount in [18_500.0, 1_000_500] {
+          let money = MoneyFormatter.whole(amount, currencyCode: "EUR", locale: locale)
+          let plot = narrowPlot(beside: money, size: size)
+          for (first, last) in lines {
+            let model = ValueLineModel(points: series([(first, 1), ("2026-01-15", 2), (last, 3)]))
+            let labels = model.axisLabels(plotWidth: plot, locale: locale, width: textWidth(size))
+            let message = "\(locale.identifier) \(size.rawValue) \(money) from \(first)"
+            XCTAssertEqual(labels.last?.date, model.axisDates.last, message)
+            XCTAssertEqual(labels.last?.edge, .trailing, message)
+            assertApart(labels, plot: plot, message)
+          }
         }
+      }
+    }
+  }
+
+  func testEndsThatDoNotFitLoseTheYearWhileTheLineStaysUnambiguous() {
+    let model = ValueLineModel(points: series([("2025-11-20", 1), ("2026-01-15", 2), ("2026-03-01", 3)]))
+    for locale in [unitedStates, Locale(identifier: "pt_PT")] {
+      // Room for both dates with their years, but not for the gap between them.
+      let width = textWidth(.extraExtraExtraLarge)
+      let plot = model.axisDates.map { width(model.axisLabel(for: $0, locale: locale)) }
+      let labels = model.axisLabels(
+        plotWidth: (plot.first ?? 0) + (plot.last ?? 0) + 20, locale: locale, width: width)
+
+      XCTAssertEqual(labels.first?.date, model.axisDates.first, locale.identifier)
+      XCTAssertEqual(labels.first?.text, ValueLineModel.dayLabel(day("2025-11-20"), locale: locale))
+      XCTAssertEqual(labels.last?.text, ValueLineModel.dayLabel(day("2026-03-01"), locale: locale))
+    }
+  }
+
+  func testTheFirstEndGoesWhenTheYearCannot() {
+    let model = ValueLineModel(points: series([("2025-12-30", 1), ("2026-06-30", 2), ("2026-12-30", 3)]))
+    let labels = model.axisLabels(plotWidth: 200, locale: unitedStates) { $0.contains("2025") ? 150 : ($0.contains("2026") ? 60 : 40) }
+
+    XCTAssertEqual(labels.map(\.text), ["Jun 30", "Dec 30, 2026"])
+    XCTAssertEqual(labels.map(\.edge), [.center, .trailing])
+  }
+
+  func testALineLongerThanAYearDatesItsMiddleWithTheYear() {
+    let model = ValueLineModel(points: series([("2021-12-30", 1), ("2024-06-30", 2), ("2026-12-30", 3)]))
+
+    XCTAssertEqual(
+      model.axisDates.map { model.axisLabel(for: $0, locale: unitedStates) },
+      ["Dec 30, 2021", "Jun 30, 2024", "Dec 30, 2026"])
+  }
+
+  func testASpanOfAlmostNothingIsAFlatLine() {
+    continueAfterFailure = false
+    let flat = ValueLineModel(points: series([("2026-12-01", 18_153.92), ("2026-12-02", 18_153.92)]))
+    // The first is what a sum of the same money can differ by after rounding.
+    for other in [18_153.920_000_001, 18_153.92.nextUp] {
+      let model = ValueLineModel(points: series([("2026-12-01", 18_153.92), ("2026-12-02", other)]))
+      XCTAssertEqual(model.domain.lowerBound, flat.domain.lowerBound, accuracy: 0.001)
+      XCTAssertEqual(model.domain.upperBound, flat.domain.upperBound, accuracy: 0.001)
+      XCTAssertEqual(model.ticks, flat.ticks)
+    }
+  }
+
+  func testTheCalloutStaysInThePlotAndOffItsPoint() {
+    let width = textWidth(.extraExtraExtraLarge)
+    let size = CGSize(width: width("Dec 30, 2025") + 8, height: 52)
+    let plot = CGSize(width: 190, height: 150)
+
+    for x in stride(from: CGFloat(0), through: plot.width, by: 5) {
+      for y in stride(from: CGFloat(0), through: plot.height, by: 5) {
+        let point = CGPoint(x: x, y: y)
+        let origin = ValueLineModel.calloutOrigin(size: size, point: point, plot: plot, leads: x > plot.width / 2)
+        let callout = CGRect(origin: origin, size: size)
+        XCTAssertTrue(CGRect(origin: .zero, size: plot).contains(callout), "outside at \(point): \(callout)")
+        XCTAssertFalse(callout.insetBy(dx: -4, dy: -4).contains(point), "over the point \(point): \(callout)")
       }
     }
   }
@@ -151,7 +231,9 @@ final class ValueLineModelTests: XCTestCase {
     XCTAssertEqual(model.axisLabels(plotWidth: 300, locale: unitedStates, width: tenEach).count, 2)
     let even = ValueLineModel(points: series([("2026-12-01", 1), ("2026-12-15", 2), ("2026-12-30", 3)]))
     XCTAssertEqual(even.axisLabels(plotWidth: 300, locale: unitedStates, width: tenEach).count, 3)
-    XCTAssertEqual(even.axisLabels(plotWidth: 100, locale: unitedStates, width: tenEach).count, 2)
+    XCTAssertEqual(even.axisLabels(plotWidth: 120, locale: unitedStates, width: tenEach).count, 2)
+    XCTAssertEqual(
+      even.axisLabels(plotWidth: 100, locale: unitedStates, width: tenEach).map(\.date), [day("2026-12-30")])
     XCTAssertEqual(even.axisLabels(plotWidth: nil, locale: unitedStates, width: tenEach).count, 2)
   }
 
@@ -211,6 +293,12 @@ final class ValueLineModelTests: XCTestCase {
     XCTAssertEqual(moneyAxis(101, 103).labels, ["$101.00", "$101.50", "$102.00", "$102.50", "$103.00"])
     XCTAssertEqual(
       moneyAxis(17_000, 19_000, currency: nil).labels.first, "17K\u{00A0}\u{2014}")
+  }
+
+  func testACurrencyWithoutDecimalsStillWritesAStepBelowOne() {
+    XCTAssertEqual(
+      moneyAxis(101, 103, currency: "JPY").labels,
+      ["\u{00A5}101.0", "\u{00A5}101.5", "\u{00A5}102.0", "\u{00A5}102.5", "\u{00A5}103.0"])
   }
 
   func testAxisStepsAreOneTwoOrFiveTimesATenAndGiveFourToSixLines() {

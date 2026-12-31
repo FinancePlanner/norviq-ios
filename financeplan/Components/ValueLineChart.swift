@@ -26,7 +26,13 @@ struct ValueLineModel: Equatable {
   private static let padding = 0.08
   private static let oneDay: TimeInterval = 86_400
   private static let sweepTicks = 12
-  private static let labelGap: CGFloat = 6
+  private static let labelGap: CGFloat = 12
+  /// How far Charts moves the two end labels in from their dates.
+  private static let endInset: CGFloat = 4
+  /// A span smaller than this share of its values is rounding, not movement.
+  private static let flat = 1e-9
+  /// Room between the callout and its point.
+  private static let dotClearance: CGFloat = 6
   /// Room the time axis leaves at both ends of the plot, so no dot is cut off.
   static let plotPadding: CGFloat = AppTheme.Spacing.xs
 
@@ -36,7 +42,8 @@ struct ValueLineModel: Equatable {
     let high = values.max() ?? 1
     // A flat line has no span to take a share of, so its value gives the room.
     let span = high - low
-    let pad = span > 0 ? span * Self.padding : (high != 0 ? abs(high) * Self.padding : 1)
+    let moves = span > max(abs(low), abs(high)) * Self.flat
+    let pad = moves ? span * Self.padding : (high != 0 ? abs(high) * Self.padding : 1)
     // Money that was never below zero gets no axis below zero.
     let bottom = low >= 0 ? max(0, low - pad) : low - pad
     let domain = bottom...(high + pad)
@@ -102,38 +109,76 @@ struct ValueLineModel: Equatable {
     points.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) }
   }
 
-  /// A date as the time axis writes it. Only the ends say the year.
+  /// A date as the time axis writes it. The ends say the year when the line
+  /// crosses New Year, and the middle too once the line is longer than a year.
   func axisLabel(for date: Date, locale: Locale) -> String {
-    date == points.first?.date || date == points.last?.date
+    let isEnd = date == points.first?.date || date == points.last?.date
+    return isEnd || yearAfterFirst.map { lastDay > $0 } == true
       ? label(for: date, locale: locale)
       : Self.dayLabel(date, locale: locale)
   }
 
+  /// The same day a year after the line starts.
+  private var yearAfterFirst: Date? {
+    let calendar = PortfolioHeroModel.utcCalendar
+    return points.first.flatMap { calendar.date(byAdding: .year, value: 1, to: calendar.startOfDay(for: $0.date)) }
+  }
+
+  private var lastDay: Date {
+    PortfolioHeroModel.utcCalendar.startOfDay(for: points.last?.date ?? .now)
+  }
+
+  /// Which side of its date a label is written from.
+  enum LabelEdge { case leading, center, trailing }
+
   struct AxisLabel: Equatable {
     let date: Date
     let text: String
+    let edge: LabelEdge
     /// Where it lies across the plot.
     let span: ClosedRange<CGFloat>
   }
 
-  /// The dates to write under a plot of this width. The ends start and stop with
-  /// the line; the middle one goes when it would touch either, or while the
-  /// width is not known yet.
+  /// The dates to write under a plot of this width, never closer than the gap.
+  /// The middle one goes first. Ends that still touch lose the year while no day
+  /// of the line comes twice, and otherwise the first end goes. While the width
+  /// is not known yet, only the ends.
   func axisLabels(plotWidth: CGFloat?, locale: Locale, width: (String) -> CGFloat) -> [AxisLabel] {
     let dates = axisDates
-    let plot = plotWidth ?? 0
-    let labels = dates.enumerated().map { index, date in
-      let text = axisLabel(for: date, locale: locale)
+    func label(_ index: Int, _ text: String) -> AxisLabel {
+      let edge: LabelEdge = index == 0 ? .leading : (index == dates.count - 1 ? .trailing : .center)
       let size = width(text)
-      let centre = Self.plotPadding + CGFloat(fraction(of: date)) * max(plot - 2 * Self.plotPadding, 0)
-      let start = index == 0 ? centre : (index == dates.count - 1 ? centre - size : centre - size / 2)
-      return AxisLabel(date: date, text: text, span: start...(start + size))
+      let plot = max((plotWidth ?? 0) - 2 * Self.plotPadding, 0)
+      let centre = Self.plotPadding + CGFloat(fraction(of: dates[index])) * plot
+      let start: CGFloat = switch edge {
+      case .leading: centre + Self.endInset
+      case .center: centre - size / 2
+      case .trailing: centre - Self.endInset - size
+      }
+      return AxisLabel(date: dates[index], text: text, edge: edge, span: start...(start + size))
     }
-    guard labels.count == 3 else { return labels }
-    let fits = plotWidth != nil
-      && labels[0].span.upperBound + Self.labelGap < labels[1].span.lowerBound
-      && labels[1].span.upperBound + Self.labelGap < labels[2].span.lowerBound
-    return fits ? labels : [labels[0], labels[2]]
+    func apart(_ left: AxisLabel, _ right: AxisLabel) -> Bool {
+      right.span.lowerBound - left.span.upperBound >= Self.labelGap
+    }
+
+    var labels = dates.indices.map { label($0, axisLabel(for: dates[$0], locale: locale)) }
+    guard labels.count > 1 else { return labels }
+    guard plotWidth != nil else { return [labels[0], labels[labels.count - 1]] }
+    var endsFit = apart(labels[0], labels[labels.count - 1])
+    if !endsFit, let yearAfterFirst, lastDay < yearAfterFirst {
+      for index in [0, labels.count - 1] {
+        labels[index] = label(index, Self.dayLabel(dates[index], locale: locale))
+      }
+      endsFit = apart(labels[0], labels[labels.count - 1])
+    }
+    if labels.count == 3 {
+      // With the first end gone, the middle one must still start inside the plot.
+      let clearOnTheLeft = endsFit ? apart(labels[0], labels[1]) : labels[1].span.lowerBound >= 0
+      let fits = apart(labels[1], labels[2]) && clearOnTheLeft
+      if !fits { labels.remove(at: 1) }
+    }
+    if !endsFit { labels.removeFirst() }
+    return labels
   }
 
   /// How far along the time axis a date lies, from 0 to 1.
@@ -145,6 +190,17 @@ struct ValueLineModel: Equatable {
   /// Whether a day's callout goes before its rule: the side with more room.
   func calloutLeads(_ date: Date) -> Bool {
     fraction(of: date) > 0.5
+  }
+
+  /// Where the callout goes, from the plot's top left corner: at the top, on the
+  /// asked side of the point. Without room there it moves inward, and drops to
+  /// the bottom when that would put it over the point.
+  static func calloutOrigin(size: CGSize, point: CGPoint, plot: CGSize, leads: Bool) -> CGPoint {
+    let preferred = leads ? point.x - AppTheme.Spacing.sm - size.width : point.x + AppTheme.Spacing.sm
+    let x = min(max(preferred, 0), max(plot.width - size.width, 0))
+    let besideThePoint = point.x < x - dotClearance || point.x > x + size.width + dotClearance
+    let belowIt = point.y > size.height + dotClearance
+    return CGPoint(x: x, y: besideThePoint || belowIt ? 0 : max(plot.height - size.height, 0))
   }
 
   /// Changes about a dozen times from one end of the line to the other, for the
@@ -181,12 +237,22 @@ struct ValueLineModel: Equatable {
     if largest >= 1_000, ticks.allSatisfy(Self.isExactInCompact) {
       return MoneyFormatter.compact(value, currencyCode: currencyCode, locale: locale)
     }
-    switch Self.decimals(of: step) {
-    case 0: return MoneyFormatter.whole(value, currencyCode: currencyCode, locale: locale)
-    case 1, 2: return MoneyFormatter.string(value, currencyCode: currencyCode, locale: locale)
-    case let digits:
-      return MoneyFormatter.precise(value, currencyCode: currencyCode, fractionDigits: digits, locale: locale)
+    let digits = Self.decimals(of: step)
+    guard digits > 0 else {
+      return MoneyFormatter.whole(value, currencyCode: currencyCode, locale: locale)
     }
+    // At least the currency's own decimals, which the yen has none of.
+    return MoneyFormatter.precise(
+      value, currencyCode: currencyCode,
+      fractionDigits: max(digits, Self.currencyDecimals(currencyCode)), locale: locale)
+  }
+
+  private static func currencyDecimals(_ currencyCode: String?) -> Int {
+    guard let code = MoneyFormatter.resolvedCode(currencyCode) else { return 2 }
+    let formatter = NumberFormatter()
+    formatter.numberStyle = .currency
+    formatter.currencyCode = code
+    return formatter.maximumFractionDigits
   }
 
   /// Compact money keeps two decimals of its unit.
@@ -211,6 +277,7 @@ struct ValueLineChart: View {
 
   @State private var selectedDate: Date?
   @State private var plotWidth: CGFloat?
+  @State private var calloutSize = CGSize.zero
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -262,16 +329,8 @@ struct ValueLineChart: View {
         dot(last)
       }
       if let selected {
-        // Beside the rule, never over the day it names.
         RuleMark(x: .value("Date", selected.date))
           .foregroundStyle(AppTheme.Colors.secondaryText.opacity(0.5))
-          .annotation(
-            position: model.calloutLeads(selected.date) ? .leading : .trailing,
-            alignment: .top, spacing: AppTheme.Spacing.sm,
-            overflowResolution: .init(x: .disabled, y: .disabled)
-          ) {
-            callout(selected, locale: locale)
-          }
         dot(selected)
       }
     }
@@ -279,7 +338,7 @@ struct ValueLineChart: View {
     .chartYScale(domain: model.domain)
     .chartXAxis { timeAxis(locale: locale) }
     .chartYAxis { valueAxis(locale: locale) }
-    .chartOverlay { proxy in dragArea(proxy) }
+    .chartOverlay { proxy in dragArea(proxy, locale: locale) }
     .sensoryFeedback(.selection, trigger: selected.map(model.hapticBucket(for:))) { _, new in new != nil }
     // A new range replaces the line at once when motion is reduced.
     .transaction { transaction in
@@ -298,18 +357,23 @@ struct ValueLineChart: View {
     let labels = model.axisLabels(plotWidth: plotWidth, locale: locale) { text in
       (text as NSString).size(withAttributes: [.font: font]).width
     }
-    let first = labels.first?.date
-    let last = labels.last?.date
     return AxisMarks(values: labels.map(\.date)) { value in
-      if let date = value.as(Date.self), let label = labels.first(where: { $0.date == date }) {
+      // By position: the date that comes back need not equal the one given.
+      if labels.indices.contains(value.index) {
+        let label = labels[value.index]
         // The end labels sit inside the plot so neither is cut off.
-        AxisValueLabel(
-          anchor: date == first ? .topLeading : date == last ? .topTrailing : .top,
-          collisionResolution: .disabled
-        ) {
+        AxisValueLabel(anchor: anchor(label.edge), collisionResolution: .disabled) {
           axisText(label.text)
         }
       }
+    }
+  }
+
+  private func anchor(_ edge: ValueLineModel.LabelEdge) -> UnitPoint {
+    switch edge {
+    case .leading: .topLeading
+    case .center: .top
+    case .trailing: .topTrailing
     }
   }
 
@@ -326,15 +390,29 @@ struct ValueLineChart: View {
 
   /// Picks a day by touch. Not `chartXSelection`: its gesture also takes the
   /// swipes that should scroll the page.
-  private func dragArea(_ proxy: ChartProxy) -> some View {
+  private func dragArea(_ proxy: ChartProxy, locale: Locale) -> some View {
     GeometryReader { geometry in
       let plot = proxy.plotFrame.map { geometry[$0] }
-      ScrubArea { x in
-        guard let x, let plot else {
-          selectedDate = nil
-          return
+      ZStack(alignment: .topLeading) {
+        ScrubArea { x in
+          guard let x, let plot else {
+            selectedDate = nil
+            return
+          }
+          selectedDate = proxy.value(atX: x - plot.minX)
         }
-        selectedDate = proxy.value(atX: x - plot.minX)
+        if let selected, let plot,
+           let x = proxy.position(forX: selected.date), let y = proxy.position(forY: selected.value) {
+          let origin = ValueLineModel.calloutOrigin(
+            size: calloutSize, point: CGPoint(x: x, y: y), plot: plot.size,
+            leads: model.calloutLeads(selected.date))
+          callout(selected, locale: locale)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { calloutSize = $0 }
+            // Not before its size is known: it would show in the wrong place.
+            .opacity(calloutSize == .zero ? 0 : 1)
+            .offset(x: plot.minX + origin.x, y: plot.minY + origin.y)
+            .allowsHitTesting(false)
+        }
       }
       .onChange(of: plot?.width, initial: true) { plotWidth = plot?.width }
     }
