@@ -84,6 +84,8 @@ final class BillingManager {
   private var confirmedPurchases = 0
   /// How long a payment or a restore waits for RevenueCat's login.
   private let loginTimeLimit: Duration
+  /// In seconds, before the first retry of a sync. It doubles each time.
+  private let syncRetryDelay: Double
   private let now: @MainActor () -> Date
   /// The last of the logins, purchases and restores (see `inRevenueCatTurn`).
   private var lastRevenueCatTurn: Task<Void, Never>?
@@ -116,6 +118,7 @@ final class BillingManager {
     appleSubscriptionManagementOpener: @escaping AppleSubscriptionManagementOpener = BillingManager.defaultAppleSubscriptionManagementOpener,
     revenueCat: RevenueCatClient = LiveRevenueCatClient(),
     loginTimeLimit: Duration = .seconds(15),
+    syncRetryDelay: Double = 0.5,
     now: @escaping @MainActor () -> Date = { Date() }
   ) {
     self.environmentManager = environmentManager
@@ -127,6 +130,7 @@ final class BillingManager {
     self.appleSubscriptionManagementOpener = appleSubscriptionManagementOpener
     self.revenueCat = revenueCat
     self.loginTimeLimit = loginTimeLimit
+    self.syncRetryDelay = syncRetryDelay
     self.now = now
     self.uiTestBillingTier = Self.normalizedUITestBillingTier()
     loadCachedEntitlement()
@@ -886,7 +890,7 @@ final class BillingManager {
         attempt += 1
         if attempt >= maxAttempts { throw error }
         // 0.5s, 1s, 2s … bounded exponential backoff.
-        let seconds = 0.5 * pow(2.0, Double(attempt - 1))
+        let seconds = syncRetryDelay * pow(2.0, Double(attempt - 1))
         try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
       }
     }

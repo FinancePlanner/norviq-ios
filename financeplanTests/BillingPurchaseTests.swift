@@ -147,6 +147,9 @@ final class BillingPurchaseTests: XCTestCase {
   override func setUp() async throws {
     // These purchases are not to be counted.
     PostHogSDK.shared.close()
+    // The app that hosts the tests finds nobody signed in at its launch, and clears what is stored
+    // about billing. That must not happen during a test.
+    for _ in 0..<500 where SignInCounter.shared.current == 0 { try await Task.sleep(for: .milliseconds(10)) }
     let suite = "BillingPurchaseTests"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     defaults.removePersistentDomain(forName: suite)
@@ -175,6 +178,7 @@ final class BillingPurchaseTests: XCTestCase {
       revenueCatAPIKeyProvider: { "test-key" },
       revenueCat: revenueCat,
       loginTimeLimit: loginTimeLimit,
+      syncRetryDelay: 0.01,
       now: { [weak self] in self?.now ?? Date() }
     )
   }
