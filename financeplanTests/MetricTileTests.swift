@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import financeplan
 
@@ -69,6 +70,96 @@ final class MetricTileTests: XCTestCase {
     XCTAssertTrue(text.contains("case .compact: .numeric"))
     XCTAssertTrue(text.contains("case .regular: .metricNumber"))
     XCTAssertTrue(text.contains("maxHeight: .infinity"))
+  }
+
+  // MARK: - Surface and change
+
+  private let change = DeltaText.Model(
+    glyph: "\u{25B2}",
+    text: "\u{25B2} +1.2% vs Q2",
+    accessibilityLabel: "up +1.2% vs Q2",
+    tone: .gain
+  )
+
+  @MainActor
+  func testDefaultSurfaceIsRaised() {
+    XCTAssertEqual(MetricTile("Cash", value: "12").surface, .raised)
+  }
+
+  func testChangeReplacesCaption() {
+    let expected = MetricTile.SupportingText(text: change.text, accessibilityLabel: change.accessibilityLabel)
+    XCTAssertEqual(MetricTile.supportingText(change: change, caption: "of 40"), expected)
+    XCTAssertEqual(MetricTile.supportingText(change: change, caption: nil), expected)
+    XCTAssertEqual(
+      MetricTile.supportingText(change: nil, caption: "of 40"),
+      MetricTile.SupportingText(text: "of 40", accessibilityLabel: "of 40")
+    )
+    XCTAssertNil(MetricTile.supportingText(change: nil, caption: nil))
+  }
+
+  @MainActor
+  private func idealSize(_ view: some View) -> CGSize {
+    UIHostingController(rootView: view.fixedSize())
+      .sizeThatFits(in: CGSize(width: 1000, height: 1000))
+  }
+
+  /// The bare texts of a tile, to measure what a surface adds around them.
+  @MainActor
+  private func bareFigures(label: Typography, weight: TypographyFontWeight?) -> some View {
+    VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
+      Text(verbatim: "Average per position").typography(label)
+      Text(verbatim: "12").typography(.numeric, weight: weight).monospacedDigit()
+    }
+  }
+
+  @MainActor
+  func testPlainSurfaceHasNoPadding() {
+    let raised = idealSize(MetricTile("Average per position", value: "12", valueStyle: .compact))
+    let raisedTexts = idealSize(bareFigures(label: .label, weight: nil))
+    let plain = idealSize(MetricTile("Average per position", value: "12", surface: .plain))
+    let plainTexts = idealSize(bareFigures(label: .caption, weight: .semibold))
+    let padding = 2 * AppTheme.Spacing.md
+
+    XCTAssertEqual(raised.width, raisedTexts.width + padding, accuracy: 1)
+    XCTAssertEqual(raised.height, raisedTexts.height + padding, accuracy: 1)
+    XCTAssertEqual(plain.width, plainTexts.width, accuracy: 1)
+    XCTAssertEqual(plain.height, plainTexts.height, accuracy: 1)
+  }
+
+  @MainActor
+  private func alphaAtTrailingEdge(_ tile: MetricTile) throws -> UInt8 {
+    let renderer = ImageRenderer(content: tile.frame(width: 160).fixedSize(horizontal: false, vertical: true))
+    let image = try XCTUnwrap(renderer.cgImage)
+    let pixel = try XCTUnwrap(image.cropping(to: CGRect(x: image.width - 3, y: image.height / 2, width: 1, height: 1)))
+    var rgba = [UInt8](repeating: 0, count: 4)
+    try rgba.withUnsafeMutableBytes { buffer in
+      let context = try XCTUnwrap(CGContext(
+        data: buffer.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+        space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+      ))
+      context.draw(pixel, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+    }
+    return rgba[3]
+  }
+
+  @MainActor
+  func testOnlyRaisedSurfaceDrawsABackground() throws {
+    XCTAssertGreaterThan(try alphaAtTrailingEdge(MetricTile("Cash", value: "12")), 0)
+    XCTAssertEqual(try alphaAtTrailingEdge(MetricTile("Cash", value: "12", surface: .plain)), 0)
+  }
+
+  @MainActor
+  func testChangeIsDrawnInsteadOfTheCaptionOnBothSurfaces() {
+    for surface in [MetricTile.Surface.raised, .plain] {
+      let bare = idealSize(MetricTile("Cash", value: "12", surface: surface))
+      let changed = idealSize(MetricTile("Cash", value: "12", surface: surface, change: change))
+      let both = idealSize(MetricTile(
+        "Cash", value: "12", caption: "A caption far wider than the change", surface: surface, change: change
+      ))
+      XCTAssertGreaterThan(changed.height, bare.height, "\(surface)")
+      XCTAssertEqual(both.width, changed.width, accuracy: 1, "\(surface)")
+      XCTAssertEqual(both.height, changed.height, accuracy: 1, "\(surface)")
+    }
   }
 
   // MARK: - String catalog
