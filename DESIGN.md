@@ -392,6 +392,8 @@ that is only read.
   in the warning colour; without a date the words still show. A refresh that failed looks the same.
 - **Out of date:** the module keeps its values and shows no changes and no insight.
 - **One body:** one chart, table or list. Never a card inside a module.
+- **Tabs and range:** the system's segmented control, directly under the title. They stay in place, and
+  work, in every state but Pro, so an empty or a failed tab is no dead end.
 - **States:** each module handles its own states. A failure or a retry in one module leaves the others
   alone.
   - Ready shows everything. Badge, insight and figures show in no other state.

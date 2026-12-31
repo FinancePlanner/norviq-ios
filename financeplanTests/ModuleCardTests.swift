@@ -68,6 +68,14 @@ final class ModuleCardTests: XCTestCase {
     }
   }
 
+  /// Else an empty or a failed tab would be a dead end.
+  func testEveryStateButProShowsTheTabs() {
+    for state in [.ready] + otherStates {
+      let isPro = if case .pro = state { true } else { false }
+      XCTAssertEqual(ModuleCard.showsTabs(state), !isPro, "\(ModulePhase(state))")
+    }
+  }
+
   func testABadgeIsNeverGreenOrRed() {
     XCTAssertEqual(RegimeBadge.color(.flat), AppTheme.Colors.flat)
     XCTAssertEqual(RegimeBadge.color(.info), AppTheme.Colors.info)
@@ -126,6 +134,45 @@ final class ModuleCardTests: XCTestCase {
   func testAModuleWithNothingOptionalHasNoGapForIt() {
     let bare = height(ModuleCard("Owners") { EmptyView() })
     XCTAssertEqual(height(card()), bare + 100 + AppTheme.Spacing.md, accuracy: 1)
+  }
+
+  /// The tabs and one gap in every state but Pro. Without tabs there is no gap:
+  /// `testAModuleWithNothingOptionalHasNoGapForIt`.
+  func testTabsAddTheirHeightAndOneGap() {
+    for state in [.ready] + otherStates {
+      let tabbed = ModuleCard("Owners", state: state, tabs: { Color.clear.frame(height: 32) }, content: {
+        Color.clear.frame(height: 100)
+      })
+      let added = ModuleCard.showsTabs(state) ? 32 + AppTheme.Spacing.md : 0
+      XCTAssertEqual(height(tabbed) - height(card(state)), added, accuracy: 0.5, "\(ModulePhase(state))")
+    }
+  }
+
+  /// Directly under the title: a finger or VoiceOver on a tab stays on it when
+  /// the figures go.
+  func testTheTabsDoNotMoveWhenTheFiguresGo() async throws {
+    func top(_ state: ModuleState) async throws -> CGFloat {
+      var top: CGFloat?
+      let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 900))
+      let view = ModuleCard(
+        "Owners", state: state, metrics: metrics(), badge: RegimeBadge("Neutral", tone: .info),
+        insight: "More funds bought.",
+        tabs: {
+          Color.clear.frame(height: 32).onGeometryChange(for: CGFloat.self) { $0.frame(in: .named("card")).minY } action: { top = $0 }
+        },
+        content: { Color.clear.frame(height: 100) }
+      )
+      window.rootViewController = UIHostingController(rootView: view.coordinateSpace(.named("card")))
+      window.isHidden = false
+      defer { window.isHidden = true }
+      try await Task.sleep(for: .milliseconds(300))
+      return try XCTUnwrap(top)
+    }
+    let ready = try await top(.ready)
+    for state in otherStates where ModuleCard.showsTabs(state) {
+      let other = try await top(state)
+      XCTAssertEqual(other, ready, accuracy: 0.5, "\(ModulePhase(state))")
+    }
   }
 
   func testStaleDataLooksLikeAModuleWithoutChangesAndInsight() {
@@ -318,6 +365,63 @@ final class ModuleCardTests: XCTestCase {
     stage.meta = meta(stale: true)
     try await settle()
     XCTAssertEqual(said.count, 4)
+  }
+
+  /// What the tabs of a module on screen went through.
+  final class TabLog {
+    var appeared = 0
+    var disappeared = 0
+    var enabled: [Bool] = []
+    var redacted: [Bool] = []
+  }
+
+  private struct Tabs: View {
+    let log: TabLog
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.redactionReasons) private var redactionReasons
+
+    var body: some View {
+      log.enabled.append(isEnabled)
+      log.redacted.append(!redactionReasons.isEmpty)
+      return Text(verbatim: "Tabs")
+        .onAppear { log.appeared += 1 }
+        .onDisappear { log.disappeared += 1 }
+    }
+  }
+
+  private struct TabStand: View {
+    let stage: Stage
+    let log: TabLog
+    var body: some View {
+      ModuleCard("Owners", state: stage.state, meta: stage.meta, tabs: { Tabs(log: log) }, content: {
+        Text(verbatim: "Body")
+      })
+    }
+  }
+
+  /// One view through every state, or VoiceOver would lose the chosen tab. It
+  /// can be used while its data loads.
+  func testTheTabsStayTheSameViewInEveryState() async throws {
+    let stage = Stage(.ready)
+    let log = TabLog()
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 600))
+    window.rootViewController = UIHostingController(rootView: TabStand(stage: stage, log: log))
+    window.isHidden = false
+    defer { window.isHidden = true }
+    func settle() async throws { try await Task.sleep(for: .milliseconds(300)) }
+
+    try await settle()
+    for state in [.loading, .empty(message: "None yet."), .loading, failed, .filtered(onClear: {}), .ready] as [ModuleState] {
+      stage.state = state
+      try await settle()
+    }
+    XCTAssertEqual(log.appeared, 1)
+    XCTAssertEqual(log.disappeared, 0)
+    XCTAssertFalse(log.enabled.contains(false))
+    XCTAssertFalse(log.redacted.contains(true))
+    stage.state = .pro(benefit: "See every fund.", onUpgrade: {})
+    try await settle()
+    XCTAssertEqual(log.disappeared, 1)
   }
 
   // MARK: - String catalog

@@ -23,17 +23,20 @@ struct ModuleMetric: Identifiable {
 }
 
 /// One question about market data, with its source (DESIGN.md, Intelligence
-/// register): title, badge, insight, figures, body, source line.
+/// register): title, tabs, badge, insight, figures, body, source line.
 ///
 /// - `code` is 3 or 4 capital letters, never translated and never read aloud.
-/// - `content` is one chart, table or list, never a card. Tabs and a range
-///   picker are its first views. It is drawn only when the state is `ready`,
-///   and as a grey placeholder while loading, so give it sample values then.
+/// - `tabs` holds the tabs or the range picker, the system's segmented control.
+///   They work in every state except `pro`, so an empty or a failed tab is no
+///   dead end.
+/// - `content` is one chart, table or list, never a card. It is drawn only when
+///   the state is `ready`, and as a grey placeholder while loading, so give it
+///   sample values then.
 /// - When `meta.stale` is true the module leaves out the insight and every
 ///   change of `metrics`. It cannot see inside `content`: the caller keeps
 ///   changes (arrows, percentages, "up since") out of it.
-struct ModuleCard<Actions: View, Content: View>: View {
-  private typealias Rules = ModuleCard<EmptyView, EmptyView>
+struct ModuleCard<Actions: View, Tabs: View, Content: View>: View {
+  private typealias Rules = ModuleCard<EmptyView, EmptyView, EmptyView>
 
   private let title: LocalizedStringResource
   private let code: String?
@@ -44,6 +47,7 @@ struct ModuleCard<Actions: View, Content: View>: View {
   private let insight: String?
   private let onExpand: (() -> Void)?
   private let actions: Actions
+  private let tabs: Tabs
   private let content: Content
 
   @Environment(\.locale) private var locale
@@ -69,7 +73,8 @@ struct ModuleCard<Actions: View, Content: View>: View {
     badge: RegimeBadge? = nil,
     insight: String? = nil,
     onExpand: (() -> Void)? = nil,
-    @ViewBuilder actions: () -> Actions,
+    @ViewBuilder actions: () -> Actions = { EmptyView() },
+    @ViewBuilder tabs: () -> Tabs = { EmptyView() },
     @ViewBuilder content: () -> Content
   ) {
     self.title = title
@@ -81,6 +86,7 @@ struct ModuleCard<Actions: View, Content: View>: View {
     self.insight = insight
     self.onExpand = onExpand
     self.actions = actions()
+    self.tabs = tabs()
     self.content = content()
     _speech = State(initialValue: ModuleSpeech(first: ModulePhase(state)))
   }
@@ -92,6 +98,17 @@ struct ModuleCard<Actions: View, Content: View>: View {
       VStack(alignment: .leading, spacing: gap) {
         VStack(alignment: .leading, spacing: gap) {
           header
+          // One place for all states, above what comes and goes: the tabs do not
+          // move when the state changes, and VoiceOver stays on them.
+          if Rules.showsTabs(state) {
+            tabs
+          }
+          if Rules.showsContent(state) {
+            summary
+            if !metrics.isEmpty {
+              ModuleFigures(metrics: Rules.visibleMetrics(metrics, meta: meta), isLargeText: isLargeText)
+            }
+          }
           stateBody
         }
         .frame(maxHeight: fillsHeight ? .infinity : nil, alignment: .top)
@@ -175,22 +192,9 @@ struct ModuleCard<Actions: View, Content: View>: View {
   // MARK: - States
 
   @ViewBuilder private var stateBody: some View {
-    if Rules.showsContent(state) {
-      summary
-      if !metrics.isEmpty {
-        ModuleFigures(metrics: Rules.visibleMetrics(metrics, meta: meta), isLargeText: isLargeText)
-      }
-      content
-    } else {
-      replacement
-    }
-  }
-
-  /// What stands in the place of the content.
-  @ViewBuilder private var replacement: some View {
     switch state {
     case .ready:
-      EmptyView()
+      content
     case .loading:
       VStack(alignment: .leading, spacing: gap) { content }
         .redacted(reason: .placeholder)
@@ -324,31 +328,16 @@ struct ModuleCard<Actions: View, Content: View>: View {
   }
 }
 
-extension ModuleCard where Actions == EmptyView {
-  init(
-    _ title: LocalizedStringResource,
-    code: String? = nil,
-    state: ModuleState = .ready,
-    meta: DataMeta? = nil,
-    metrics: [ModuleMetric] = [],
-    badge: RegimeBadge? = nil,
-    insight: String? = nil,
-    onExpand: (() -> Void)? = nil,
-    @ViewBuilder content: () -> Content
-  ) {
-    self.init(
-      title, code: code, state: state, meta: meta, metrics: metrics, badge: badge, insight: insight,
-      onExpand: onExpand, actions: { EmptyView() }, content: content
-    )
-  }
-}
-
 // MARK: - Rules
 
-extension ModuleCard where Actions == EmptyView, Content == EmptyView {
+extension ModuleCard where Actions == EmptyView, Tabs == EmptyView, Content == EmptyView {
   /// The badge, the insight, the figures and the body.
   static func showsContent(_ state: ModuleState) -> Bool {
     if case .ready = state { true } else { false }
+  }
+
+  static func showsTabs(_ state: ModuleState) -> Bool {
+    if case .pro = state { false } else { true }
   }
 
   /// A change measured on old data says nothing about today, so only the

@@ -224,7 +224,7 @@ final class MetricTileTests: XCTestCase {
   }
 
   /// A value too long for the width shrinks as far as it may, then stays on its
-  /// line: 0.6 at usual text sizes, 0.4 at accessibility sizes.
+  /// line: 0.55 at usual text sizes, 0.4 at accessibility sizes.
   @MainActor
   func testPlainValueStaysOnOneLineAtEveryTextSize() {
     let value = "\(longValue) \(longValue) \(longValue)"
@@ -233,7 +233,7 @@ final class MetricTileTests: XCTestCase {
         let tile = height(width: width, largestText: largestText, of: MetricTile("Cash", value: value, surface: .plain))
         let oneLine = height(
           width: width, largestText: largestText,
-          of: texts("Cash", .caption, value: value, weight: .semibold, valueLines: 1, scale: largestText ? 0.4 : 0.6)
+          of: texts("Cash", .caption, value: value, weight: .semibold, valueLines: 1, scale: largestText ? 0.4 : 0.55)
         )
         XCTAssertEqual(tile, oneLine, accuracy: 1, "\(width) pt, largest text: \(largestText)")
       }
@@ -241,7 +241,7 @@ final class MetricTileTests: XCTestCase {
   }
 
   /// The width of a value in the plain tile's font at a text size, shrunk as
-  /// far as the tile lets it at accessibility sizes.
+  /// far as the tile lets it.
   @MainActor
   private func shrunkWidth(_ value: String, at size: DynamicTypeSize) -> CGFloat {
     let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
@@ -255,7 +255,7 @@ final class MetricTileTests: XCTestCase {
   func testHowFarAValueMayShrink() {
     XCTAssertEqual(MetricTile.valueScale(surface: .raised, isAccessibilitySize: false), 0.6)
     XCTAssertEqual(MetricTile.valueScale(surface: .raised, isAccessibilitySize: true), 0.6)
-    XCTAssertEqual(MetricTile.valueScale(surface: .plain, isAccessibilitySize: false), 0.6)
+    XCTAssertEqual(MetricTile.valueScale(surface: .plain, isAccessibilitySize: false), 0.55)
     XCTAssertEqual(MetricTile.valueScale(surface: .plain, isAccessibilitySize: true), 0.4)
   }
 
@@ -265,6 +265,16 @@ final class MetricTileTests: XCTestCase {
   func testLongestValueFitsOnOneLineAtAccessibilitySizes() {
     for size in [DynamicTypeSize.accessibility3, .accessibility5] {
       XCTAssertLessThanOrEqual(shrunkWidth(longValue, at: size), 280, "\(size)")
+    }
+  }
+
+  /// Below the accessibility sizes a module can show two columns. On a 320 pt
+  /// phone, with 16 pt beside the module, 12 pt of padding and 16 pt between
+  /// the columns, each is 124 pt wide.
+  @MainActor
+  func testLongestValueFitsInHalfAModuleOnTheNarrowestPhone() {
+    for size in DynamicTypeSize.allCases where !size.isAccessibilitySize {
+      XCTAssertLessThanOrEqual(shrunkWidth(longValue, at: size), 124, "\(size)")
     }
   }
 

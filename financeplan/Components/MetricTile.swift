@@ -91,7 +91,7 @@ struct MetricTile: View {
 
   /// How far a long value may shrink: a figure is never broken across lines.
   static func valueScale(surface: Surface, isAccessibilitySize: Bool) -> CGFloat {
-    surface == .plain && isAccessibilitySize ? 0.4 : 0.6
+    surface == .raised ? 0.6 : isAccessibilitySize ? 0.4 : 0.55
   }
 
   private func changeColor(_ tone: DeltaText.Tone) -> Color {
