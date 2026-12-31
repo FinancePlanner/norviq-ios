@@ -300,6 +300,11 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
     )
   }
 
+  /// The months either side of the selected one. `availableMonths` is newest
+  /// first, so a step by index went the wrong way.
+  var earlierMonth: Date? { availableMonths.filter { $0 < selectedMonthStart }.max() }
+  var laterMonth: Date? { availableMonths.filter { $0 > selectedMonthStart }.min() }
+
   var availableYears: [Int] {
     Array(
       Set(
@@ -499,6 +504,14 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
 
   var selectedMonthAvailableAfterPillarPlan: Double {
     selectedMonthRemainingToAllocate
+  }
+
+  var selectedMonthStanding: BudgetStanding {
+    BudgetStanding(
+      budget: selectedMonthSnapshot?.netSalary ?? 0,
+      planned: selectedMonthPlannedTotal,
+      spent: selectedMonthActualTotal
+    )
   }
 
   var selectedMonthLeftAfterSpending: Double {

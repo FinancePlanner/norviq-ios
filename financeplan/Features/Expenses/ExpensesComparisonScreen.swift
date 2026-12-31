@@ -151,20 +151,24 @@ struct ExpensesComparisonScreen: View {
       SpendingInsightsSection(
         monthSummary: reportsViewModel.latestMonthSummary,
         pillarSummaries: reportsViewModel.latestPillarSummaries,
-        partnerName: reportsViewModel.partnerDisplayName
+        partnerName: reportsViewModel.partnerDisplayName,
+        hasPartner: reportsViewModel.hasPartner
       )
     case .budget:
       BudgetTrackingCard(
         summary: reportsViewModel.latestMonthSummary,
-        partnerName: reportsViewModel.partnerDisplayName
+        partnerName: reportsViewModel.partnerDisplayName,
+        hasPartner: reportsViewModel.hasPartner
       )
     case .savings:
       SavingsRateCard(summary: reportsViewModel.latestMonthSummary)
     case .household:
-      HouseholdSplitComparisonCard(
-        summaries: reportsViewModel.monthlySummaries,
-        partnerName: reportsViewModel.partnerDisplayName
-      )
+      if reportsViewModel.hasPartnerHistory {
+        HouseholdSplitComparisonCard(
+          summaries: reportsViewModel.monthlySummaries,
+          partnerName: reportsViewModel.partnerDisplayName
+        )
+      }
     case .cashFlow:
       CashFlowAnalysisCard(points: reportsViewModel.cashFlow)
     }
@@ -416,7 +420,9 @@ private struct SpendingInsightsSection: View {
   let monthSummary: BudgetMonthSummary?
   let pillarSummaries: [PillarPlanningSummaryResponse]
   let partnerName: String
+  let hasPartner: Bool
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @State private var selectedPillar: PillarSelection?
 
   /// BudgetPillar is Hashable but not Identifiable, so it is wrapped rather than
@@ -453,7 +459,8 @@ private struct SpendingInsightsSection: View {
               pillar: pillar,
               summary: summary,
               monthSummary: latest,
-              partnerName: partnerName
+              partnerName: partnerName,
+              hasPartner: hasPartner
             )
           }
         }
@@ -484,13 +491,12 @@ private struct SpendingInsightsSection: View {
         )
         .foregroundStyle(summary.pillar.color(for: colorScheme))
         .annotation(position: .overlay) {
-            let total = latest.actual
-            let percent = total > 0 ? (summary.actualAmount / total) * 100 : 0
-            if percent > 5 {
+            if let share = BudgetStanding.shareText(summary.actualAmount, of: latest.actual),
+               summary.actualAmount / latest.actual > 0.05 {
                 VStack {
                     Text(summary.pillar.title)
                         .typography(.nano, weight: .bold)
-                    Text("\(Int(percent))%")
+                    Text(verbatim: share)
                         .typography(.nano)
                 }
                 .foregroundStyle(.primary)
@@ -504,11 +510,7 @@ private struct SpendingInsightsSection: View {
     .accessibilityIdentifier("reports.spendingChart")
 
     VStack(spacing: 16) {
-      HStack(spacing: 12) {
-        personMetric(title: "Total", value: latest.actual)
-        personMetric(title: "Me", value: latest.myActual)
-        personMetric(title: partnerName, value: latest.partnerActual)
-      }
+      BudgetAmountColumns(items: people(latest))
 
       Text("Top Spending Categories")
         .font(.headline)
@@ -516,8 +518,6 @@ private struct SpendingInsightsSection: View {
         .padding(.top, 8)
 
       ForEach(pillarSummaries.sorted(by: { $0.actualAmount > $1.actualAmount }), id: \.pillar) { summary in
-        let percentage = summary.plannedAmount > 0 ? (summary.actualAmount / summary.plannedAmount) * 100 : 0
-
         Button {
           selectedPillar = PillarSelection(pillar: summary.pillar)
         } label: {
@@ -535,27 +535,37 @@ private struct SpendingInsightsSection: View {
                   Text(summary.pillar.title)
                     .font(.subheadline.bold())
                     .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
                   Spacer()
-                  Text("\(Int(percentage))% of Budget")
+                  Text(verbatim: BudgetReportText.planUse(actual: summary.actualAmount, planned: summary.plannedAmount))
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
               }
 
               HStack {
-                  Text(summary.actualAmount.formatted(.currency(code: "USD")))
+                  Text(verbatim: MoneyFormatter.string(summary.actualAmount, currencyCode: latest.currencyCode))
                     .font(.subheadline)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
+                    .layoutPriority(1)
                     .foregroundStyle(.secondary)
 
                   Spacer()
 
-                  ProgressBar(
-                      value: summary.actualAmount,
-                      total: summary.plannedAmount > 0 ? summary.plannedAmount : summary.actualAmount,
-                      color: summary.pillar.color(for: colorScheme),
-                      height: 6,
-                      showPattern: false
-                  )
-                  .frame(width: 100)
+                  if summary.plannedAmount > 0, !dynamicTypeSize.isAccessibilitySize {
+                    ProgressBar(
+                        value: summary.actualAmount,
+                        total: summary.plannedAmount,
+                        color: summary.pillar.color(for: colorScheme),
+                        height: 6,
+                        showPattern: false
+                    )
+                    .frame(width: 100)
+                  }
               }
             }
             
@@ -576,18 +586,22 @@ private struct SpendingInsightsSection: View {
       return "square.stack.3d.up.fill"
   }
 
-  @ViewBuilder
-  private func personMetric(title: String, value: Double) -> some View {
-    VStack(alignment: .leading, spacing: 4) {
-      Text(title)
-        .font(.caption)
-        .foregroundStyle(.secondary)
-      Text(value.formatted(.currency(code: "USD")))
-        .font(.subheadline.bold())
+  private func people(_ latest: BudgetMonthSummary) -> [BudgetAmountColumns.Item] {
+    func item(_ title: String, _ value: Double) -> BudgetAmountColumns.Item {
+      .init(title: title, amount: MoneyFormatter.string(value, currencyCode: latest.currencyCode))
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(12)
-    .background(AppTheme.Colors.tertiaryFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    let total = item(String(localized: "Total"), latest.actual)
+    guard hasPartner else { return [total] }
+    return [total, item(String(localized: "Me"), latest.myActual), item(partnerName, latest.partnerActual)]
+  }
+}
+
+/// Texts the budget cards in Reports share.
+nonisolated enum BudgetReportText {
+  /// "45% of plan", or that nothing was planned: never "0%" of nothing.
+  static func planUse(actual: Double, planned: Double) -> String {
+    guard let percent = BudgetStanding.percent(actual, of: planned) else { return String(localized: "Not in plan") }
+    return String(localized: "\(percent)% of plan")
   }
 }
 
@@ -892,18 +906,19 @@ private struct PerformanceBreakdownCard: View {
 private struct BudgetTrackingCard: View {
   let summary: BudgetMonthSummary?
   let partnerName: String
-  @Environment(\.colorScheme) private var colorScheme
+  let hasPartner: Bool
 
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
-      Text("Household Budget Tracking")
+      Text("Budget Tracking")
         .font(.title3.bold())
 
       if let latest = summary {
+        let standing = latest.standing
         GlassCard(cornerRadius: 20) {
           VStack(alignment: .leading, spacing: 20) {
             HStack {
-              Text("PLANNED VS ACTUAL")
+              Text(standing.hasPlan ? "PLANNED VS ACTUAL" : "BUDGET")
                 .typography(.nano, weight: .bold)
                 .tracking(1.2)
                 .foregroundStyle(.secondary)
@@ -913,74 +928,17 @@ private struct BudgetTrackingCard: View {
                 .foregroundStyle(.secondary)
             }
 
-            Chart {
-              SectorMark(
-                angle: .value("Amount", latest.actual),
-                innerRadius: .ratio(0.6),
-                outerRadius: .ratio(1.0),
-                angularInset: 2
-              )
-              .foregroundStyle(latest.actual > latest.planned ? AppTheme.Colors.loss.gradient : AppTheme.Colors.tint(for: colorScheme).gradient)
-
-              if latest.planned > latest.actual {
-                SectorMark(
-                  angle: .value("Amount", latest.planned - latest.actual),
-                  innerRadius: .ratio(0.6),
-                  outerRadius: .ratio(1.0),
-                  angularInset: 2
-                )
-                .foregroundStyle(Color.gray.opacity(0.3))
-              }
-            }
-            .frame(minHeight: 180)
-            .overlay {
-              VStack(spacing: 4) {
-                Text("Spent")
-                  .font(.caption2)
-                  .foregroundStyle(.secondary)
-                Text(latest.actual.formatted(.currency(code: "USD")))
-                  .font(.title3.bold())
-                let percentage = latest.planned > 0 ? (latest.actual / latest.planned) * 100 : 0
-                Text("\(Int(percentage))% of budget")
-                  .font(.caption2)
-                  .foregroundStyle(latest.actual > latest.planned ? AppTheme.Colors.loss : .secondary)
-              }
+            if standing.hasPlan {
+              planChart(standing, latest: latest)
+              BudgetAmountColumns(items: planItems(standing, latest: latest))
+            } else {
+              budgetUse(standing, latest: latest)
             }
 
-            HStack(spacing: 40) {
-              VStack(alignment: .leading, spacing: 4) {
-                Text("PLANNED")
-                  .typography(.nano, weight: .bold)
-                  .foregroundStyle(.secondary)
-                Text(latest.planned.formatted(.currency(code: "USD")))
-                  .font(.headline.bold())
-              }
-
-              VStack(alignment: .leading, spacing: 4) {
-                Text("ACTUAL")
-                  .typography(.nano, weight: .bold)
-                  .foregroundStyle(.secondary)
-                Text(latest.actual.formatted(.currency(code: "USD")))
-                  .font(.headline.bold())
-                  .foregroundStyle(latest.actual > latest.planned ? AppTheme.Colors.loss : .primary)
-              }
-
-              VStack(alignment: .leading, spacing: 4) {
-                Text("REMAINING")
-                  .typography(.nano, weight: .bold)
-                  .foregroundStyle(.secondary)
-                let remaining = latest.planned - latest.actual
-                Text(remaining.formatted(.currency(code: "USD")))
-                  .font(.headline.bold())
-                  .foregroundStyle(remaining >= 0 ? AppTheme.Colors.gain : AppTheme.Colors.loss)
-              }
-            }
-
-            Divider().opacity(0.1)
-
-            HStack(spacing: 20) {
-              personColumn(title: "Me", planned: latest.myPlanned, actual: latest.myActual)
-              personColumn(title: partnerName, planned: latest.partnerPlanned, actual: latest.partnerActual)
+            if hasPartner {
+              Divider().opacity(0.1)
+              personRow(title: String(localized: "Me"), planned: latest.myPlanned, actual: latest.myActual, latest: latest)
+              personRow(title: partnerName, planned: latest.partnerPlanned, actual: latest.partnerActual, latest: latest)
             }
           }
           .padding(20)
@@ -991,18 +949,106 @@ private struct BudgetTrackingCard: View {
     }
   }
 
-  private func personColumn(title: String, planned: Double, actual: Double) -> some View {
-    VStack(alignment: .leading, spacing: 4) {
-      Text(title.uppercased())
-        .typography(.nano, weight: .bold)
-        .foregroundStyle(.secondary)
-      Text("Plan \(planned.currency)")
+  private func money(_ value: Double, _ latest: BudgetMonthSummary) -> String {
+    MoneyFormatter.string(value, currencyCode: latest.currencyCode)
+  }
+
+  private func isOverPlan(_ standing: BudgetStanding) -> Bool {
+    (standing.overPlan ?? 0) > 0
+  }
+
+  private func planChart(_ standing: BudgetStanding, latest: BudgetMonthSummary) -> some View {
+    Chart {
+      SectorMark(
+        angle: .value("Amount", standing.spent),
+        innerRadius: .ratio(0.72),
+        outerRadius: .ratio(1.0),
+        angularInset: 2
+      )
+      .foregroundStyle(isOverPlan(standing) ? AppTheme.Colors.loss : AppTheme.Colors.tint)
+
+      if standing.planned > standing.spent {
+        SectorMark(
+          angle: .value("Amount", standing.planned - standing.spent),
+          innerRadius: .ratio(0.72),
+          outerRadius: .ratio(1.0),
+          angularInset: 2
+        )
+        .foregroundStyle(AppTheme.Colors.tertiaryFill)
+      }
+    }
+    .frame(minHeight: 180)
+    .overlay {
+      VStack(spacing: 4) {
+        Text("Spent")
+          .font(.caption2)
+          .foregroundStyle(.secondary)
+        Text(verbatim: money(standing.spent, latest))
+          .font(.title3.bold())
+          .monospacedDigit()
+          .lineLimit(1)
+          .minimumScaleFactor(0.5)
+          .frame(maxWidth: 116)
+        Text(verbatim: BudgetReportText.planUse(actual: standing.spent, planned: standing.planned))
+          .font(.caption2)
+          .foregroundStyle(isOverPlan(standing) ? AppTheme.Colors.loss : AppTheme.Colors.secondaryText)
+          .lineLimit(1)
+          .minimumScaleFactor(0.5)
+          .frame(maxWidth: 100)
+      }
+    }
+  }
+
+  private func planItems(_ standing: BudgetStanding, latest: BudgetMonthSummary) -> [BudgetAmountColumns.Item] {
+    let last: BudgetAmountColumns.Item = if let over = standing.overPlan, over > 0 {
+      .init(title: String(localized: "Over plan"), amount: money(over, latest), color: AppTheme.Colors.loss)
+    } else {
+      .init(title: String(localized: "Left in plan"), amount: money(standing.planned - standing.spent, latest))
+    }
+    return [
+      .init(title: String(localized: "Planned"), amount: money(standing.planned, latest)),
+      .init(title: String(localized: "Spent"), amount: money(standing.spent, latest)),
+      last
+    ]
+  }
+
+  /// Nothing planned: spending is compared with the budget, not with zero.
+  @ViewBuilder
+  private func budgetUse(_ standing: BudgetStanding, latest: BudgetMonthSummary) -> some View {
+    if standing.state == .noBudget {
+      BudgetAmountColumns(items: [.init(title: String(localized: "Spent"), amount: money(standing.spent, latest))])
+      Text("No budget set for this month.")
         .font(.caption)
-      Text("Actual \(actual.currency)")
+        .foregroundStyle(.secondary)
+    } else {
+      let isOver = standing.state == .overBudget
+      ProgressBar(
+        value: standing.spent,
+        total: standing.budget,
+        color: isOver ? AppTheme.Colors.loss : AppTheme.Colors.tint,
+        height: 8,
+        showPattern: false
+      )
+      BudgetAmountColumns(items: [
+        .init(title: String(localized: "Budget"), amount: money(standing.budget, latest)),
+        .init(title: String(localized: "Spent"), amount: money(standing.spent, latest)),
+        .init(
+          title: isOver ? String(localized: "Over budget") : String(localized: "Left"),
+          amount: money(abs(standing.left), latest),
+          color: isOver ? AppTheme.Colors.loss : AppTheme.Colors.foreground
+        )
+      ])
+      Text("No planned items to compare with yet.")
         .font(.caption)
         .foregroundStyle(.secondary)
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  private func personRow(title: String, planned: Double, actual: Double, latest: BudgetMonthSummary) -> some View {
+    BudgetAmountColumns(items: [
+      .init(title: String(localized: "\(title), planned"), amount: money(planned, latest)),
+      .init(title: String(localized: "\(title), spent"), amount: money(actual, latest))
+    ])
   }
 }
 
@@ -1017,10 +1063,9 @@ private struct SavingsRateCard: View {
       Text("Savings Rate")
         .font(.title3.bold())
 
-      if let latest = summary {
-        let savingsAmount = latest.salary - latest.actual
-        let savingsRate = latest.salary > 0 ? (savingsAmount / latest.salary) * 100 : 0
-        let spendingRate = latest.salary > 0 ? (latest.actual / latest.salary) * 100 : 0
+      if let latest = summary, let savingsRate = latest.standing.leftPercent, let spendingRate = latest.standing.spentPercent {
+        let savingsAmount = latest.standing.left
+        let savingsColor = savingsAmount < 0 ? AppTheme.Colors.loss : AppTheme.Colors.success
 
         GlassCard(cornerRadius: 20) {
           VStack(alignment: .leading, spacing: 20) {
@@ -1058,9 +1103,10 @@ private struct SavingsRateCard: View {
                 Text("Savings Rate")
                   .font(.caption2)
                   .foregroundStyle(.secondary)
-                Text("\(Int(savingsRate))%")
-                  .font(.largeTitle.bold()).fontDesign(.rounded)
-                  .foregroundStyle(AppTheme.Colors.success)
+                Text(verbatim: "\(savingsRate)%")
+                  .font(.largeTitle.bold())
+                  .monospacedDigit()
+                  .foregroundStyle(savingsColor)
               }
             }
 
@@ -1076,10 +1122,9 @@ private struct SavingsRateCard: View {
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
-                  Text(savingsAmount.formatted(.currency(code: "USD")))
-                    .font(.headline.bold())
-                    .foregroundStyle(AppTheme.Colors.success)
-                  Text("\(Int(savingsRate))% of income")
+                  amount(savingsAmount, latest)
+                    .foregroundStyle(savingsColor)
+                  Text("\(savingsRate)% of income")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 }
@@ -1096,9 +1141,8 @@ private struct SavingsRateCard: View {
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
-                  Text(latest.actual.formatted(.currency(code: "USD")))
-                    .font(.headline.bold())
-                  Text("\(Int(spendingRate))% of income")
+                  amount(latest.actual, latest)
+                  Text("\(spendingRate)% of income")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 }
@@ -1111,8 +1155,7 @@ private struct SavingsRateCard: View {
                   .font(.subheadline)
                   .foregroundStyle(.secondary)
                 Spacer()
-                Text(latest.salary.formatted(.currency(code: "USD")))
-                  .font(.headline.bold())
+                amount(latest.salary, latest)
               }
             }
           }
@@ -1122,6 +1165,14 @@ private struct SavingsRateCard: View {
         ResearchPlaceholderCard(title: "No income data", bodyText: "Add your salary to budget snapshots to track savings rate.")
       }
     }
+  }
+
+  private func amount(_ value: Double, _ latest: BudgetMonthSummary) -> some View {
+    Text(verbatim: MoneyFormatter.string(value, currencyCode: latest.currencyCode))
+      .font(.headline.bold())
+      .monospacedDigit()
+      .lineLimit(1)
+      .minimumScaleFactor(0.6)
   }
 }
 
@@ -1193,13 +1244,22 @@ private struct PillarDetailSheet: View {
   let summary: PillarPlanningSummaryResponse
   let monthSummary: BudgetMonthSummary
   let partnerName: String
+  let hasPartner: Bool
   
   @Environment(\.dismiss) private var dismiss
   @Environment(\.colorScheme) private var colorScheme
   
-  private var percentage: Double {
-    guard summary.plannedAmount > 0 else { return 0 }
-    return (summary.actualAmount / summary.plannedAmount) * 100
+  /// Nil when nothing was planned for this pillar.
+  private var percentage: Int? {
+    BudgetStanding.percent(summary.actualAmount, of: summary.plannedAmount)
+  }
+
+  private var isOverPlan: Bool {
+    summary.plannedAmount > 0 && summary.actualAmount > summary.plannedAmount
+  }
+
+  private func money(_ value: Double) -> String {
+    MoneyFormatter.string(value, currencyCode: monthSummary.currencyCode)
   }
   
   var body: some View {
@@ -1234,101 +1294,109 @@ private struct PillarDetailSheet: View {
                   Text("ACTUAL SPENDING")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                  Text(summary.actualAmount.formatted(.currency(code: "USD")))
+                  Text(verbatim: money(summary.actualAmount))
                     .font(.title2.bold())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 4) {
-                  Text("BUDGET")
+                  Text("PLANNED")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                  Text(summary.plannedAmount.formatted(.currency(code: "USD")))
+                  Text(verbatim: money(summary.plannedAmount))
                     .font(.title2.bold())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
                 }
               }
               
-              Divider().opacity(0.1)
-              
-              VStack(alignment: .leading, spacing: 8) {
+              if let percentage {
+                Divider().opacity(0.1)
+
+                VStack(alignment: .leading, spacing: 8) {
+                  HStack {
+                    Text("Plan used")
+                      .font(.caption)
+                      .foregroundStyle(.secondary)
+                    Spacer()
+                    Text(verbatim: "\(percentage)%")
+                      .font(.caption.weight(.semibold))
+                      .foregroundStyle(isOverPlan ? AppTheme.Colors.loss : AppTheme.Colors.foreground)
+                  }
+
+                  ProgressBar(
+                    value: summary.actualAmount,
+                    total: summary.plannedAmount,
+                    color: isOverPlan ? AppTheme.Colors.loss : pillar.color(for: colorScheme),
+                    height: 8
+                  )
+                }
+              }
+            }
+            .padding(20)
+          }
+          
+          if hasPartner {
+            GlassCard(cornerRadius: AppTheme.Radius.hero) {
+              VStack(alignment: .leading, spacing: 16) {
+                Text("BREAKDOWN")
+                  .font(.caption.weight(.bold))
+                  .foregroundStyle(.secondary)
+
                 HStack {
-                  Text("Budget usage")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                  VStack(alignment: .leading, spacing: 8) {
+                    Text("My spending")
+                      .font(.subheadline)
+                      .foregroundStyle(.secondary)
+                    Text(verbatim: money(monthSummary.myPillarActuals[pillar] ?? 0))
+                      .font(.headline.bold())
+                  }
                   Spacer()
-                  Text("\(Int(percentage))%")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(percentage > 100 ? AppTheme.Colors.loss : .primary)
+                  VStack(alignment: .trailing, spacing: 8) {
+                    Text("\(partnerName)'s spending")
+                      .font(.subheadline)
+                      .foregroundStyle(.secondary)
+                    Text(verbatim: money(monthSummary.partnerPillarActuals[pillar] ?? 0))
+                      .font(.headline.bold())
+                  }
                 }
-                
-                ProgressBar(
-                  value: summary.actualAmount,
-                  total: summary.plannedAmount,
-                  color: percentage > 100 ? AppTheme.Colors.loss : pillar.color(for: colorScheme),
-                  height: 8
-                )
+
+                Divider().opacity(0.1)
+
+                HStack {
+                  VStack(alignment: .leading, spacing: 8) {
+                    Text("My plan")
+                      .font(.subheadline)
+                      .foregroundStyle(.secondary)
+                    Text(verbatim: money(monthSummary.myPillarPlans[pillar] ?? 0))
+                      .font(.headline)
+                  }
+                  Spacer()
+                  VStack(alignment: .trailing, spacing: 8) {
+                    Text("\(partnerName)'s plan")
+                      .font(.subheadline)
+                      .foregroundStyle(.secondary)
+                    Text(verbatim: money(monthSummary.partnerPillarPlans[pillar] ?? 0))
+                      .font(.headline)
+                  }
+                }
               }
+              .padding(20)
             }
-            .padding(20)
           }
-          
-          GlassCard(cornerRadius: 20) {
-            VStack(alignment: .leading, spacing: 16) {
-              Text("BREAKDOWN")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(.secondary)
-              
-              HStack {
-                VStack(alignment: .leading, spacing: 8) {
-                  Text("My spending")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                  Text((monthSummary.myPillarActuals[pillar] ?? 0).formatted(.currency(code: "USD")))
-                    .font(.headline.bold())
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 8) {
-                  Text("\(partnerName)'s spending")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                  Text((monthSummary.partnerPillarActuals[pillar] ?? 0).formatted(.currency(code: "USD")))
-                    .font(.headline.bold())
-                }
-              }
-              
-              Divider().opacity(0.1)
-              
-              HStack {
-                VStack(alignment: .leading, spacing: 8) {
-                  Text("My plan")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                  Text((monthSummary.myPillarPlans[pillar] ?? 0).formatted(.currency(code: "USD")))
-                    .font(.headline)
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 8) {
-                  Text("\(partnerName)'s plan")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                  Text((monthSummary.partnerPillarPlans[pillar] ?? 0).formatted(.currency(code: "USD")))
-                    .font(.headline)
-                }
-              }
-            }
-            .padding(20)
-          }
-          
-          if percentage > 100 {
-            GlassCard(cornerRadius: 20) {
+
+          if isOverPlan {
+            GlassCard(cornerRadius: AppTheme.Radius.hero) {
               HStack(spacing: 12) {
                 Image(systemName: "exclamationmark.triangle.fill")
                   .foregroundStyle(AppTheme.Colors.danger)
                   .font(.title3)
                 
                 VStack(alignment: .leading, spacing: 4) {
-                  Text("Over Budget")
+                  Text("Over plan")
                     .font(.headline)
-                  Text("You've exceeded your \(pillar.title) budget by \((summary.actualAmount - summary.plannedAmount).formatted(.currency(code: "USD")))")
+                  Text("\(money(summary.actualAmount - summary.plannedAmount)) over the plan for \(pillar.title).")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                 }
@@ -1361,14 +1429,12 @@ private struct QuickStatsCard: View {
   let stats: ImportedStocksStatisticsDTO?
   @Environment(\.colorScheme) private var colorScheme
   
-  private var savingsRate: Double {
-    guard summary.salary > 0 else { return 0 }
-    return ((summary.salary - summary.actual) / summary.salary) * 100
-  }
-  
-  private var budgetUsage: Double {
-    guard summary.planned > 0 else { return 0 }
-    return (summary.actual / summary.planned) * 100
+  private var savingsRate: Int? { summary.standing.leftPercent }
+  private var budgetUsage: Int? { summary.standing.spentPercent }
+
+  /// A dash without a budget: 0% would be a claim.
+  private func percentText(_ percent: Int?) -> String {
+    percent.map { "\($0)%" } ?? "\u{2014}"
   }
   
   var body: some View {
@@ -1382,8 +1448,8 @@ private struct QuickStatsCard: View {
             QuickStatItem(
               icon: "chart.line.uptrend.xyaxis",
               title: "Savings Rate",
-              value: "\(Int(savingsRate))%",
-              color: savingsRate >= 20 ? AppTheme.Colors.gain : .orange
+              value: percentText(savingsRate),
+              color: (savingsRate ?? 0) >= 20 ? AppTheme.Colors.gain : .orange
             )
             
             Divider()
@@ -1391,8 +1457,8 @@ private struct QuickStatsCard: View {
             QuickStatItem(
               icon: "creditcard",
               title: "Budget Used",
-              value: "\(Int(budgetUsage))%",
-              color: budgetUsage > 100 ? AppTheme.Colors.loss : .blue
+              value: percentText(budgetUsage),
+              color: (budgetUsage ?? 0) > 100 ? AppTheme.Colors.loss : .blue
             )
           }
           
@@ -1462,22 +1528,22 @@ private struct SmartInsightsCard: View {
       if savingsRate >= 30 {
         result.append(Insight(
           icon: "star.fill",
-          text: "Excellent! You're saving \(Int(savingsRate))% of your income",
+          text: "Excellent! You're saving \(summary.standing.leftPercent ?? 0)% of your income",
           color: AppTheme.Colors.success
         ))
       } else if savingsRate < 10 && summary.salary > 0 {
         result.append(Insight(
           icon: "exclamationmark.triangle.fill",
-          text: "Low savings rate (\(Int(savingsRate))%). Consider reducing expenses",
+          text: "Low savings rate (\(summary.standing.leftPercent ?? 0)%). Consider reducing expenses",
           color: .orange
         ))
       }
       
-      if summary.actual > summary.planned && summary.planned > 0 {
-        let overspend = summary.actual - summary.planned
+      if let overPlan = summary.standing.overPlan, overPlan > 0 {
+        let amount = MoneyFormatter.string(overPlan, currencyCode: summary.currencyCode)
         result.append(Insight(
           icon: "exclamationmark.circle.fill",
-          text: "Over budget by \(overspend.currency)",
+          text: String(localized: "\(amount) over plan"),
           color: AppTheme.Colors.danger
         ))
       }
