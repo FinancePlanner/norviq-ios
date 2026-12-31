@@ -24,7 +24,7 @@ struct GoalDetailScreen: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 20) {
         VigilPageHeader(
-          watch: .wealth,
+          watch: .plan,
           title: LocalizedStringKey(item.goal.name)
         )
 

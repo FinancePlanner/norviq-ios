@@ -228,7 +228,7 @@ struct CadenceZonesList: View {
             if let picks {
               pickRow(row, picks: picks)
             } else {
-              NavigationLink(value: ToolsRoute.cadenceStock(symbol: row.symbol, isHeld: isHeld)) {
+              NavigationLink(value: WealthRoute.cadenceStock(symbol: row.symbol, isHeld: isHeld)) {
                 CadenceZoneRow(row: row)
               }
               .buttonStyle(.plain)

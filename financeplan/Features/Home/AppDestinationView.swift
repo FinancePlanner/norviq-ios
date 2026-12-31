@@ -45,16 +45,24 @@ func destinationView(
     RetireScreen()
   case .scenarios:
     ProGatedDestination { ScenarioPlanningScreen() }
+  // Deliberately not gated: the simulator is the one surface someone with no
+  // holdings can use.
   case .simulator:
     PortfolioSimulatorScreen()
   case .grow:
     GrowScreen()
-  case .tools:
-    ToolsScreen()
   case .tax:
     TaxDashboardScreen()
+  case .portfolios:
+    PortfolioWorkspaceScreen()
+  case .smartScreens:
+    ProGatedDestination { SmartScreeningScreen() }
+  case .rebalancingRules:
+    ProGatedDestination { RebalancingRulesScreen() }
+  // Free: only the AI suggestions inside are Pro.
   case .terminalSizing:
     TerminalPositionsScreen()
+  // Gated inside: a free user gets its own Pro gate.
   case .crypto:
     CryptoHomeView()
   case .compareCompanies:

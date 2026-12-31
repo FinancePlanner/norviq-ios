@@ -4,9 +4,8 @@ import Foundation
 nonisolated enum HubAction: Equatable, Sendable {
   /// Push onto the hub's own stack.
   case push(AppDestination)
-  /// Leave the hub for another tab, which handles the request. Market brief
-  /// is a card on Today, not a screen of its own.
-  case selectTab(AppTab, NavigationRequest)
+  /// A screen that keeps a stack and a Done button of its own, over Portfolio.
+  case present(WealthSheet)
 }
 
 /// The outcome of a tap, once the user's entitlement is known.
@@ -16,7 +15,15 @@ nonisolated enum HubTap: Equatable, Sendable {
   case perform(HubAction)
 }
 
-/// One row of the More or Plan hub. Names are the destination table's.
+/// Portfolio's sheets, opened by its rows.
+nonisolated enum WealthSheet: String, Identifiable, Sendable {
+  case earnings, thesisWatch, sectorGains
+
+  var id: String { rawValue }
+}
+
+/// One row of a hub, or of the short lists on Portfolio and Today. Names are
+/// the destination table's.
 nonisolated struct HubRow: Identifiable, Equatable, Sendable {
   let id: String
   let title: LocalizedStringResource
@@ -89,10 +96,6 @@ nonisolated enum MoreHubModel {
       HubSection(
         id: "intelligence", title: "Intelligence",
         rows: [
-          HubRow(
-            id: "marketBrief", title: "Market brief", systemImage: "newspaper",
-            action: .selectTab(.today, .marketBrief)),
-          HubRow(id: "economy", title: "Economy", systemImage: "chart.bar", action: .push(.economy)),
           HubRow(id: "insights", title: "Insights", systemImage: "sparkles", isPro: true, action: .push(.insights)),
           HubRow(id: "reports", title: "Reports", systemImage: "chart.bar.doc.horizontal", action: .push(.reports)),
           HubRow(
@@ -138,15 +141,47 @@ nonisolated enum PlanHubModel {
             id: "scenarios", title: "Scenarios", systemImage: "arrow.triangle.branch", isPro: true,
             action: .push(.scenarios)),
           HubRow(id: "simulator", title: "Simulator", systemImage: "slider.horizontal.3", action: .push(.simulator)),
-          HubRow(id: "grow", title: "Grow", systemImage: "leaf", action: .push(.grow)),
-          HubRow(id: "tools", title: "Tools", systemImage: "wrench.and.screwdriver", action: .push(.tools))
+          HubRow(id: "grow", title: "Grow", systemImage: "leaf", action: .push(.grow))
         ]),
       HubSection(
         id: "tax", title: "Tax",
         rows: [
-          HubRow(id: "taxStrategy", title: "Tax strategy", systemImage: "building.columns", action: .push(.tax)),
-          HubRow(id: "terminalSizing", title: "Terminal sizing", systemImage: "scope", action: .push(.terminalSizing))
+          HubRow(id: "taxStrategy", title: "Tax strategy", systemImage: "building.columns", action: .push(.tax))
         ])
     ]
   }
+}
+
+/// The tools that belong to the portfolio, listed under its holdings. The
+/// Pro marks are the gates these screens already had.
+nonisolated enum WealthHubModel {
+  static let rows: [HubRow] = [
+    HubRow(
+      id: "rebalancingRules", title: "Rebalancing rules", systemImage: "scale.3d", isPro: true,
+      action: .push(.rebalancingRules)),
+    HubRow(id: "terminalSizing", title: "Terminal sizing", systemImage: "scope", action: .push(.terminalSizing)),
+    HubRow(id: "earnings", title: "Earnings Calendar", systemImage: "calendar", action: .present(.earnings)),
+    HubRow(id: "thesisWatch", title: "Thesis Watch", systemImage: "newspaper", action: .present(.thesisWatch)),
+    HubRow(
+      id: "sectorGains", title: "Sector Gains", systemImage: "chart.pie", isPro: true,
+      action: .present(.sectorGains)),
+    HubRow(id: "crypto", title: "Crypto", systemImage: "bitcoinsign.circle", action: .push(.crypto))
+  ]
+}
+
+/// The portfolio's own ⋯ menu, beside One-page view.
+nonisolated enum WealthMenuModel {
+  static let rows: [HubRow] = [
+    HubRow(id: "portfolios", title: "Manage portfolios", systemImage: "rectangle.stack", action: .push(.portfolios)),
+    HubRow(
+      id: "smartScreens", title: "Smart screens", systemImage: "line.3.horizontal.decrease.circle", isPro: true,
+      action: .push(.smartScreens))
+  ]
+}
+
+/// What Today links to under the market brief.
+nonisolated enum TodayHubModel {
+  static let rows: [HubRow] = [
+    HubRow(id: "economy", title: "Economy", systemImage: "chart.bar", action: .push(.economy))
+  ]
 }

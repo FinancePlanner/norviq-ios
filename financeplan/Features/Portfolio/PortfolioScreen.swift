@@ -36,9 +36,7 @@ struct PortfolioScreen: View {
   @State private var refreshErrorToast: ToastData?
   @State private var targetAlertStock: TargetAlertDraftStock?
   @State private var isPaywallPresented = false
-  @State private var isEarningsCalendarPresented = false
-  @State private var isSectorGainsPresented = false
-  @State private var isThesisWatchPresented = false
+  @State private var sheet: WealthSheet?
 
   private let quoteRefreshTimer = Timer.publish(every: 20, on: .main, in: .common).autoconnect()
 
@@ -362,17 +360,11 @@ struct PortfolioScreen: View {
     .sheet(isPresented: $isPaywallPresented) {
       PaywallView(billingManager: billingManager)
     }
-    .sheet(isPresented: $isEarningsCalendarPresented) {
-      EarningsCalendarScreen()
-    }
-    .sheet(isPresented: $isSectorGainsPresented) {
-      NavigationStack {
-        SectorGainsScreen()
-      }
-    }
-    .sheet(isPresented: $isThesisWatchPresented) {
-      NavigationStack {
-        MarketNewsScreen()
+    .sheet(item: $sheet) { sheet in
+      switch sheet {
+      case .earnings: EarningsCalendarScreen()
+      case .sectorGains: NavigationStack { SectorGainsScreen() }
+      case .thesisWatch: NavigationStack { MarketNewsScreen() }
       }
     }
     .toastOverlay($pushFallbackToast)
@@ -391,7 +383,7 @@ struct PortfolioScreen: View {
       )
     }
     .onReceive(NotificationCenter.default.publisher(for: .openThesisWatchFromPushNotification)) { _ in
-      isThesisWatchPresented = true
+      sheet = .thesisWatch
     }
     .appSensoryFeedback(destructive: destructiveFeedbackTrigger)
   }
@@ -433,8 +425,15 @@ struct PortfolioScreen: View {
   @ViewBuilder
   private var mainContent: some View {
     if let loadErrorMessage {
-      PortfolioLoadErrorView(error: loadErrorMessage, onRetry: retryLoad)
-        .transition(.opacity)
+      // The tools need no holdings, so they stay in reach.
+      ScrollView {
+        VStack(spacing: 16) {
+          PortfolioLoadErrorView(error: loadErrorMessage, onRetry: retryLoad)
+          toolRows
+        }
+        .padding(16)
+      }
+      .transition(.opacity)
     } else if isShowingLoadingState {
       PortfolioSkeletonView()
         .transition(.opacity)
@@ -492,83 +491,6 @@ struct PortfolioScreen: View {
           .accessibilityIdentifier("portfolio.sortLoading")
         }
 
-        // Revived from PortfolioSegment.earnings — teaser entry (list free, transcripts Pro)
-        Button {
-          isEarningsCalendarPresented = true
-        } label: {
-          HStack {
-            Image(systemName: "calendar")
-              .font(.title3)
-            VStack(alignment: .leading, spacing: 2) {
-              Text("Earnings Calendar")
-                .typography(.headline, weight: .semibold)
-              Text("Upcoming reports & transcripts")
-                .typography(.nano)
-                .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Image(systemName: "chevron.right")
-              .foregroundStyle(.secondary)
-          }
-          .padding()
-          .appCardSurface(cornerRadius: AppTheme.Radius.card)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("portfolio.earningsCalendarLink")
-
-        Button {
-          isThesisWatchPresented = true
-        } label: {
-          HStack {
-            Image(systemName: "newspaper.fill")
-              .font(.title3)
-            VStack(alignment: .leading, spacing: 2) {
-              Text("Thesis Watch")
-                .typography(.headline, weight: .semibold)
-              Text("News ranked by holdings, exposure & thesis")
-                .typography(.nano)
-                .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Image(systemName: "chevron.right")
-              .foregroundStyle(.secondary)
-          }
-          .padding()
-          .appCardSurface(cornerRadius: AppTheme.Radius.card)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("portfolio.thesisWatchLink")
-
-        Button {
-          if billingManager.isPro {
-            isSectorGainsPresented = true
-          } else {
-            PostHogSDK.shared.capture("paywall_viewed", properties: [
-              "source": "portfolio_sector_gains",
-            ])
-            isPaywallPresented = true
-          }
-        } label: {
-          HStack {
-            Image(systemName: "chart.bar.fill")
-              .font(.title3)
-            VStack(alignment: .leading, spacing: 2) {
-              Text("Sector Gains")
-                .typography(.headline, weight: .semibold)
-              Text("Unrealized P/L by sector")
-                .typography(.nano)
-                .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Image(systemName: "chevron.right")
-              .foregroundStyle(.secondary)
-          }
-          .padding()
-          .appCardSurface(cornerRadius: AppTheme.Radius.card)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("portfolio.sectorGainsLink")
-
         if let sentiment = viewModel.portfolioSentiment, sentiment.symbolsTotal > 0 {
           PortfolioSentimentCard(response: sentiment)
             .accessibilityIdentifier("portfolio.sentimentCard")
@@ -587,6 +509,8 @@ struct PortfolioScreen: View {
           onPresentTargetAlert: presentTargetAlert,
           onLoadMore: loadMoreIfAvailable
         )
+
+        toolRows
       }
       .padding(.horizontal, 16)
       .padding(.vertical, 12)
@@ -595,6 +519,24 @@ struct PortfolioScreen: View {
       }
     }
     .vigilScreenBackground()
+  }
+
+  private var toolRows: some View {
+    HubRowsCard(rows: WealthHubModel.rows, userIsPro: billingManager.isPro, onTap: open)
+  }
+
+  private func open(_ row: HubRow) {
+    switch row.tap(userIsPro: billingManager.isPro) {
+    case .paywall:
+      PostHogSDK.shared.capture("paywall_viewed", properties: [
+        "source": row.id == "sectorGains" ? "portfolio_sector_gains" : "portfolio_rebalancing_rules",
+      ])
+      isPaywallPresented = true
+    case let .perform(.push(destination)):
+      navigation.path.append(destination)
+    case let .perform(.present(sheet)):
+      self.sheet = sheet
+    }
   }
 
   private var addPositionSheetContent: some View {
@@ -646,9 +588,6 @@ struct PortfolioScreen: View {
       }
       .accessibilityIdentifier("portfolio.importFromBroker")
 
-      NavigationLink(value: PortfolioRootRoute.onePage) {
-        Label("One-page view", systemImage: "list.bullet.rectangle")
-      }
     } label: {
       Image(systemName: "plus")
     }
@@ -837,7 +776,7 @@ struct PortfolioScreen: View {
   private func consumePendingThesisWatchOpenIfNeeded() {
     guard pendingThesisWatchOpen else { return }
     pendingThesisWatchOpen = false
-    isThesisWatchPresented = true
+    sheet = .thesisWatch
   }
 
   private func openStockFromPushNotification(symbol: String) {

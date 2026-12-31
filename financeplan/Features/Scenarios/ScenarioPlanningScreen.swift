@@ -252,7 +252,7 @@ struct ScenarioPlanningScreen: View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 24) {
         VigilPageHeader(
-          watch: .wealth,
+          watch: .plan,
           title: "Scenarios"
         )
 
