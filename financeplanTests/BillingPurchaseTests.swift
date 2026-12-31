@@ -29,6 +29,8 @@ final class BillingPurchaseTests: XCTestCase {
     var purchaseAnswer = PurchaseAnswer.paid(active: true)
     var logInFails = false
     var fetchFails = false
+    /// RevenueCat's server is down, and the SDK answers from the purchases on the phone.
+    var isComputedOnDevice = false
     var unfinished: [UnfinishedPurchase] = []
     var holdsLogIn = false
     var holdsPurchase = false
@@ -86,7 +88,9 @@ final class BillingPurchaseTests: XCTestCase {
         store: .appStore, productIdentifier: "pro_yearly", isSandbox: true, ownershipType: .purchased
       )
       return CustomerInfo(
-        entitlements: EntitlementInfos(entitlements: ["pro_access": pro]),
+        entitlements: EntitlementInfos(
+          entitlements: ["pro_access": pro], verification: isComputedOnDevice ? .verifiedOnDevice : .verified
+        ),
         requestDate: Date(), firstSeen: Date(), originalAppUserId: appUserID
       )
     }
@@ -501,6 +505,63 @@ final class BillingPurchaseTests: XCTestCase {
 
     XCTAssertFalse(bought)
     XCTAssertNotNil(billing.errorMessage)
+  }
+
+  // MARK: - RevenueCat's server is down, and the SDK answers itself
+
+  func testAPurchaseCountsThroughTheStoreWhenTheSDKAnswersItself() async {
+    let billing = makeBillingOnPaywall(userID: Self.buyer)
+    revenueCat.isComputedOnDevice = true
+    revenueCat.unfinished = [unfinished()]
+    server.syncIsPro = false
+
+    let bought = await billing.purchaseSelectedPackage()
+
+    XCTAssertTrue(bought)
+    XCTAssertTrue(billing.isPro)
+    XCTAssertNil(billing.errorMessage)
+    XCTAssertTrue(isPending, "the server cannot know of it yet")
+  }
+
+  /// The same Apple ID has a subscription of another user.
+  func testAPurchaseOfAnotherUserDoesNotCountWhenTheSDKAnswersItself() async {
+    let billing = makeBillingOnPaywall(userID: Self.buyer)
+    revenueCat.isActive = true
+    revenueCat.isComputedOnDevice = true
+    revenueCat.unfinished = [unfinished(token: "00000000-0000-0000-0000-000000000002")]
+    server.syncIsPro = false
+
+    await billing.restorePurchases()
+    XCTAssertFalse(billing.isPro)
+    XCTAssertFalse(isPending)
+
+    // The same for a sign-in.
+    billing.clearCache()
+    let syncs = server.syncs
+    billing.configureRevenueCat(userID: Self.buyer)
+    await wait { server.syncs == syncs + 1 }
+    await billing.refreshBillingContext()
+    XCTAssertFalse(billing.isPro)
+    XCTAssertFalse(isPending)
+  }
+
+  func testNotActiveFromTheSDKItselfDoesNotEndAPendingPurchase() async {
+    let billing = makeBillingOnPaywall()
+    server.isDown = true
+    _ = await billing.purchaseSelectedPackage()
+
+    server.isDown = false
+    server.syncIsPro = false
+    revenueCat.isActive = false
+    revenueCat.isComputedOnDevice = true
+    await foreground(billing)
+    XCTAssertTrue(billing.isPro)
+    XCTAssertTrue(isPending)
+
+    revenueCat.isComputedOnDevice = false
+    await foreground(billing)
+    XCTAssertFalse(billing.isPro)
+    XCTAssertFalse(isPending)
   }
 
   // MARK: - What ends a pending purchase

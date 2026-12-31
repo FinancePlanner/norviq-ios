@@ -433,12 +433,13 @@ final class BillingManager {
       PostHogSDK.shared.capture("subscription_purchased", properties: [
         "product_id": selectedPackage.storeProduct.productIdentifier,
       ])
+      let status = await proStatus(of: result.customerInfo, userID: userID)
       // The buyer signed out meanwhile, and nothing is applied to whoever is
       // here now. The backend learns of the purchase from RevenueCat's webhook,
       // or if the buyer signs in again before the app is closed.
       guard await signedInUserID() == userID, started == clears else { return false }
 
-      guard let pro = Self.activePro(result.customerInfo) else {
+      guard case let .active(pro) = status else {
         // The store took the purchase, and RevenueCat does not grant Pro for it. The next
         // foreground asks the backend.
         markPendingBackendSync()
@@ -992,10 +993,13 @@ final class BillingManager {
     return status
   }
 
-  /// A payment that the store has and RevenueCat does not is no reason to say "not active".
+  /// A payment that the store has and RevenueCat does not is no reason to say "not active". When
+  /// RevenueCat's server is down, the SDK answers from all purchases of the Apple ID on the phone,
+  /// whoever made them. That is not RevenueCat's word, and only the store's for this user counts.
   private func proStatus(of customerInfo: CustomerInfo, userID: String) async -> ProStatus {
-    if let pro = Self.activePro(customerInfo) { return .active(pro) }
-    return await unfinishedPro(userID: userID).map(ProStatus.active) ?? .notActive
+    let isComputedOnDevice = customerInfo.entitlements.verification == .verifiedOnDevice
+    if !isComputedOnDevice, let pro = Self.activePro(customerInfo) { return .active(pro) }
+    return await unfinishedPro(userID: userID).map(ProStatus.active) ?? (isComputedOnDevice ? .unknown : .notActive)
   }
 
   /// What gives Pro now. After a change to a smaller plan that is still the old one.
