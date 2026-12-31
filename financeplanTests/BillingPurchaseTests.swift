@@ -32,6 +32,8 @@ final class BillingPurchaseTests: XCTestCase {
     /// RevenueCat's server is down, and the SDK answers from the purchases on the phone.
     var isComputedOnDevice = false
     var unfinished: [UnfinishedPurchase] = []
+    /// Instead of what `isActive` and `endsAt` say.
+    var answer: CustomerInfo?
     var holdsLogIn = false
     var holdsPurchase = false
     /// The user at the end of the payment: the SDK reads it again to send the receipt.
@@ -82,6 +84,7 @@ final class BillingPurchaseTests: XCTestCase {
     }
 
     private var info: CustomerInfo {
+      if let answer { return answer }
       let isActive = isActive && (paidFor == nil || paidFor == appUserID)
       let pro = EntitlementInfo(
         identifier: "pro_access", isActive: isActive, willRenew: isActive, periodType: .normal, expirationDate: endsAt,
@@ -664,6 +667,56 @@ final class BillingPurchaseTests: XCTestCase {
     await foreground(billing)
 
     XCTAssertTrue(billing.isPro)
+  }
+
+  /// What RevenueCat's server sends after a payment that failed: only the subscription has both dates.
+  private func answerInAGracePeriod(expiredAt: Date, until end: Date) throws -> CustomerInfo {
+    let json = """
+      {
+        "request_date": "\(Date().ISO8601Format())",
+        "subscriber": {
+          "original_app_user_id": "USER-1", "first_seen": "2026-01-01T00:00:00Z", "non_subscriptions": {},
+          "subscriptions": {
+            "pro_yearly": {
+              "purchase_date": "2026-01-01T00:00:00Z", "expires_date": "\(expiredAt.ISO8601Format())",
+              "grace_period_expires_date": "\(end.ISO8601Format())", "store": "app_store", "period_type": "normal",
+              "is_sandbox": true, "ownership_type": "PURCHASED"
+            }
+          },
+          "entitlements": {
+            "pro_access": {
+              "product_identifier": "pro_yearly", "purchase_date": "2026-01-01T00:00:00Z",
+              "expires_date": "\(end.ISO8601Format())"
+            }
+          }
+        }
+      }
+      """
+    let decoder = JSONDecoder()
+    decoder.keyDecodingStrategy = .convertFromSnakeCase
+    decoder.dateDecodingStrategy = .iso8601
+    return try decoder.decode(CustomerInfo.self, from: Data(json.utf8))
+  }
+
+  func testAGracePeriodCountsUntilItsEnd() async throws {
+    let end = Date(timeIntervalSinceNow: 3600)
+    let answer = try answerInAGracePeriod(expiredAt: Date(timeIntervalSinceNow: -60), until: end)
+    let pro = try XCTUnwrap(answer.entitlements["pro_access"])
+    XCTAssertTrue(pro.isActive)
+    XCTAssertLessThan(try XCTUnwrap(pro.expirationDate), Date())
+    revenueCat.answer = answer
+    let billing = await makeBillingWithProOnRevenueCatsWord()
+
+    now = end.addingTimeInterval(-60)
+    for isDown in [true, false] {
+      server.isDown = isDown
+      await foreground(billing)
+      XCTAssertTrue(billing.isPro)
+    }
+
+    now = end.addingTimeInterval(60)
+    await foreground(billing)
+    XCTAssertFalse(billing.isPro)
   }
 
   func testAnUnsentPaymentCountsUntilItEnds() async {

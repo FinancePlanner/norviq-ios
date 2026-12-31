@@ -1005,7 +1005,12 @@ final class BillingManager {
   /// What gives Pro now. After a change to a smaller plan that is still the old one.
   private static func activePro(_ customerInfo: CustomerInfo) -> PaidPro? {
     guard let pro = customerInfo.entitlements[Constants.entitlementID], pro.isActive else { return nil }
-    return PaidPro(productID: pro.productIdentifier, endsAt: pro.expirationDate ?? .distantFuture)
+    guard let expirationDate = pro.expirationDate else {
+      return PaidPro(productID: pro.productIdentifier, endsAt: .distantFuture)
+    }
+    // After a payment that failed, `isActive` counts with this date and `expirationDate` leaves it out.
+    let gracePeriodEnd = customerInfo.subscriptionsByProductIdentifier[pro.productIdentifier]?.gracePeriodExpiresDate
+    return PaidPro(productID: pro.productIdentifier, endsAt: max(expirationDate, gracePeriodEnd ?? expirationDate))
   }
 
   /// The payment that the store has taken, although the purchase ended with an error.
