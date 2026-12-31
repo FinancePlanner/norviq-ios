@@ -888,6 +888,60 @@ final class BudgetPlannerViewModelTests: XCTestCase {
     }
   }
 
+  // MARK: - A user who changes during a save
+
+  private static let changesOfUser = [("user-1", "user-2"), ("user-1", ""), ("", "")]
+
+  /// The signed-in user is `later` from the moment the budget is looked up.
+  private func planner(
+    _ mock: BudgetPlannerServiceMock, of user: String, then later: String
+  ) async -> BudgetPlannerViewModel {
+    mock.snapshotsResult = .success([makeSnapshot(currency: "USD")])
+    mock.updateSnapshotResult = .success(makeSnapshot(currency: "USD"))
+    mock.createSnapshotResult = .success(makeSnapshot(currency: "USD", month: "2026-03-01"))
+    let viewModel = BudgetPlannerViewModel(
+      monthlySnapshots: [], activities: [], expensesService: mock,
+      signedInUserID: { mock.snapshotQueries.isEmpty ? user : later }
+    )
+    await viewModel.load(force: true)
+    mock.snapshotQueries = []
+    return viewModel
+  }
+
+  /// April has a budget, which a save changes. March has none, so a save makes one.
+  func testASalaryIsNotSavedForAnotherUser() async throws {
+    for (user, later) in Self.changesOfUser {
+      for month in [4, 3] {
+        let mock = BudgetPlannerServiceMock()
+        let viewModel = await planner(mock, of: user, then: later)
+        do {
+          _ = try await save(currency: "EUR", month: month, in: viewModel)
+          XCTFail("Saved in month \(month) for '\(user)', then '\(later)'")
+        } catch { XCTAssertEqual(error as? NetSalaryUpdateError, .notSaved) }
+        XCTAssertFalse(mock.snapshotQueries.isEmpty, "The budget was not looked up")
+        XCTAssertEqual(mock.updateSnapshotRequests, [])
+        XCTAssertEqual(mock.createBudgetSnapshotRequests, [])
+      }
+    }
+  }
+
+  func testPillarTargetsAreNotSavedForAnotherUser() async throws {
+    for (user, later) in Self.changesOfUser {
+      for month in [4, 3] {
+        let mock = BudgetPlannerServiceMock()
+        let viewModel = await planner(mock, of: user, then: later)
+        viewModel.selectedMonthStart = makeMonth(2026, month)
+        do {
+          try await viewModel.updateTargetShares(Self.targets)
+          XCTFail("Saved in month \(month) for '\(user)', then '\(later)'")
+        } catch { XCTAssertEqual(error as? NetSalaryUpdateError, .notSaved) }
+        XCTAssertFalse(mock.snapshotQueries.isEmpty, "The budget was not looked up")
+        XCTAssertEqual(mock.updateSnapshotRequests, [])
+        XCTAssertEqual(mock.createBudgetSnapshotRequests, [])
+      }
+    }
+  }
+
   // MARK: - Link to plan
 
   /// Plan items belong to one month's budget.
@@ -2291,6 +2345,27 @@ final class BudgetPlannerViewModelTests: XCTestCase {
 
   private func formattedDayString(_ date: Date) -> String {
     dayFormatter.string(from: date)
+  }
+}
+
+/// For the tests in this target: the same user stays signed in.
+extension BudgetPlannerViewModel {
+  convenience init(
+    monthlySnapshots: [MonthlyBudgetSnapshot],
+    activities: [BudgetActivity],
+    expensesService: (any ExpensesServicing)? = nil,
+    now: @escaping () -> Date = { Date() }
+  ) {
+    if let expensesService {
+      self.init(
+        monthlySnapshots: monthlySnapshots, activities: activities, expensesService: expensesService,
+        signedInUserID: { "user-1" }, now: now
+      )
+    } else {
+      self.init(
+        monthlySnapshots: monthlySnapshots, activities: activities, signedInUserID: { "user-1" }, now: now
+      )
+    }
   }
 }
 

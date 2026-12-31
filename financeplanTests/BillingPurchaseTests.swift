@@ -622,6 +622,59 @@ final class BillingPurchaseTests: XCTestCase {
     XCTAssertNil(billing.errorMessage)
   }
 
+  /// The first user's payment ends while the next user's purchase waits for the login.
+  func testAPurchaseOfAnEndedSessionLeavesTheNextOneAlone() async {
+    for answer in [PurchaseAnswer.cancelled, .fails(ErrorCode.purchaseCancelledError), .paid(active: true)] {
+      let billing = makeBillingOnPaywall()
+      revenueCat.appUserID = "USER-1"
+      revenueCat.purchaseAnswer = answer
+      revenueCat.holdsPurchase = true
+      let asked = revenueCat.calls.count
+      let first = Task { await billing.purchaseSelectedPackage() }
+      await wait { revenueCat.calls.count == asked + 1 }
+
+      switchUser(billing)
+      revenueCat.holdsLogIn = true
+      let second = Task { await billing.purchaseSelectedPackage() }
+      await wait { billing.isPurchasing }
+      billing.errorMessage = "The next user's text."
+      revenueCat.holdsPurchase = false
+      let firstBought = await first.value
+
+      XCTAssertFalse(firstBought)
+      XCTAssertTrue(billing.isPurchasing)
+      XCTAssertEqual(billing.errorMessage, "The next user's text.")
+
+      revenueCat.purchaseAnswer = .paid(active: true)
+      revenueCat.holdsLogIn = false
+      let secondBought = await second.value
+      XCTAssertTrue(secondBought)
+      XCTAssertEqual(revenueCat.paidFor, "USER-2")
+      XCTAssertFalse(billing.isPurchasing)
+    }
+  }
+
+  /// The same user is back, so only `clearCache` tells that nobody waits for the payment sheet.
+  func testNothingStartsForASessionThatEndedDuringTheLogin() async {
+    let billing = makeBillingOnPaywall()
+    switchUser(billing)
+    revenueCat.holdsLogIn = true
+    let purchase = Task { await billing.purchaseSelectedPackage() }
+    await wait { revenueCat.calls == ["logIn USER-2"] }
+    billing.clearCache()
+    let restore = Task { await billing.restorePurchases() }
+    await wait { billing.isRestoring }
+    billing.clearCache()
+    revenueCat.holdsLogIn = false
+
+    let bought = await purchase.value
+    await restore.value
+    XCTAssertFalse(bought)
+    XCTAssertEqual(revenueCat.calls, ["logIn USER-2"])
+    XCTAssertNil(billing.errorMessage)
+    XCTAssertEqual(server.syncs, 0)
+  }
+
   /// The first login ends when the same user has signed out and in again.
   func testASecondSignInOfTheSameUserIsFollowedUp() async {
     let billing = makeBillingOnPaywall()

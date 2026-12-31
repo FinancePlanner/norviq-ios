@@ -36,7 +36,9 @@ extension Container {
   }
 
   var authSessionStore: Factory<AuthSessionStoring> {
-    self { @MainActor in UserDefaultsAuthSessionStore() }.singleton
+    self { @MainActor in
+      UserDefaultsAuthSessionStore(clearSecurityCode: { self.securityCodeManager().clearCode() })
+    }.singleton
   }
 
   var appLockManager: Factory<AppLockManaging> {

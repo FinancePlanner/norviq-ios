@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import StockPlanShared
 import XCTest
 @testable import financeplan
@@ -635,6 +636,82 @@ final class AuthSessionManagerTests: XCTestCase {
     XCTAssertEqual(app.network.logouts, ["refresh-first"])
   }
 
+  // MARK: - The security code ends with the session
+
+  func testEveryEndOfASessionRemovesTheSecurityCode() async throws {
+    let ends: [(name: String, end: @MainActor (LiveSession) async -> Void)] = [
+      ("sign-out, deleted account", { app in await app.manager.logout() }),
+      ("failed storage", { app in await app.manager.invalidateSession() }),
+      ("a second refusal", { app in await app.manager.invalidateSession(rejected: app.store.authToken) }),
+      ("refresh token refused", { app in
+        app.network.refusesRefresh = true
+        _ = try? await app.manager.refreshAccessToken(rejected: app.store.authToken)
+      }),
+      ("expired session", { app in
+        app.store.setRefreshTokenExpiresAt(Date().addingTimeInterval(-5))
+        _ = try? await app.manager.refreshAccessToken(rejected: app.store.authToken)
+      })
+    ]
+    for (name, end) in ends {
+      let app = try LiveSession(account(Self.first, "first"))
+      try app.securityCode.setCode("123456")
+
+      await end(app)
+
+      XCTAssertEqual(app.store.authToken, "", name)
+      XCTAssertEqual(app.signOuts.count, 1, name)
+      XCTAssertFalse(app.securityCode.isEnabled, name)
+    }
+  }
+
+  func testTheSecurityCodeSurvivesARefresh() async throws {
+    let app = try LiveSession(account(Self.first, "first"))
+    try app.securityCode.setCode("123456")
+    app.network.reply = account(Self.first, "first-2", expiresIn: 7200)
+
+    let token = try await app.manager.refreshAccessToken(rejected: app.store.authToken)
+
+    XCTAssertEqual(token, app.network.reply?.token)
+    XCTAssertEqual(app.store.refreshToken, "refresh-first-2")
+    XCTAssertTrue(try app.securityCode.verifyCode("123456"))
+  }
+
+  func testTheSecurityCodeSurvivesARefreshThatFailsOffline() async throws {
+    let app = try LiveSession(account(Self.first, "first"))
+    try app.securityCode.setCode("123456")
+    app.network.refreshFailure = URLError(.notConnectedToInternet)
+
+    await assertThrows("offline") {
+      _ = try await app.manager.refreshAccessToken(rejected: app.store.authToken)
+    }
+
+    XCTAssertEqual(app.network.refreshes, ["refresh-first"])
+    XCTAssertEqual(app.store.refreshToken, "refresh-first")
+    XCTAssertTrue(try app.securityCode.verifyCode("123456"))
+  }
+
+  func testACodeThatCannotBeRemovedStopsNeitherSignOutNorSignIn() async throws {
+    let app = try LiveSession(account(Self.first, "first"), codeStore: UnremovableSecureStore())
+    let storageFailures = SignOutCounter(.authSessionStorageFailure)
+    try app.securityCode.setCode("123456")
+
+    await app.manager.logout()
+
+    XCTAssertEqual(app.store.authToken, "")
+    XCTAssertEqual(app.store.currentUserID, "")
+    XCTAssertEqual(app.signOuts.count, 1)
+
+    let next = account(Self.second, "second")
+    app.store.store(authResponse: next)
+
+    XCTAssertEqual(app.store.authToken, next.token)
+    XCTAssertEqual(app.store.currentUserID, Self.second.uuidString)
+    XCTAssertTrue(app.securityCode.isEnabled, "the store refused both times")
+    // A failure would be announced from a task of its own.
+    try await Task.sleep(for: .milliseconds(50))
+    XCTAssertEqual(storageFailures.count, 0)
+  }
+
   /// The real store and auth client, on a network that notes what it is asked.
   @MainActor
   private final class LiveSession {
@@ -643,12 +720,17 @@ final class AuthSessionManagerTests: XCTestCase {
     let manager: AuthSessionManager
     let signOuts = SignOutCounter()
     let warnings = SignOutCounter(.authSessionWillInvalidate)
+    let securityCode: SecurityCodeManager
 
-    init(_ account: AuthResponse) throws {
+    init(_ account: AuthResponse, codeStore: any SecureStringStoring = InMemorySecureStore()) throws {
       let suite = "AuthSessionManagerTests.live"
       let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
       defaults.removePersistentDomain(forName: suite)
-      store = UserDefaultsAuthSessionStore(defaults: defaults, secureStore: InMemorySecureStore())
+      let code = SecurityCodeManager(store: codeStore)
+      securityCode = code
+      store = UserDefaultsAuthSessionStore(
+        defaults: defaults, secureStore: InMemorySecureStore(), clearSecurityCode: { code.clearCode() }
+      )
       store.store(authResponse: account)
       manager = AuthSessionManager(
         authService: AuthService(environmentManager: AppEnvironmentManager(), session: network),
@@ -660,6 +742,8 @@ final class AuthSessionManagerTests: XCTestCase {
   @MainActor
   private final class RecordingNetwork: HTTPClientSession {
     var reply: AuthResponse?
+    var refreshFailure: Error?
+    var refusesRefresh = false
     var duringLogout: () async -> Void = {}
     private(set) var refreshes: [String] = []
     private(set) var logouts: [String] = []
@@ -669,15 +753,17 @@ final class AuthSessionManagerTests: XCTestCase {
       let url = try XCTUnwrap(request.url)
       let token = try JSONDecoder().decode(AuthRefreshRequest.self, from: XCTUnwrap(request.httpBody)).refreshToken
       var body = Data()
+      var status = 200
       if url.path.hasSuffix("/refresh") {
         refreshes.append(token)
         try await Task.sleep(for: .milliseconds(20))
-        body = try JSONEncoder().encode(XCTUnwrap(reply))
+        if let refreshFailure { throw refreshFailure }
+        if refusesRefresh { status = 401 } else { body = try JSONEncoder().encode(XCTUnwrap(reply)) }
       } else {
         logouts.append(token)
         if logouts.count == 1 { await duringLogout() }
       }
-      return (body, try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)))
+      return (body, try XCTUnwrap(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)))
     }
   }
 
@@ -804,6 +890,14 @@ final class AuthSessionManagerTests: XCTestCase {
     func string(for key: String) throws -> String? { values[key] }
     func setString(_ value: String, for key: String) throws { values[key] = value }
     func removeValue(for key: String) throws { values.removeValue(forKey: key) }
+  }
+
+  nonisolated private final class UnremovableSecureStore: SecureStringStoring, @unchecked Sendable {
+    private var values: [String: String] = [:]
+
+    func string(for key: String) throws -> String? { values[key] }
+    func setString(_ value: String, for key: String) throws { values[key] = value }
+    func removeValue(for _: String) throws { throw SecureStoreError.deleteFailed(errSecInteractionNotAllowed) }
   }
 
   private enum RefreshReply: Sendable {

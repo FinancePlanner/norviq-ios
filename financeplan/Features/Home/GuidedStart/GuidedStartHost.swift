@@ -7,11 +7,13 @@ extension GuidedStartCoordinator {
     store: OnboardingStateStore = Container.shared.onboardingStateStore(),
     client: any OnboardingClientProtocol = Container.shared.onboardingClient()
   ) -> GuidedStartCoordinator {
-    GuidedStartCoordinator(
+    // Its answers belong to the user it was made for.
+    let resets = store.resets
+    return GuidedStartCoordinator(
       client: client,
       telemetry: GuidedStartTelemetry(),
       snapshot: { store.state },
-      applySnapshot: { store.apply($0) }
+      applySnapshot: { if store.resets == resets { store.apply($0) } }
     )
   }
 }

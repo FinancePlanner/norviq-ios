@@ -198,6 +198,14 @@ final class LoginViewModelTests: XCTestCase {
     }
   }
 
+  nonisolated private final class InMemorySecureStore: SecureStringStoring, @unchecked Sendable {
+    private var values: [String: String] = [:]
+
+    func string(for key: String) throws -> String? { values[key] }
+    func setString(_ value: String, for key: String) throws { values[key] = value }
+    func removeValue(for key: String) throws { values.removeValue(forKey: key) }
+  }
+
   private enum MockError: Error {
     case notConfigured
     case failed
@@ -275,6 +283,41 @@ final class LoginViewModelTests: XCTestCase {
     XCTAssertEqual(store.currentUserID, expected.userId.uuidString)
     XCTAssertEqual(store.currentUsername, expected.username)
     XCTAssertNil(viewModel.error)
+  }
+
+  /// Over the app's own session store: signing in starts without the code that
+  /// an earlier session left on the phone.
+  func testSubmitLogin_RemovesALeftoverSecurityCode() async throws {
+    let suite = "LoginViewModelTests.securityCode"
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defaults.removePersistentDomain(forName: suite)
+    let securityCode = SecurityCodeManager(store: InMemorySecureStore())
+    try securityCode.setCode("123456")
+    let store = UserDefaultsAuthSessionStore(
+      defaults: defaults, secureStore: InMemorySecureStore(), clearSecurityCode: { securityCode.clearCode() }
+    )
+    store.setLoginIsSignup(false)
+    let service = AuthServiceMock()
+    service.loginResult = try .success(.authenticated(
+      AuthResponse(
+        token: "token-abc",
+        userId: XCTUnwrap(UUID(uuidString: "11111111-1111-1111-1111-111111111111")),
+        expiresIn: 3600,
+        refreshToken: "refresh-abc",
+        refreshExpiresIn: 86_400,
+        username: "valid_user",
+        email: "user@example.com",
+        dateOfBirth: Date(timeIntervalSince1970: 946684800)
+      )
+    ))
+    let viewModel = LoginViewModel(authService: service, sessionStore: store)
+    viewModel.username = "user@example.com"
+    viewModel.password = "Password123!"
+
+    await viewModel.submit()
+
+    XCTAssertEqual(store.authToken, "token-abc")
+    XCTAssertFalse(securityCode.isEnabled)
   }
 
   func testSubmitLogin_WhenAlreadySubmitting_IgnoresSecondRequest() async throws {

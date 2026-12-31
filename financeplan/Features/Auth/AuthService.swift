@@ -231,17 +231,22 @@ final class UserDefaultsAuthSessionStore: AuthSessionStoring, @unchecked Sendabl
   private let defaults: UserDefaults
   private let secureStore: SecureStringStoring
   private let nowProvider: @Sendable () -> Date
+  /// Removes the app's security code, which belongs to the session. It reports
+  /// no failure: one must not count as a failure of the session's own storage.
+  private let clearSecurityCode: () -> Void
   private var didReportSecureStoreFailure = false
 
   init(
     defaults: UserDefaults = .standard,
     secureStore: SecureStringStoring? = nil,
-    nowProvider: @escaping @Sendable () -> Date = Date.init
+    nowProvider: @escaping @Sendable () -> Date = Date.init,
+    clearSecurityCode: @escaping () -> Void = {}
   ) {
     self.defaults = defaults
     self.secureStore = secureStore
       ?? KeychainStringStore(service: Bundle.main.bundleIdentifier ?? "financeplan.auth")
     self.nowProvider = nowProvider
+    self.clearSecurityCode = clearSecurityCode
     migrateLegacyTokenStorageIfNeeded()
   }
 
@@ -304,7 +309,13 @@ final class UserDefaultsAuthSessionStore: AuthSessionStoring, @unchecked Sendabl
     defaults.set(value, forKey: Keys.currentUsername)
   }
 
+  /// Starts a new session, without the code an earlier one may have left.
   func store(authResponse: AuthResponse) {
+    clearSecurityCode()
+    write(authResponse)
+  }
+
+  private func write(_ authResponse: AuthResponse) {
     setAuthToken(authResponse.token)
     setRefreshToken(authResponse.refreshToken)
     guard !didReportSecureStoreFailure else {
@@ -319,10 +330,10 @@ final class UserDefaultsAuthSessionStore: AuthSessionStoring, @unchecked Sendabl
   }
 
   // Not async, like everything in this class: nothing can sign out or in
-  // between the check and the write.
+  // between the check and the write. The session goes on, and keeps its code.
   func store(authResponse: AuthResponse, replacing refreshToken: String) -> String? {
     guard self.refreshToken == refreshToken else { return nil }
-    store(authResponse: authResponse)
+    write(authResponse)
     return authToken
   }
 
@@ -339,6 +350,7 @@ final class UserDefaultsAuthSessionStore: AuthSessionStoring, @unchecked Sendabl
   }
 
   func clearSession() {
+    clearSecurityCode()
     didReportSecureStoreFailure = false
     setAuthToken("")
     setRefreshToken("")

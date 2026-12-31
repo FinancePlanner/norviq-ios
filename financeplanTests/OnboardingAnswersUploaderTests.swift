@@ -22,6 +22,9 @@ private final class FakeAnswersClient: OnboardingAnswersClientProtocol {
 private final class Recorder {
   var slept: [Duration] = []
   var storedCount = 0
+  /// For a wait that lasts until `isOver`.
+  var isWaiting = false
+  var isOver = false
 }
 
 @MainActor
@@ -137,6 +140,38 @@ struct OnboardingAnswersUploaderTests {
     #expect(outcome == .gaveUp)
     #expect(client.requests.count == 3)
     #expect(recorder.slept == [.seconds(2), .seconds(8)])
+    #expect(recorder.storedCount == 0)
+  }
+
+  /// The session ended while it waited: the next attempt would carry the token
+  /// of whoever has signed in since.
+  @Test("After cancel there is no further attempt")
+  func cancelStopsTheRetries() async {
+    let client = FakeAnswersClient([offline, .success(OnboardingAnswersDTO())])
+    let recorder = Recorder()
+    let uploader = OnboardingAnswersUploader(
+      client: client,
+      retryDelays: [.seconds(30)],
+      sleep: { _ in
+        recorder.isWaiting = true
+        while !recorder.isOver { await Task.yield() }
+      },
+      onStored: { recorder.storedCount += 1 }
+    )
+    uploader.submit(answers)
+    while !recorder.isWaiting { await Task.yield() }
+    var isAsked = false
+    let outcome = Task {
+      isAsked = true
+      return await uploader.settle()
+    }
+    while !isAsked { await Task.yield() }
+
+    uploader.cancel()
+    recorder.isOver = true
+
+    #expect(await outcome.value == .gaveUp)
+    #expect(client.requests.count == 1)
     #expect(recorder.storedCount == 0)
   }
 

@@ -402,6 +402,7 @@ final class BillingManager {
 
     let started = clears
     let userID = await signedInUserID()
+    guard started == clears else { return false }
     startRevenueCat(userID: userID)
 
     guard didConfigureRevenueCat else { return false }
@@ -409,19 +410,21 @@ final class BillingManager {
     isPurchasing = true
     errorMessage = nil
     clearRestoreStatus()
-    defer { isPurchasing = false }
+    // Later, it may be the next user's purchase that is under way.
+    defer { if started == clears { isPurchasing = false } }
 
     do {
-      let result = try await purchase(selectedPackage, for: userID)
+      let result = try await purchase(selectedPackage, for: userID, started: started)
       guard !result.userCancelled else {
-        errorMessage = nil
+        if started == clears { errorMessage = nil }
         return false
       }
       PostHogSDK.shared.capture("subscription_purchased", properties: [
         "product_id": selectedPackage.storeProduct.productIdentifier,
       ])
-      // The buyer signed out meanwhile. RevenueCat keeps the purchase on their
-      // account, and their next sign-in brings it to the backend.
+      // The buyer signed out meanwhile, and nothing is applied to whoever is
+      // here now. The backend learns of the purchase from RevenueCat's webhook,
+      // or if the buyer signs in again before the app is closed.
       guard await signedInUserID() == userID, started == clears else { return false }
 
       guard let productID = Self.activeProductID(result.customerInfo) else {
@@ -434,11 +437,12 @@ final class BillingManager {
 
       // The charge has gone through, so from here on nothing is a purchase error.
       await applyAndSyncPurchase(productID: productID, started: started)
+      guard started == clears else { return false }
       errorMessage = nil
       return true
     } catch where (error as? ErrorCode) == .purchaseCancelledError {
       // How the SDK reports a cancel when it has no customer to return with it.
-      errorMessage = nil
+      if started == clears { errorMessage = nil }
       return false
     } catch {
       let productID = selectedPackage.storeProduct.productIdentifier
@@ -490,17 +494,18 @@ final class BillingManager {
   /// the backend grants the pack from RevenueCat's webhook, so callers reload
   /// the filing preview afterwards instead of reading a local flag.
   func purchaseTaxPack(_ package: Package) async -> Bool {
+    let started = clears
     isPurchasing = true
     errorMessage = nil
-    defer { isPurchasing = false }
-    let started = clears
+    defer { if started == clears { isPurchasing = false } }
     let userID = await signedInUserID()
+    guard started == clears else { return false }
     startRevenueCat(userID: userID)
     guard didConfigureRevenueCat else { return false }
     do {
-      let result = try await purchase(package, for: userID)
+      let result = try await purchase(package, for: userID, started: started)
       guard !result.userCancelled else {
-        errorMessage = nil
+        if started == clears { errorMessage = nil }
         return false
       }
       PostHogSDK.shared.capture("tax_pack_purchased", properties: [
@@ -508,7 +513,7 @@ final class BillingManager {
       ])
       return true
     } catch where (error as? ErrorCode) == .purchaseCancelledError {
-      errorMessage = nil
+      if started == clears { errorMessage = nil }
       return false
     } catch {
       guard started == clears else { return false }
@@ -525,6 +530,7 @@ final class BillingManager {
     }
     let started = clears
     let userID = await signedInUserID()
+    guard started == clears else { return }
     startRevenueCat(userID: userID)
     guard didConfigureRevenueCat else {
       if errorMessage == nil {
@@ -536,15 +542,16 @@ final class BillingManager {
     isRestoring = true
     errorMessage = nil
     clearRestoreStatus()
-    defer { isRestoring = false }
+    defer { if started == clears { isRestoring = false } }
 
     do {
-      let customerInfo = try await withRevenueCatUser(userID) {
+      let customerInfo = try await withRevenueCatUser(userID, started: started) {
         try await self.revenueCat.restorePurchases()
       }
       let status = await proStatus(of: customerInfo, userID: userID)
       guard await signedInUserID() == userID, started == clears else { return }
       try await follow(status, started: started)
+      guard started == clears else { return }
       errorMessage = nil
       // PostHog: Track successful subscription restore
       PostHogSDK.shared.capture("subscription_restored")
@@ -594,6 +601,9 @@ final class BillingManager {
     selectedProductID = Constants.annualProductID
     hasUserSelectedProduct = false
     configuredUserID = nil
+    errorMessage = nil
+    isPurchasing = false
+    isRestoring = false
     clearRestoreStatus()
     UserDefaults.standard.removeObject(forKey: Keys.entitlementLevel)
     UserDefaults.standard.removeObject(forKey: Keys.isPro)
@@ -670,24 +680,24 @@ final class BillingManager {
   }
 
   private func purchase(
-    _ package: Package, for userID: String
+    _ package: Package, for userID: String, started: Int
   ) async throws -> (customerInfo: CustomerInfo, userCancelled: Bool) {
-    try await withRevenueCatUser(userID) {
+    try await withRevenueCatUser(userID, started: started) {
       try await self.revenueCat.purchase(package)
     }
   }
 
   /// Runs a payment or a restore with `userID` as RevenueCat's user. Throws, before anything is
-  /// bought, if the login fails, if it takes longer than `loginTimeLimit`, or if someone else is
-  /// signed in by then. After the limit only the caller stops waiting: the SDK's login cannot be
+  /// bought, if the login fails, if it takes longer than `loginTimeLimit`, or if the session has
+  /// ended by then. After the limit only the caller stops waiting: the SDK's login cannot be
   /// cancelled and changes the user whenever it answers, so the next turn still waits for it.
   private func withRevenueCatUser<T: Sendable>(
-    _ userID: String, _ work: @escaping @MainActor () async throws -> T
+    _ userID: String, started: Int, _ work: @escaping @MainActor () async throws -> T
   ) async throws -> T {
     let gate = LoginGate()
     let turn = Task {
       try await self.inRevenueCatTurn {
-        guard !gate.isSettled, gate.settle(await self.becomeRevenueCatUser(userID)) else {
+        guard !gate.isSettled, gate.settle(await self.becomeRevenueCatUser(userID, started: started)) else {
           throw RevenueCatUserError()
         }
         return try await work()
@@ -727,11 +737,12 @@ final class BillingManager {
   }
 
   /// Only in a turn.
-  private func becomeRevenueCatUser(_ userID: String) async -> Bool {
+  private func becomeRevenueCatUser(_ userID: String, started: Int) async -> Bool {
+    guard started == clears else { return false }
     if !userID.isEmpty, !isRevenueCatUser(userID) {
       _ = try? await logInToRevenueCat(userID)
     }
-    return await signedInUserID() == userID && isRevenueCatUser(userID)
+    return await signedInUserID() == userID && isRevenueCatUser(userID) && started == clears
   }
 
   /// Leaves `configuredUserID` nil: what follows a login is `performRevenueCatLogin`'s. Only in a turn.

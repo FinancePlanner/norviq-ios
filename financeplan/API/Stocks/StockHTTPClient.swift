@@ -92,8 +92,8 @@ nonisolated struct StockHTTPClient: Sendable {
         baseURL: baseURL,
         session: session,
         authTokenProvider: authTokenProvider,
-        requestLogger: { path, method, parameters in
-            StockHTTPClient.logValuationRequestIfNeeded(logger: logger, path: path, method: method, parameters: parameters)
+        requestLogger: { path, method, _ in
+            StockHTTPClient.logValuationRequestIfNeeded(logger: logger, path: path, method: method)
         },
         logger: logger,
         decoder: .stockPlanShared
@@ -140,21 +140,11 @@ nonisolated struct StockHTTPClient: Sendable {
     return request
   }
 
-  nonisolated private static func logValuationRequestIfNeeded(logger: Logger, path: String, method: HTTPMethod, parameters: Parameters) {
+  nonisolated private static func logValuationRequestIfNeeded(logger: Logger, path: String, method: HTTPMethod) {
     guard path.contains("/stocks/symbol/"), path.contains("/valuation") else {
       return
     }
 
-    let payloadDescription: String
-    if let data = try? JSONSerialization.data(withJSONObject: parameters, options: [.sortedKeys]),
-       let json = String(data: data, encoding: .utf8) {
-        payloadDescription = json
-    } else {
-        payloadDescription = "\(parameters)"
-    }
-
-    logger.debug(
-      "Stock request [\(path, privacy: .public)] method=\(method.rawValue, privacy: .public) body=\(payloadDescription, privacy: .public)"
-    )
+    logger.debug("Stock request [\(path, privacy: .public)] method=\(method.rawValue, privacy: .public)")
   }
 }

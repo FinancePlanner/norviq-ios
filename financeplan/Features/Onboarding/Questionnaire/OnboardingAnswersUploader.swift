@@ -79,12 +79,20 @@ final class OnboardingAnswersUploader {
     }
   }
 
+  /// Ends the retries, when the session of the user who answered ends: a later
+  /// attempt would carry the token of whoever is signed in by then.
+  func cancel() {
+    work?.cancel()
+    work = nil
+  }
+
   /// The upload itself: one attempt, then a retry after each delay while the
   /// failure is one that can pass (no connection, a 5xx).
   func upload(_ request: OnboardingAnswersRequest) async -> Outcome {
     guard !request.isEmpty else { return .nothingToSend }
     var attempt = 0
     while true {
+      guard !Task.isCancelled else { return .gaveUp }
       do {
         let stored = try await client.save(request)
         await onStored()
