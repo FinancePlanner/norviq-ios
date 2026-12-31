@@ -9,7 +9,7 @@ import XCTest
 /// shim and drew nothing. Nothing crashed or logged; the app just had no glass.
 ///
 /// These are source tests: the failure they catch is invisible at runtime.
-/// They scan `.swift` files only (prose in `Documentation/` may name the APIs).
+/// They scan `.swift` files only (prose may name the APIs).
 final class LiquidGlassTests: XCTestCase {
 
   private var repoRoot: URL {

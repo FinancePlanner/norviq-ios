@@ -2,7 +2,7 @@ import Foundation
 
 // Social graph DTOs (Phase 1). They live in the app until the backend ships
 // them; then they move to norviq-shared unchanged, the way AccountLinkingDTOs
-// did. The contract is financeplan/Documentation/social_api.md.
+// did. The contract is the backend's social API.
 
 nonisolated enum FriendshipStatus: String, Codable, Sendable, Hashable {
   case none
