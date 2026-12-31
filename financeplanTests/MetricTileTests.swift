@@ -47,12 +47,9 @@ final class MetricTileTests: XCTestCase {
     XCTAssertNil(text.range(of: #"cornerRadius:\s*[0-9]"#, options: .regularExpression))
   }
 
-  /// One line with scaling, except a bare tile at accessibility sizes, where
-  /// wrapping beats cutting the number off.
   func testValueNeverWrapsMidNumber() throws {
     let text = try source("financeplan/Components/MetricTile.swift")
-    XCTAssertTrue(text.contains(".lineLimit(valueLineLimit)"))
-    XCTAssertTrue(text.contains("surface == .plain && dynamicTypeSize.isAccessibilitySize ? nil : 1"))
+    XCTAssertTrue(text.contains(".lineLimit(1)"))
     XCTAssertTrue(text.contains(".minimumScaleFactor("))
   }
 
@@ -192,7 +189,8 @@ final class MetricTileTests: XCTestCase {
     value: String,
     weight: TypographyFontWeight?,
     labelLines: Int? = nil,
-    valueLines: Int? = nil
+    valueLines: Int? = nil,
+    scale: CGFloat = 0.6
   ) -> some View {
     VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
       Text(verbatim: label).typography(labelType).lineLimit(labelLines)
@@ -200,7 +198,7 @@ final class MetricTileTests: XCTestCase {
         .typography(.numeric, weight: weight)
         .monospacedDigit()
         .lineLimit(valueLines)
-        .minimumScaleFactor(0.6)
+        .minimumScaleFactor(scale)
     }
     .frame(maxWidth: .infinity, alignment: .topLeading)
   }
@@ -208,37 +206,57 @@ final class MetricTileTests: XCTestCase {
   @MainActor
   func testPlainTileIsNotCutAtTheLargestTextSize() {
     let label = "\(longLabel) \(longLabel)"
+    for width in [CGFloat(140), 280] {
+      let message = "\(width) pt"
+      let tile = height(
+        width: width, largestText: true,
+        of: MetricTile(LocalizedStringKey(label), value: "12", surface: .plain)
+      )
+      let whole = height(width: width, largestText: true, of: texts(label, .caption, value: "12", weight: .semibold))
+      let limited = height(
+        width: width, largestText: true,
+        of: texts(label, .caption, value: "12", weight: .semibold, labelLines: 2)
+      )
+      XCTAssertEqual(tile, whole, accuracy: 1, message)
+      // Guards the test itself: this label does not fit in two lines.
+      XCTAssertGreaterThan(whole, limited, message)
+    }
+  }
+
+  /// A value too long for the width shrinks as far as it may, then stays on its
+  /// line: 0.6 at usual text sizes, 0.4 at accessibility sizes.
+  @MainActor
+  func testPlainValueStaysOnOneLineAtEveryTextSize() {
     let value = "\(longValue) \(longValue) \(longValue)"
     for width in [CGFloat(140), 280] {
-      for (label, value) in [(label, "12"), ("Cash", value)] {
-        let message = "\(width) pt, \(label), \(value)"
-        let tile = height(
-          width: width, largestText: true,
-          of: MetricTile(LocalizedStringKey(label), value: value, surface: .plain)
+      for largestText in [false, true] {
+        let tile = height(width: width, largestText: largestText, of: MetricTile("Cash", value: value, surface: .plain))
+        let oneLine = height(
+          width: width, largestText: largestText,
+          of: texts("Cash", .caption, value: value, weight: .semibold, valueLines: 1, scale: largestText ? 0.4 : 0.6)
         )
-        let whole = height(
-          width: width, largestText: true, of: texts(label, .caption, value: value, weight: .semibold)
-        )
-        let limited = height(
-          width: width, largestText: true,
-          of: texts(label, .caption, value: value, weight: .semibold, labelLines: 2, valueLines: 1)
-        )
-        XCTAssertEqual(tile, whole, accuracy: 1, message)
-        // Guards the test itself: these texts do not fit in two lines and one.
-        XCTAssertGreaterThan(whole, limited, message)
+        XCTAssertEqual(tile, oneLine, accuracy: 1, "\(width) pt, largest text: \(largestText)")
       }
     }
   }
 
+  /// The width of a value in the plain tile's font at a text size, shrunk as
+  /// far as the tile lets it at accessibility sizes.
   @MainActor
-  func testPlainValueStaysOnOneLineAtUsualTextSizes() {
-    let value = "\(longValue) \(longValue)"
-    let tile = height(width: 140, largestText: false, of: MetricTile("Cash", value: value, surface: .plain))
-    let oneLine = height(
-      width: 140, largestText: false,
-      of: texts("Cash", .caption, value: value, weight: .semibold, valueLines: 1)
-    )
-    XCTAssertEqual(tile, oneLine, accuracy: 1)
+  private func shrunkWidth(_ value: String, at size: DynamicTypeSize) -> CGFloat {
+    let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
+    let full = TypographyStyle(.numeric, weight: .semibold).uiFont(compatibleWith: traits)
+    let shrunk = UIFont.monospacedDigitSystemFont(ofSize: full.pointSize * 0.4, weight: .semibold)
+    return (value as NSString).size(withAttributes: [.font: shrunk]).width
+  }
+
+  /// 280 pt only: in half that width the longest value does not fit at
+  /// accessibility sizes, where a module shows one column.
+  @MainActor
+  func testLongestValueFitsOnOneLineAtAccessibilitySizes() {
+    for size in [DynamicTypeSize.accessibility3, .accessibility5] {
+      XCTAssertLessThanOrEqual(shrunkWidth(longValue, at: size), 280, "\(size)")
+    }
   }
 
   @MainActor
