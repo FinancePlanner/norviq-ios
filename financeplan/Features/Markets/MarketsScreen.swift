@@ -25,19 +25,18 @@ struct MarketsScreen: View {
         NavigationLink {
           MarketSentimentScreen()
         } label: {
-          HStack {
-            Label("Retail sentiment", systemImage: "bubble.left.and.bubble.right")
-              .font(.subheadline.weight(.semibold))
-            Spacer()
-            Image(systemName: "chevron.right")
-              .font(.caption)
-              .foregroundStyle(.tertiary)
-          }
-          .padding()
-          .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+          linkRow("Retail sentiment", systemImage: "bubble.left.and.bubble.right")
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("markets.retailSentimentLink")
+
+        NavigationLink {
+          CompareCompaniesScreen()
+        } label: {
+          linkRow("Compare companies", systemImage: "square.split.2x1")
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("markets.compareCompaniesLink")
 
         if let overview = viewModel.overview {
           if !overview.indices.isEmpty {
@@ -102,6 +101,19 @@ struct MarketsScreen: View {
     }
   }
 
+  private func linkRow(_ title: LocalizedStringKey, systemImage: String) -> some View {
+    HStack {
+      Label(title, systemImage: systemImage)
+        .font(.subheadline.weight(.semibold))
+      Spacer()
+      Image(systemName: "chevron.right")
+        .font(.caption)
+        .foregroundStyle(.tertiary)
+    }
+    .padding()
+    .background(.thinMaterial, in: .rect(cornerRadius: AppTheme.Radius.control))
+  }
+
   private func indexStrip(_ indices: [MarketIndexQuote]) -> some View {
     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
       ForEach(indices) { index in
@@ -112,9 +124,9 @@ struct MarketsScreen: View {
             .lineLimit(1)
           Text(index.price, format: .number.precision(.fractionLength(2)))
             .font(.headline.monospacedDigit())
-          Text("\(index.changePct >= 0 ? "+" : "")\(index.changePct, specifier: "%.2f")%")
+          Text(verbatim: MoneyFormatter.percentPointsSigned(index.changePct, fractionDigits: 2))
             .font(.subheadline.weight(.semibold).monospacedDigit())
-            .foregroundStyle(index.changePct >= 0 ? MarketsPalette.gain : MarketsPalette.loss)
+            .foregroundStyle(MarketsPalette.change(index.changePct))
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -129,6 +141,14 @@ enum MarketsPalette {
   static let gain = Color(red: 0.03, green: 0.60, blue: 0.51)
   static let loss = Color(red: 0.95, green: 0.21, blue: 0.27)
   static let neutral = Color(red: 0.25, green: 0.27, blue: 0.33)
+
+  /// The color of a change printed with two decimals. One that prints as
+  /// "0.00%" is neither a gain nor a loss.
+  static func change(_ changePct: Double) -> Color {
+    let shown = MoneyFormatter.roundedPoints(changePct, fractionDigits: 2)
+    if shown == 0 { return .secondary }
+    return shown > 0 ? gain : loss
+  }
 
   /// Finviz-style red→neutral→green ramp clamped at ±3%.
   static func heat(_ changePct: Double) -> Color {
@@ -234,9 +254,9 @@ struct MarketsHeatmapCard: View {
           Text(selected.symbol).font(.caption.weight(.bold).monospaced())
           Text(selected.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
           Spacer()
-          Text("\(selected.changePct >= 0 ? "+" : "")\(selected.changePct, specifier: "%.2f")%")
+          Text(verbatim: MoneyFormatter.percentPointsSigned(selected.changePct, fractionDigits: 2))
             .font(.caption.weight(.semibold).monospacedDigit())
-            .foregroundStyle(selected.changePct >= 0 ? MarketsPalette.gain : MarketsPalette.loss)
+            .foregroundStyle(MarketsPalette.change(selected.changePct))
           Text("· \(selected.sector)")
             .font(.caption2)
             .foregroundStyle(.secondary)
@@ -265,7 +285,7 @@ private struct MarketsHeatTile: View {
             Text(tile.symbol)
               .font(.system(size: min(13, max(8, frame.width / 5)), weight: .bold))
             if frame.height > 40 {
-              Text("\(tile.changePct >= 0 ? "+" : "")\(tile.changePct, specifier: "%.1f")%")
+              Text(verbatim: MoneyFormatter.percentPointsSigned(tile.changePct))
                 .font(.system(size: min(10, max(7, frame.width / 7)), weight: .semibold))
                 .opacity(0.9)
             }
@@ -278,7 +298,7 @@ private struct MarketsHeatTile: View {
       }
       .frame(width: max(frame.width - 1, 1), height: max(frame.height - 1, 1))
       .position(x: frame.midX, y: frame.midY)
-      .accessibilityLabel(Text(verbatim: "\(tile.symbol), \(tile.changePct >= 0 ? "up" : "down") \(String(format: "%.2f", abs(tile.changePct))) percent"))
+      .accessibilityLabel(Text(verbatim: "\(tile.symbol), \(MoneyFormatter.percentPointsSigned(tile.changePct, fractionDigits: 2))"))
   }
 }
 
@@ -314,9 +334,9 @@ struct MarketsMoversCard: View {
           VStack(alignment: .trailing, spacing: 1) {
             Text(mover.price, format: .number.precision(.fractionLength(2)))
               .font(.subheadline.monospacedDigit())
-            Text("\(mover.changePct >= 0 ? "+" : "")\(mover.changePct, specifier: "%.2f")%")
+            Text(verbatim: MoneyFormatter.percentPointsSigned(mover.changePct, fractionDigits: 2))
               .font(.caption.weight(.semibold).monospacedDigit())
-              .foregroundStyle(mover.changePct >= 0 ? MarketsPalette.gain : MarketsPalette.loss)
+              .foregroundStyle(MarketsPalette.change(mover.changePct))
           }
         }
         .padding(.vertical, 3)

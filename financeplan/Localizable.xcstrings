@@ -1,6 +1,322 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%lld of %lld picked" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld of %2$lld picked"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld de %2$lld escolhidas"
+          }
+        }
+      }
+    },
+    "Compare companies" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare companies"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparar empresas"
+          }
+        }
+      }
+    },
+    "Share image" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share image"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partilhar imagem"
+          }
+        }
+      }
+    },
+    "Choose two or three companies." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose two or three companies."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha duas ou três empresas."
+          }
+        }
+      }
+    },
+    "You can add one more." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can add one more."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pode adicionar mais uma."
+          }
+        }
+      }
+    },
+    "Remove a company to add another one." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove a company to add another one."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remova uma empresa para adicionar outra."
+          }
+        }
+      }
+    },
+    "Only US-listed companies that report in dollars are covered." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only US-listed companies that report in dollars are covered."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Só estão disponíveis empresas cotadas nos EUA que apresentam contas em dólares."
+          }
+        }
+      }
+    },
+    "Collecting the figures…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collecting the figures…"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A reunir os valores…"
+          }
+        }
+      }
+    },
+    "Comparison of %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparison of %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparação de %@"
+          }
+        }
+      }
+    },
+    "Share comparison" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share comparison"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partilhar comparação"
+          }
+        }
+      }
+    },
+    "We don’t have complete figures for %@. Remove it and choose another company." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We don’t have complete figures for %@. Remove it and choose another company."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não temos valores completos de %@. Remova-a e escolha outra empresa."
+          }
+        }
+      }
+    },
+    "We don’t have complete figures for these companies." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "We don’t have complete figures for these companies."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não temos valores completos destas empresas."
+          }
+        }
+      }
+    },
+    "Couldn't get the image. Try again in a minute." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't get the image. Try again in a minute."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível obter a imagem. Tente novamente dentro de um minuto."
+          }
+        }
+      }
+    },
+    "Drawing the image…" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A desenhar a imagem…"
+          }
+        }
+      }
+    },
+    "Image shape" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Formato da imagem"
+          }
+        }
+      }
+    },
+    "Left out, no Cadence reading yet: %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De fora, ainda sem leitura do Cadence: %@"
+          }
+        }
+      }
+    },
+    "Overview image" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imagem de resumo"
+          }
+        }
+      }
+    },
+    "Portfolio share" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peso na carteira"
+          }
+        }
+      }
+    },
+    "Portrait" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vertical"
+          }
+        }
+      }
+    },
+    "Search is unavailable. Try again in a minute." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search is unavailable. Try again in a minute."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A pesquisa não está disponível. Tente novamente dentro de um minuto."
+          }
+        }
+      }
+    },
+    "No matches for “%@”" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No matches for “%@”"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sem resultados para “%@”"
+          }
+        }
+      }
+    },
+    "Add %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add %1$@, %2$@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar %1$@, %2$@"
+          }
+        }
+      }
+    },
     "%lld pages were left out. Scan them after you add these receipts." : {
       "localizations" : {
         "en" : {
@@ -161,6 +477,16 @@
         }
       }
     },
+    "Add to the text" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicionar ao texto"
+          }
+        }
+      }
+    },
     "Added %lld expenses." : {
       "localizations" : {
         "en" : {
@@ -233,6 +559,16 @@
         }
       }
     },
+    "Amount invested" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valor investido"
+          }
+        }
+      }
+    },
     "Amounts stay as they are and are not converted. This also applies to this month’s expenses." : {
       "localizations" : {
         "en" : {
@@ -245,6 +581,73 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Os montantes mantêm-se como estão e não são convertidos. O mesmo se aplica às despesas deste mês."
+          }
+        }
+      }
+    },
+    "Average price" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preço médio"
+          }
+        }
+      }
+    },
+    "Cadence image of %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imagem do Cadence de %@"
+          }
+        }
+      }
+    },
+    "cadence.share.next" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seguinte"
+          }
+        }
+      }
+    },
+    "Choose stocks that have a Cadence reading." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha ações que tenham uma leitura do Cadence."
+          }
+        }
+      }
+    },
+    "Copy text" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar texto"
+          }
+        }
+      }
+    },
+    "Copy text: %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar texto: %@"
           }
         }
       }
@@ -293,6 +696,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Verifique a ligação e tente novamente dentro de um minuto."
+          }
+        }
+      }
+    },
+    "Share stocks" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partilhar ações"
+          }
+        }
+      }
+    },
+    "Text copied" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Texto copiado"
+          }
+        }
+      }
+    },
+    "Text of the post: %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Texto da publicação: %@"
           }
         }
       }
@@ -2031,6 +2464,16 @@
         }
       }
     },
+    "Try again: %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tentar novamente: %@"
+          }
+        }
+      }
+    },
     "Updating your plan" : {
       "localizations" : {
         "pt-PT" : {
@@ -2831,6 +3274,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Porquê"
+          }
+        }
+      }
+    },
+    "Wide" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Horizontal"
+          }
+        }
+      }
+    },
+    "Your own figures, for stocks you hold. They are never on an image." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os seus próprios valores, das ações que detém. Nunca aparecem numa imagem."
           }
         }
       }
@@ -7256,22 +7719,6 @@
         }
       }
     },
-    "Add First Item" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add First Item"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adicionar primeiro item"
-          }
-        }
-      }
-    },
     "Add First Transaction" : {
       "comment" : "A button that adds a first transaction.",
       "isCommentAutoGenerated" : true,
@@ -8766,9 +9213,6 @@
           }
         }
       }
-    },
-    "Before inflation: %@." : {
-
     },
     "Before you connect" : {
       "localizations" : {
@@ -10326,10 +10770,36 @@
 
     },
     "Contribution rises yearly" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contribution rises yearly"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aumento anual da contribuição"
+          }
+        }
+      }
     },
     "Contributions are made at the end of each month." : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contributions are made at the end of each month."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As contribuições são feitas no fim de cada mês."
+          }
+        }
+      }
     },
     "Conversations" : {
       "comment" : "A label for a button that opens a sheet showing the user's conversation history",
@@ -10471,6 +10941,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Não foi possível registar a despesa: %@"
+          }
+        }
+      }
+    },
+    "Could not refresh. Showing the last values." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível atualizar. A mostrar os últimos valores."
           }
         }
       }
@@ -12801,7 +13281,20 @@
       "isCommentAutoGenerated" : true
     },
     "Expected return" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Expected return"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retorno esperado"
+          }
+        }
+      }
     },
     "Expense %lld" : {
       "comment" : "A button that deletes an expense entry.",
@@ -13320,7 +13813,7 @@
       "comment" : "A description of the free account's portfolio creation limit.",
       "isCommentAutoGenerated" : true
     },
-    "Free includes one active goal. Pro unlocks unlimited goals and linked adjustments." : {
+    "Free includes two active goals. Pro unlocks unlimited goals and linked adjustments." : {
 
     },
     "Free Plan" : {
@@ -13758,7 +14251,21 @@
     },
     "Growth" : {
       "comment" : "A label displayed above the growth section of a chart builder.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Growth"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crescimento"
+          }
+        }
+      }
     },
     "Growth & Jobs" : {
       "comment" : "A title for a screen that shows the growth and jobs for a country.",
@@ -13768,7 +14275,20 @@
 
     },
     "Growth share" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Growth share"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peso do crescimento"
+          }
+        }
+      }
     },
     "Growth unavailable" : {
       "comment" : "A label that indicates that growth data is unavailable.",
@@ -13876,6 +14396,22 @@
         }
       }
     },
+    "Hide keyboard" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide keyboard"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar teclado"
+          }
+        }
+      }
+    },
     "Hide password" : {
       "comment" : "Toggle password visibility",
       "isCommentAutoGenerated" : true,
@@ -13951,6 +14487,16 @@
     },
     "History" : {
 
+    },
+    "History until %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Histórico até %@"
+          }
+        }
+      }
     },
     "Hold — current year" : {
       "comment" : "A label for the tax amount if the user holds off on harvesting their tax lot.",
@@ -14211,7 +14757,20 @@
       }
     },
     "If the return is different" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "If the return is different"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se o retorno for diferente"
+          }
+        }
+      }
     },
     "Immediate tax cost" : {
 
@@ -14331,10 +14890,20 @@
 
     },
     "In today's money" : {
-
-    },
-    "In today's money: %@." : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In today's money"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Em dinheiro de hoje"
+          }
+        }
+      }
     },
     "Inappropriate content" : {
 
@@ -14440,7 +15009,21 @@
     },
     "Inflation" : {
       "comment" : "A screen that shows inflation data.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inflation"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inflação"
+          }
+        }
+      }
     },
     "Inflation — %@" : {
       "comment" : "A title for a card that shows inflation data for a country. The argument is the country name.",
@@ -15508,10 +16091,6 @@
         }
       }
     },
-    "Macro snapshots for the US, Brazil, the Euro Area, and every supported tax jurisdiction: Portugal, Spain, Germany, France and Italy." : {
-      "comment" : "A footer for the Economy Hub screen.",
-      "isCommentAutoGenerated" : true
-    },
     "Manage" : {
       "localizations" : {
         "en" : {
@@ -16030,7 +16609,20 @@
       }
     },
     "Monthly contribution" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monthly contribution"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contribuição mensal"
+          }
+        }
+      }
     },
     "Monthly detail" : {
       "comment" : "A label displayed above a list of monthly expense details.",
@@ -17534,7 +18126,21 @@
     },
     "Norviq Pro" : {
       "comment" : "The name of the app.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Norviq Pro"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Norviq Pro"
+          }
+        }
+      }
     },
     "Norviq provides the tools; your AI client provides (and bills) the model." : {
       "comment" : "A description of how to connect an AI agent to Norviq.",
@@ -18205,7 +18811,20 @@
 
     },
     "Over %lld years" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Over %lld years"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ao longo de %lld anos"
+          }
+        }
+      }
     },
     "Over budget" : {
       "comment" : "A description of a progress bar that is over budget.",
@@ -19429,7 +20048,21 @@
     },
     "Profile" : {
       "comment" : "A button that opens a sheet for configuring the user's tax profile.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profile"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Perfil"
+          }
+        }
+      }
     },
     "Profit" : {
       "comment" : "A label displayed underneath the profit value.",
@@ -19517,10 +20150,36 @@
       }
     },
     "Projected value" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projected value"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valor projetado"
+          }
+        }
+      }
     },
     "Projected value against today's money and what you contributed" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projected value against today's money and what you contributed"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valor projetado, em dinheiro de hoje e o que investiu"
+          }
+        }
+      }
     },
     "Projected year end" : {
       "comment" : "The projected tax amount for the year end.",
@@ -19567,7 +20226,20 @@
       }
     },
     "Projections, not advice." : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projections, not advice."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Projeções, não aconselhamento."
+          }
+        }
+      }
     },
     "Proposed trades" : {
 
@@ -20266,7 +20938,21 @@
     },
     "Rebalancing" : {
       "comment" : "The title of the rebalancing screen.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rebalancing"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reequilíbrio"
+          }
+        }
+      }
     },
     "Rebalancing plan" : {
 
@@ -21179,7 +21865,20 @@
       "isCommentAutoGenerated" : true
     },
     "Returns are steady at %@ a year, compounded monthly. Real markets are not steady." : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Returns are steady at %@ a year, compounded monthly. Real markets are not steady."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O retorno é constante, de %@ ao ano, com capitalização mensal. Os mercados reais não são constantes."
+          }
+        }
+      }
     },
     "Revenue" : {
       "comment" : "A label for the revenue column in the earnings table",
@@ -21877,7 +22576,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Procura..."
+            "value" : "A pesquisar…"
           }
         }
       }
@@ -23019,7 +23718,20 @@
       "isCommentAutoGenerated" : true
     },
     "Show in today's money" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show in today's money"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar em dinheiro de hoje"
+          }
+        }
+      }
     },
     "Show me around" : {
 
@@ -23640,13 +24352,39 @@
 
     },
     "Starting amount" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starting amount"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Montante inicial"
+          }
+        }
+      }
     },
     "Starting amount (USD)" : {
 
     },
     "Starting amount taken from your portfolio." : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starting amount taken from your portfolio."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Montante inicial retirado da sua carteira."
+          }
+        }
+      }
     },
     "Starting capital" : {
       "comment" : "A label for the starting capital of a goal.",
@@ -26918,7 +27656,20 @@
       }
     },
     "What a plan becomes, under assumptions you can change." : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What a plan becomes, under assumptions you can change."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No que um plano se torna, com pressupostos que pode alterar."
+          }
+        }
+      }
     },
     "What brings you to Norviq?" : {
       "comment" : "A title for the onboarding screen.",
@@ -26984,7 +27735,20 @@
       }
     },
     "What this assumes" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What this assumes"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pressupostos"
+          }
+        }
+      }
     },
     "What we found" : {
       "comment" : "A section that shows the results of the spreadsheet preview.",
@@ -27301,6 +28065,36 @@
         }
       }
     },
+    "This needs Norviq Pro." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Isto requer o Norviq Pro."
+          }
+        }
+      }
+    },
+    "You have reached the limit of your plan." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atingiu o limite do seu plano."
+          }
+        }
+      }
+    },
+    "Your valuation could not be loaded." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível carregar a sua avaliação."
+          }
+        }
+      }
+    },
     "Goals could not be loaded." : {
       "localizations" : {
         "pt-PT" : {
@@ -27356,7 +28150,20 @@
       }
     },
     "Years" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Years"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anos"
+          }
+        }
+      }
     },
     "Yield curve (10Y–2Y): %@%@pp" : {
       "comment" : "A label displaying the yield curve spread, with a plus sign if the spread is positive. The value is formatted to two decimal places. The argument is the string “%.2f”.",
@@ -27483,7 +28290,20 @@
       "isCommentAutoGenerated" : true
     },
     "You put in" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You put in"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O que investe"
+          }
+        }
+      }
     },
     "You will have" : {
 
@@ -27591,7 +28411,20 @@
       }
     },
     "your assumption" : {
-
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "your assumption"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "o seu pressuposto"
+          }
+        }
+      }
     },
     "Your Crypto Balance" : {
       "comment" : "A label displayed above the user's crypto balance.",
@@ -28530,52 +29363,300 @@
         }
       }
     },
-    "Last close %@" : {
-      "localizations" : {
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Último fecho %@"
-          }
-        }
-      }
-    },
-    "%@ above %@" : {
-      "localizations" : {
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ acima de %2$@"
-          }
-        }
-      }
-    },
-    "%@ below %@" : {
-      "localizations" : {
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ abaixo de %2$@"
-          }
-        }
-      }
-    },
-    "Cadence ranks price against the stock's own history. Not financial advice." : {
-      "localizations" : {
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O Cadence compara o preço com o histórico da própria ação. Não é aconselhamento financeiro."
-          }
-        }
-      }
-    },
     "%@ has %lld months of price history. Cadence places a stock after 24." : {
       "localizations" : {
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ tem %2$lld meses de histórico de preços. O Cadence situa uma ação a partir dos 24."
+          }
+        }
+      }
+    },
+    "Macro snapshots for the US, Brazil, the Euro Area, and every supported tax jurisdiction: Portugal, Spain, Germany, France, and Italy." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Macro snapshots for the US, Brazil, the Euro Area, and every supported tax jurisdiction: Portugal, Spain, Germany, France, and Italy."
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retratos macroeconómicos dos EUA, do Brasil, da Zona Euro e de todas as jurisdições fiscais suportadas: Portugal, Espanha, Alemanha, França e Itália."
+          }
+        }
+      }
+    },
+    "In today's money: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In today's money: %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Em dinheiro de hoje: %@"
+          }
+        }
+      }
+    },
+    "Before inflation: %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Before inflation: %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Antes da inflação: %@"
+          }
+        }
+      }
+    },
+    "Wealth · Plan" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wealth · Plan"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Património · Plano"
+          }
+        }
+      }
+    },
+    "Wealth · Import" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wealth · Import"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Património · Importação"
+          }
+        }
+      }
+    },
+    "Vigil" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vigil"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vigil"
+          }
+        }
+      }
+    },
+    "Settings · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings · %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Definições · %@"
+          }
+        }
+      }
+    },
+    "Rules · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rules · %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regras · %@"
+          }
+        }
+      }
+    },
+    "About" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "About"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sobre"
+          }
+        }
+      }
+    },
+    "General" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "General"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geral"
+          }
+        }
+      }
+    },
+    "Data" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Data"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dados"
+          }
+        }
+      }
+    },
+    "Forecast" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forecast"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previsão"
+          }
+        }
+      }
+    },
+    "Smart screen" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smart screen"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtro inteligente"
+          }
+        }
+      }
+    },
+    "Feedback" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feedback"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comentários"
+          }
+        }
+      }
+    },
+    "Two-factor" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Two-factor"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dois fatores"
+          }
+        }
+      }
+    },
+    "Account recovery" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Account recovery"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recuperação da conta"
+          }
+        }
+      }
+    },
+    "Secure access" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Secure access"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acesso seguro"
+          }
+        }
+      }
+    },
+    "New account" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New account"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nova conta"
           }
         }
       }

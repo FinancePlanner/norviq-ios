@@ -17,6 +17,12 @@ nonisolated struct StockHTTPClient: Sendable {
     case invalidStatus(Int)
     case unauthorized(String?)
     case api(String)
+    /// A 403 that refuses the request for the user's plan. The server's text
+    /// ("Upgrade required. feature=… plan=…") is never shown.
+    case upgradeRequired
+    /// The same refusal for a paid plan that is at one of its own limits, so
+    /// there is no upgrade to offer.
+    case planLimitReached
 
     nonisolated var errorDescription: String? {
       switch self {
@@ -28,6 +34,10 @@ nonisolated struct StockHTTPClient: Sendable {
         return message ?? "Your session expired. Please sign in again."
       case let .api(message):
         return message
+      case .upgradeRequired:
+        return String(localized: "This needs Norviq Pro.")
+      case .planLimitReached:
+        return String(localized: "You have reached the limit of your plan.")
       }
     }
 
@@ -39,8 +49,11 @@ nonisolated struct StockHTTPClient: Sendable {
     }
 
     nonisolated var statusCode: Int? {
-        if case let .invalidStatus(code) = self { return code }
-        return nil
+        switch self {
+        case let .invalidStatus(code): return code
+        case .upgradeRequired, .planLimitReached: return 403
+        default: return nil
+        }
     }
 
     nonisolated static func == (lhs: Error, rhs: Error) -> Bool {
@@ -49,6 +62,8 @@ nonisolated struct StockHTTPClient: Sendable {
         case let (.invalidStatus(l), .invalidStatus(r)): return l == r
         case let (.unauthorized(l), .unauthorized(r)): return l == r
         case let (.api(l), .api(r)): return l == r
+        case (.upgradeRequired, .upgradeRequired): return true
+        case (.planLimitReached, .planLimitReached): return true
         default: return false
         }
     }
@@ -57,6 +72,14 @@ nonisolated struct StockHTTPClient: Sendable {
     static func makeInvalidStatus(_ code: Int) -> Error { .invalidStatus(code) }
     static func makeUnauthorized(_ message: String?) -> Error { .unauthorized(message) }
     static func makeAPI(_ message: String) -> Error { .api(message) }
+
+    static func makeStatus(_ code: Int, message: String?) -> Error {
+      guard let message, !message.isEmpty else { return .invalidStatus(code) }
+      guard code == 403, message.contains("feature=") else { return .api(message) }
+      // A free user at a free limit does need Pro; anyone else at a limit does not.
+      let isPaidPlanLimit = message.contains("limit=") && !message.contains("plan=free")
+      return isPaidPlanLimit ? .planLimitReached : .upgradeRequired
+    }
   }
 
   private let client: BaseHTTPClient

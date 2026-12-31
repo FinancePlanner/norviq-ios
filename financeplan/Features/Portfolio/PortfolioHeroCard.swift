@@ -8,6 +8,8 @@ struct PortfolioHeroCard: View {
   let heroLabel: String
   let heroSubtitle: String
   let model: PortfolioHeroModel
+  /// The last refresh failed, so these are the values before it.
+  let refreshFailed: Bool
   let selectedTimeRange: PortfolioScreen.TimeRange
   let positionCount: Int
   let averagePositionText: String
@@ -67,6 +69,12 @@ struct PortfolioHeroCard: View {
               .typography(.caption)
               .foregroundStyle(.secondary)
           }
+
+          if refreshFailed {
+            Text(verbatim: PortfolioHeroModel.refreshFailedText)
+              .typography(.caption)
+              .foregroundStyle(.secondary)
+          }
         }
         .padding(.horizontal, 4)
 
@@ -83,15 +91,17 @@ struct PortfolioHeroCard: View {
             color: directionColor,
             currencyCode: model.seriesCurrencyCode
           )
-          .frame(minHeight: 160, maxHeight: .infinity)
+          .frame(minHeight: model.chartHeight, maxHeight: .infinity)
           .padding(.horizontal, -12)
         }
 
-        RangePicker(
-          ChartRange.portfolio,
-          selection: rangeSelection,
-          label: "Chart range"
-        )
+        if model.showsRangePicker {
+          RangePicker(
+            ChartRange.portfolio,
+            selection: rangeSelection,
+            label: "Chart range"
+          )
+        }
 
         HStack {
           MetricTile(

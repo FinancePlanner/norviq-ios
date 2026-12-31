@@ -97,12 +97,13 @@ extension XCUIApplication {
     _ = notNow.waitForNonExistence(timeout: 3)
   }
 
-  func dismissKeyboardIfPresent() {
-    if keyboards.firstMatch.exists {
-      let done = keyboards.buttons["Done"].firstMatch
-      if done.exists {
-        done.tap()
-      }
-    }
+  /// Hides the keyboard with the button in the form's action bar.
+  func dismissKeyboardIfPresent(file: StaticString = #filePath, line: UInt = #line) {
+    let keyboard = keyboards.firstMatch
+    guard keyboard.exists else { return }
+    let hideButton = buttons["form.hideKeyboardButton"]
+    XCTAssertTrue(hideButton.waitForExistence(timeout: 5), "No button to hide the keyboard", file: file, line: line)
+    hideButton.tap()
+    XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "The keyboard stayed", file: file, line: line)
   }
 }

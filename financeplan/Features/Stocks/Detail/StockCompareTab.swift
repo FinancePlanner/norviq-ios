@@ -18,6 +18,11 @@ struct StockCompareTab: View {
 
     @Environment(\.colorScheme) private var colorScheme
 
+    /// The companies an image can hold: this one and the chosen peers.
+    private func shared(with primary: StockComparisonProfile) -> [String] {
+        CompareCompaniesModel.comparable([primary.symbol] + selectedPeerProfiles.map(\.symbol))
+    }
+
     private func selectedPeerSymbol(at slot: Int) -> String {
         guard selectedPeerSymbols.indices.contains(slot) else { return "" }
         return selectedPeerSymbols[slot]
@@ -69,6 +74,19 @@ struct StockCompareTab: View {
                             }
                         }
                     }
+                }
+
+                let shared = shared(with: primaryProfile)
+                if shared.count >= CompareCompaniesModel.minimum {
+                    NavigationLink {
+                        CompareCompaniesScreen(symbols: shared)
+                    } label: {
+                        Label("Share comparison", systemImage: "square.and.arrow.up")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityIdentifier("stock.compare.share")
                 }
 
                 PriceComparisonChartCard(

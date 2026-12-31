@@ -32,6 +32,8 @@ private let todayLoaderLogger = Logger(
   private var raw: TodayRaw?
   /// The range `raw.performance` was fetched for; the hero is built with this, not the live `range`.
   private(set) var fetchedRange: ChartRange = .oneMonth
+  /// The "yyyy-MM" `raw.budget` is about.
+  private var loadedMonth: String?
   /// Bumped per performance request (load or hero reload); only the newest response is committed.
   private var heroGeneration = 0
   /// Bumped per `load()`. Only the newest load commits and clears `isLoading`;
@@ -59,7 +61,8 @@ private let todayLoaderLogger = Logger(
   // freed was not allocated) on the iOS 26 simulator.
   nonisolated deinit {}
 
-  /// Everything, in parallel; each failure becomes nil. Only the newest load
+  /// Everything, in parallel; each failure becomes nil. After a good load, what
+  /// fails keeps its last values (`TodayState.refreshFailed`). Only the newest load
   /// commits; a cancelled one commits nothing. A range picked while it ran is
   /// fetched right after it commits.
   func load() async {
@@ -85,14 +88,22 @@ private let todayLoaderLogger = Logger(
     async let held = fetchHeldSymbols()
 
     let portfolioList = await portfolios
-    let subtotals = await fetchSubtotals(portfolioList)
+    let portfolioSummaries = await fetchSummaries(portfolioList)
 
     var next = TodayRaw()
     next.baseCurrencies = portfolioList?.map { $0.baseCurrency }
     let perf = await performance
     next.performance = perf
     next.performanceFailed = perf == nil
-    next.subtotals = subtotals
+    next.subtotals = Self.subtotals(
+      portfolioCurrencies: portfolioList?.map(\.baseCurrency) ?? [], summaries: portfolioSummaries)
+    next.summariesFailed = portfolioSummaries.contains { $0 == nil }
+    if !next.subtotals.isEmpty {
+      let summed = portfolioSummaries.compactMap { $0 }
+      next.unpricedCount = PortfolioHeroModel.unpricedCount(summed)
+      // Changes in two currencies do not add up.
+      next.dayChange = next.subtotals.count == 1 ? Self.dayChange(summed) : nil
+    }
     let summaries = await budgetReports
     next.budgetFailed = summaries == nil
     next.budget = Self.currentMonthBudget(
@@ -110,8 +121,12 @@ private let todayLoaderLogger = Logger(
     isLoading = false
     // A cancelled load's nils are not failures: drop them.
     guard !Task.isCancelled else { return }
+    let month = String(ymd.prefix(7))
+    let keptHero = raw.map { next.keepGoodFigures(of: $0, sameMonth: month == loadedMonth) } ?? false
     raw = next
-    fetchedRange = fetched
+    loadedMonth = month
+    // A kept series still belongs to the range it was fetched for.
+    if !keptHero { fetchedRange = fetched }
     rebuild()
     // The picker moved while this load ran: fetch what it shows now.
     if range != fetchedRange { await reloadHero() }
@@ -119,16 +134,27 @@ private let todayLoaderLogger = Logger(
 
   /// Performance only, for a range change. While a load runs it does nothing:
   /// that load fetches the current range when it commits. Overlapping reloads
-  /// keep only the newest response.
+  /// keep only the newest response. When it fails, a good hero stays as it is
+  /// and the picker goes back to the range of its line.
   func reloadHero() async {
     guard !isLoading else { return }
     guard var current = raw else { return }
     let requested = range
     heroGeneration += 1
     let generation = heroGeneration
+    // The picker is back on the range on screen: nothing to fetch.
+    guard requested != fetchedRange || current.heroFailed else { return }
     let perf = await fetchPerformance(range: Self.wireRange(requested))
     guard !Task.isCancelled, generation == heroGeneration else { return }
     current = raw ?? current
+    if perf == nil, !current.heroFailed {
+      current.seriesRefreshFailed = true
+      raw = current
+      if range == requested { range = fetchedRange }
+      rebuild()
+      return
+    }
+    current.seriesRefreshFailed = false
     current.performance = perf
     current.performanceFailed = perf == nil
     raw = current
@@ -244,11 +270,12 @@ private let todayLoaderLogger = Logger(
     }
   }
 
-  /// Fetches one summary per portfolio (a failed one is nil) and sums them (D12).
-  private func fetchSubtotals(_ portfolios: [Portfolio]?) async -> [String: Double] {
-    guard let portfolios, !portfolios.isEmpty, portfolios.count <= Self.maxSummaryPortfolios else { return [:] }
+  /// One summary per portfolio, in their order (a failed one is nil). None for
+  /// more than `maxSummaryPortfolios`.
+  private func fetchSummaries(_ portfolios: [Portfolio]?) async -> [PortfolioSummaryResponse?] {
+    guard let portfolios, !portfolios.isEmpty, portfolios.count <= Self.maxSummaryPortfolios else { return [] }
     let summary = fetches.summary
-    let summaries = await withTaskGroup(of: (Int, PortfolioSummaryResponse?).self) { group in
+    return await withTaskGroup(of: (Int, PortfolioSummaryResponse?).self) { group in
       for (index, portfolio) in portfolios.enumerated() {
         let id = portfolio.id
         group.addTask { (index, try? await summary(id)) }
@@ -257,7 +284,6 @@ private let todayLoaderLogger = Logger(
       for await (index, summary) in group { all[index] = summary }
       return all
     }
-    return Self.subtotals(portfolioCurrencies: portfolios.map(\.baseCurrency), summaries: summaries)
   }
 
   /// Summaries summed per currency: the mixed subtotals and the D12 live total.
@@ -276,6 +302,14 @@ private let todayLoaderLogger = Logger(
       totals[code, default: 0] += summary.totalValue
     }
     return totals
+  }
+
+  /// The summaries' change from the previous close, summed. Nil when one lacks
+  /// it: a sum without it would belong to another total.
+  static func dayChange(_ summaries: [PortfolioSummaryResponse]) -> Double? {
+    let changes = summaries.compactMap(\.dayChange)
+    guard !changes.isEmpty, changes.count == summaries.count else { return nil }
+    return changes.reduce(0, +)
   }
 
   private func fetchBudgetSummaries(from: String, to: String) async -> [BudgetMonthSummaryResponse]? {

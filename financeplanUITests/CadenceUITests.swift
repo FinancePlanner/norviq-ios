@@ -52,13 +52,27 @@ final class CadenceUITests: XCTestCase {
     """.utf8
   )
 
+  private static func post(_ symbol: String, zone: String) -> String {
+    """
+    {"symbol":"\(symbol)","name":null,"zone":"\(zone)","asOf":"2026-12-18","lines":[\
+    {"kind":"title","text":"$\(symbol)","private":false},\
+    {"kind":"amount","text":"Amount invested: $500.00","private":true},\
+    {"kind":"footer","text":"Not financial advice. norviq.org","private":false}]}
+    """
+  }
+
+  private static let shareSet = Data(
+    #"{"items":[\#(post("NVDA", zone: "x4")),\#(post("AMZN", zone: "x2"))],"skipped":[]}"#.utf8
+  )
+
   @MainActor
   private func launch(cadence: Bool) throws -> XCUIApplication {
     let routes: [String: Data] = cadence
       ? [
         "/v1/cadence/status": Data(#"{"enabled":true}"#.utf8),
         "/v1/cadence/zones": Self.zones,
-        "/v1/cadence/zones/AMZN": Self.amznDetail
+        "/v1/cadence/zones/AMZN": Self.amznDetail,
+        "/v1/cadence/share": Self.shareSet
       ]
       : [:]
     let stub = try StubAPIServer(routes: routes)
@@ -144,6 +158,43 @@ final class CadenceUITests: XCTestCase {
     let share = app.buttons["cadence.share"].firstMatch
     XCTAssertTrue(share.isHittable, "No share button on the Cadence tab")
     XCTAssertEqual(share.label, "Share Cadence card")
+    share.tap()
+    XCTAssertTrue(element(app, "cadence.shareScreen").waitForExistence(timeout: 10), "Share did not open its screen")
+  }
+
+  /// Picks two stocks, and gets a numbered text for each with the private
+  /// figure only once it is switched on. The stub has no images, so each one
+  /// says so and offers another try.
+  @MainActor
+  func testSharesSeveralStocks() throws {
+    let app = try launch(cadence: true)
+    openTools(app)
+    let cadence = element(app, "tools.row.cadence")
+    XCTAssertTrue(cadence.waitForExistence(timeout: 10), "Tools does not list Cadence")
+    cadence.tap()
+
+    let start = element(app, "cadence.pick.start")
+    XCTAssertTrue(start.waitForExistence(timeout: 10), "No way to share several stocks")
+    start.tap()
+    let next = element(app, "cadence.pick.next")
+    XCTAssertTrue(next.waitForExistence(timeout: 5), "Picking did not start")
+    XCTAssertFalse(next.isEnabled, "Next without a stock")
+    element(app, "cadence.pick.NVDA").tap()
+    element(app, "cadence.pick.AMZN").tap()
+    XCTAssertTrue(element(app, "cadence.pick.NVDA").isSelected, "A picked stock must be spoken as selected")
+    XCTAssertEqual(element(app, "cadence.pick.count").label, "2 of 10 picked")
+    next.tap()
+
+    let amount = app.switches["cadence.share.amount"].firstMatch
+    XCTAssertTrue(amount.waitForExistence(timeout: 10), "The share screen did not open")
+    let text = element(app, "cadence.share.text.NVDA")
+    for _ in 0..<6 where !text.isHittable { app.swipeUp() }
+    XCTAssertTrue((text.value as? String)?.hasPrefix("1. $NVDA") ?? false, "Text: \(text.value ?? "none")")
+    XCTAssertFalse((text.value as? String)?.contains("invested") ?? true, "A private figure without asking")
+    XCTAssertFalse(element(app, "cadence.share.image.NVDA").isEnabled, "Share without an image")
+
+    element(app, "cadence.share.done").tap()
+    XCTAssertTrue(element(app, "cadence.pick.count").waitForExistence(timeout: 5), "The picks were lost")
   }
 
   /// Wealth's Planning menu lists Cadence while it is on, and opens the list.

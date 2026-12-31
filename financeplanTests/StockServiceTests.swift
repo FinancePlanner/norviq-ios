@@ -74,6 +74,83 @@ final class StockServiceTests: XCTestCase {
   private let bullLow = 160.0
   private let bullHigh = 190.0
 
+  private func valuationError(status: Int, body: String) async -> StockHTTPClient.Error? {
+    let session = SessionMock()
+    session.handler = { request in
+      let response = try XCTUnwrap(
+        try HTTPURLResponse(
+          url: XCTUnwrap(request.url),
+          statusCode: status,
+          httpVersion: nil,
+          headerFields: nil
+        )
+      )
+      return (Data(body.utf8), response)
+    }
+    let client = StockHTTPClient(baseURL: URL(string: "https://example.invalid")!, session: session)
+
+    do {
+      _ = try await client.call(GetStockValuationEndpoint(symbol: "AAPL"))
+      XCTFail("Expected an error")
+      return nil
+    } catch {
+      return error as? StockHTTPClient.Error
+    }
+  }
+
+  func testUpgradeRefusal_NeverCarriesTheServerText() async {
+    let reason = "Upgrade required. feature=valuation_cases plan=free required=pro"
+    let bodies = [
+      reason,
+      """
+      {"success":false,"code":"upgrade_required","error":"\(reason)",\
+      "feature":"valuation_cases","plan":"free","requiredPlan":"pro"}
+      """
+    ]
+
+    for body in bodies {
+      let error = await valuationError(status: 403, body: body)
+
+      XCTAssertEqual(error, .upgradeRequired, body)
+      XCTAssertEqual(error?.errorDescription, "This needs Norviq Pro.", body)
+      XCTAssertEqual(error?.statusCode, 403, body)
+    }
+  }
+
+  func testPaidPlanAtALimit_DoesNotAskForPro() async {
+    let reason = "Upgrade required. feature=advanced_report_schedules plan=pro limit=20 current=20"
+    let bodies = [
+      reason,
+      """
+      {"success":false,"code":"upgrade_required","error":"\(reason)",\
+      "feature":"advanced_report_schedules","plan":"pro","requiredPlan":"pro","limit":20,"current":20}
+      """
+    ]
+
+    for body in bodies {
+      let error = await valuationError(status: 403, body: body)
+
+      XCTAssertEqual(error, .planLimitReached, body)
+      XCTAssertEqual(error?.errorDescription, "You have reached the limit of your plan.", body)
+      XCTAssertEqual(error?.statusCode, 403, body)
+    }
+  }
+
+  func testFreePlanAtALimit_AsksForPro() async {
+    let error = await valuationError(
+      status: 403,
+      body: "Upgrade required. feature=valuation_cases plan=free limit=1 current=1"
+    )
+
+    XCTAssertEqual(error, .upgradeRequired)
+  }
+
+  func testForbiddenWithoutFeature_KeepsTheServerReason() async {
+    let error = await valuationError(status: 403, body: #"{"error":"Forbidden"}"#)
+
+    XCTAssertEqual(error, .api("Forbidden"))
+  }
+
   func testBulkCreate_UsesBearerTokenAndReturnsResponse() async throws {
     let session = SessionMock()
     let authSessionManager = AuthSessionManagerMock()

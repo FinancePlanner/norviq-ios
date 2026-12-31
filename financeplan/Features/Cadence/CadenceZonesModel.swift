@@ -13,6 +13,8 @@ nonisolated struct CadenceZonesModel: Equatable, Sendable {
     let basisLabel: String?
     /// "Last month closed in 2x", or "Updating" for a symbol with no reading.
     let note: String?
+    /// An unranked stock has no zone to share.
+    var canShare: Bool { kind != .insufficient }
   }
 
   struct Section: Equatable, Sendable, Identifiable {
@@ -30,6 +32,7 @@ nonisolated struct CadenceZonesModel: Equatable, Sendable {
   let pending: [Row]
 
   var isEmpty: Bool { sections.isEmpty && pending.isEmpty }
+  var canShare: Bool { sections.contains { $0.rows.contains(where: \.canShare) } }
 
   init(items: [CadenceListItemDTO]) {
     var grouped: [CadenceZoneKind: [Row]] = [:]

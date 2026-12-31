@@ -79,4 +79,32 @@ nonisolated struct CadenceHTTPClient: Sendable {
   func detail(symbol: String) async throws -> CadenceStockDetailDTO {
     try await client.call(CadenceZoneDetailEndpoint(symbol: symbol), errorType: Error.self)
   }
+
+  func shareSet(symbols: [String], language: String) async throws -> CadenceShareSetDTO {
+    try await client.call(CadenceShareSetEndpoint(symbols: symbols, language: language), errorType: Error.self)
+  }
+
+  func shareImage(symbol: String, shape: CadenceShareShape, language: String) async throws -> CadenceShareFile {
+    try await image(
+      CadenceShareStockImageEndpoint(symbol: symbol, shape: shape.rawValue, language: language),
+      fallbackName: "norviq-cadence.png"
+    )
+  }
+
+  func shareOverview(symbols: [String], shape: CadenceShareShape, language: String) async throws -> CadenceShareFile {
+    try await image(
+      CadenceShareOverviewEndpoint(symbols: symbols, shape: shape.rawValue, language: language),
+      fallbackName: "norviq-cadence-overview.png"
+    )
+  }
+
+  private func image<E: Endpoint>(
+    _ endpoint: E, fallbackName: String
+  ) async throws -> CadenceShareFile where E.Response: Codable & Sendable {
+    var request = try await client.makeURLRequest(for: endpoint)
+    // The server draws a few images at a time, so this one may have to wait.
+    request.timeoutInterval = 30
+    let (data, response) = try await client.sendRequestWithResponse(request, errorType: Error.self)
+    return CadenceShareFile(data: data, fileName: MarketBriefHTTPClient.fileName(from: response) ?? fallbackName)
+  }
 }
