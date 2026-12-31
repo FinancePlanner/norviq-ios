@@ -24,6 +24,9 @@ final class BillingManager {
     /// Set when a RevenueCat purchase succeeded but the backend entitlement sync did not. Drives
     /// a later reconcile so the user is not left charged-but-not-pro after a transient failure.
     static let pendingBackendSync = "billing.pending_backend_sync"
+    /// Set while the cached Pro is RevenueCat's or the store's word, and not the backend's: when what
+    /// was paid for ends, or `Date.distantFuture` if it has no end.
+    static let unconfirmedProEndsAt = "billing.unconfirmed_pro_ends_at"
   }
 
   private enum Constants {
@@ -32,6 +35,25 @@ final class BillingManager {
     static let legacyAnnualProductID = "pro_annual"
     static let monthlyProductID = "pro_monthly"
     static let weeklyProductID = "pro_weekly"
+    static let noActivePurchases = "No active purchases found for this account."
+  }
+
+  /// Pro on RevenueCat's or the store's word.
+  private struct PaidPro {
+    let productID: String
+    /// `Date.distantFuture` if it has no end.
+    let endsAt: Date
+  }
+
+  /// What RevenueCat says about the user's Pro, or the store if RevenueCat cannot say.
+  private enum ProStatus {
+    case active(PaidPro)
+    case notActive
+    case unknown
+  }
+
+  nonisolated private struct RevenueCatUserError: LocalizedError {
+    let errorDescription: String? = "Subscriptions are currently unavailable. Please try again later."
   }
 
   static var revenueCatEntitlementID: String { Constants.entitlementID }
@@ -57,6 +79,18 @@ final class BillingManager {
   private let revenueCatAPIKeyProvider: RevenueCatAPIKeyProvider
   private let subscriptionURLOpener: SubscriptionURLOpener
   private let appleSubscriptionManagementOpener: AppleSubscriptionManagementOpener
+  private let revenueCat: RevenueCatClient
+  /// Goes up when RevenueCat confirms a purchase. What the server was asked before is then out of date.
+  private var confirmedPurchases = 0
+  /// How long a payment or a restore waits for RevenueCat's login.
+  private let loginTimeLimit: Duration
+  /// In seconds, before the first retry of a sync. It doubles each time.
+  private let syncRetryDelay: Double
+  private let now: @MainActor () -> Date
+  /// The last of the logins, purchases and restores (see `inRevenueCatTurn`).
+  private var lastRevenueCatTurn: Task<Void, Never>?
+  /// The user whose RevenueCat login has succeeded and was followed up. Nil after a failed one, so
+  /// that it is tried again.
   private var configuredUserID: String?
   private var didConfigureRevenueCat = false
   private var hasUserSelectedProduct = false
@@ -81,7 +115,11 @@ final class BillingManager {
     subscriptionURLOpener: @escaping SubscriptionURLOpener = { url in
       UIApplication.shared.open(url)
     },
-    appleSubscriptionManagementOpener: @escaping AppleSubscriptionManagementOpener = BillingManager.defaultAppleSubscriptionManagementOpener
+    appleSubscriptionManagementOpener: @escaping AppleSubscriptionManagementOpener = BillingManager.defaultAppleSubscriptionManagementOpener,
+    revenueCat: RevenueCatClient = LiveRevenueCatClient(),
+    loginTimeLimit: Duration = .seconds(15),
+    syncRetryDelay: Double = 0.5,
+    now: @escaping @MainActor () -> Date = { Date() }
   ) {
     self.environmentManager = environmentManager
     self.authSessionManager = authSessionManager
@@ -90,6 +128,10 @@ final class BillingManager {
     self.revenueCatAPIKeyProvider = revenueCatAPIKeyProvider
     self.subscriptionURLOpener = subscriptionURLOpener
     self.appleSubscriptionManagementOpener = appleSubscriptionManagementOpener
+    self.revenueCat = revenueCat
+    self.loginTimeLimit = loginTimeLimit
+    self.syncRetryDelay = syncRetryDelay
+    self.now = now
     self.uiTestBillingTier = Self.normalizedUITestBillingTier()
     loadCachedEntitlement()
     applyUITestBillingContextIfNeeded()
@@ -254,7 +296,7 @@ final class BillingManager {
       errorMessage = "RevenueCat API key is not configured."
       return
     }
-    Purchases.configure(withAPIKey: apiKey)
+    revenueCat.configure(apiKey: apiKey, appUserID: nil)
     didConfigureRevenueCat = true
   }
 
@@ -270,7 +312,6 @@ final class BillingManager {
   func configureRevenueCat(userID: String) {
     guard uiTestBillingTier == nil else { return }
     guard configuredUserID != userID else { return }
-    configuredUserID = userID
 
     guard let apiKey = revenueCatAPIKeyProvider()?.trimmingCharacters(in: .whitespacesAndNewlines),
           !apiKey.isEmpty,
@@ -285,8 +326,9 @@ final class BillingManager {
         await performRevenueCatLogin(userID: userID, started: started)
       }
     } else {
-      Purchases.configure(withAPIKey: apiKey, appUserID: userID)
+      revenueCat.configure(apiKey: apiKey, appUserID: userID)
       didConfigureRevenueCat = true
+      configuredUserID = userID
     }
   }
 
@@ -301,7 +343,7 @@ final class BillingManager {
 
     if configuredUserID != userID {
       configureRevenueCat(userID: userID)
-    } else if didConfigureRevenueCat, Purchases.shared.isAnonymous {
+    } else if didConfigureRevenueCat, revenueCat.isAnonymous {
       await performRevenueCatLogin(userID: userID, started: started)
     }
 
@@ -314,20 +356,28 @@ final class BillingManager {
       return
     }
     let started = clears
+    let confirmed = confirmedPurchases
     isLoading = true
     errorMessage = nil
     defer { isLoading = false }
     do {
       let context = try await authorized { try await $0.fetchContext() }
-      guard started == clears else { return }
-      apply(context)
+      guard started == clears, confirmed == confirmedPurchases else { return }
+      guard hasPendingBackendSync, !Self.isPaidContext(context) else {
+        apply(context)
+        return
+      }
+      let status = await askRevenueCat()
+      guard started == clears, confirmed == confirmedPurchases else { return }
+      apply(context, status: status)
     } catch {
-      guard started == clears else { return }
+      guard started == clears, confirmed == confirmedPurchases else { return }
       errorMessage = error.localizedDescription
     }
   }
 
   func loadOfferings() async {
+    let started = clears
     let userID = await sessionStore.currentUserID.trimmingCharacters(in: .whitespacesAndNewlines)
     if userID.isEmpty {
       configureAnonymousIfNeeded()
@@ -338,7 +388,8 @@ final class BillingManager {
     guard didConfigureRevenueCat else { return }
 
     do {
-      let offerings = try await Purchases.shared.offerings()
+      let offerings = try await revenueCat.offerings()
+      guard started == clears else { return }
       let availablePackages = offerings.current?.availablePackages ?? []
       packages = availablePackages
       if !hasUserSelectedProduct {
@@ -348,6 +399,7 @@ final class BillingManager {
           ?? Constants.annualProductID
       }
     } catch {
+      guard started == clears else { return }
       errorMessage = error.localizedDescription
     }
   }
@@ -364,13 +416,9 @@ final class BillingManager {
     }
 
     let started = clears
-    let userID = await sessionStore.currentUserID.trimmingCharacters(in: .whitespacesAndNewlines)
+    let userID = await signedInUserID()
     guard started == clears else { return false }
-    if userID.isEmpty {
-      configureAnonymousIfNeeded()
-    } else {
-      configureRevenueCat(userID: userID)
-    }
+    startRevenueCat(userID: userID)
 
     guard didConfigureRevenueCat else { return false }
 
@@ -381,38 +429,49 @@ final class BillingManager {
     defer { if started == clears { isPurchasing = false } }
 
     do {
-      let result = try await Purchases.shared.purchase(package: selectedPackage)
-      guard !result.userCancelled else { return false }
+      let result = try await purchase(selectedPackage, for: userID, started: started)
+      guard !result.userCancelled else {
+        if started == clears { errorMessage = nil }
+        return false
+      }
       PostHogSDK.shared.capture("subscription_purchased", properties: [
         "product_id": selectedPackage.storeProduct.productIdentifier,
       ])
+      let status = await proStatus(of: result.customerInfo, userID: userID)
       // The buyer signed out meanwhile, and nothing is applied to whoever is
       // here now. The backend learns of the purchase from RevenueCat's webhook,
       // or if the buyer signs in again before the app is closed.
+      guard await signedInUserID() == userID, started == clears else { return false }
+
+      guard case let .active(pro) = status else {
+        // The store took the purchase, and RevenueCat does not grant Pro for it. The next
+        // foreground asks the backend.
+        markPendingBackendSync()
+        errorMessage = Constants.noActivePurchases
+        return false
+      }
+
+      // The charge has gone through, so from here on nothing is a purchase error.
+      await applyAndSyncPurchase(pro, started: started)
       guard started == clears else { return false }
-
-      // The charge has gone through. Optimistically unlock from the RevenueCat entitlement so the
-      // paywall dismisses immediately, even if the backend sync below is slow or fails.
-      if result.customerInfo.entitlements[Constants.entitlementID]?.isActive == true {
-        applyOptimisticPro()
-      }
-
-      if !userID.isEmpty {
-        do {
-          try await syncBackendEntitlement(started: started)
-          clearPendingBackendSync()
-        } catch {
-          // User already paid; do not surface this as a purchase error. Persist intent to
-          // reconcile on the next app foreground (see reconcilePendingBackendSyncIfNeeded).
-          if started == clears { markPendingBackendSync() }
-        }
-
-      }
-
-      try await syncBackendEntitlement(started: started)
+      errorMessage = nil
       return true
+    } catch where (error as? ErrorCode) == .purchaseCancelledError {
+      // How the SDK reports a cancel when it has no customer to return with it.
+      if started == clears { errorMessage = nil }
+      return false
     } catch {
-      guard started == clears else { return false }
+      let productID = selectedPackage.storeProduct.productIdentifier
+      let charged = await charged(productID: productID, userID: userID, despite: error)
+      guard await signedInUserID() == userID, started == clears else { return false }
+      if let charged {
+        // RevenueCat could not be reached after the payment. The SDK sends it again, and the next
+        // foreground asks RevenueCat and the backend.
+        PostHogSDK.shared.capture("subscription_purchased", properties: ["product_id": productID])
+        recordPurchase(charged)
+        errorMessage = nil
+        return true
+      }
       errorMessage = error.localizedDescription
       return false
     }
@@ -438,7 +497,7 @@ final class BillingManager {
     guard didConfigureRevenueCat else { return nil }
     let productID = Self.taxPackProductID(taxYear: taxYear)
     do {
-      let offerings = try await Purchases.shared.offerings()
+      let offerings = try await revenueCat.offerings()
       return offerings.all.values
         .flatMap(\.availablePackages)
         .first { $0.storeProduct.productIdentifier == productID }
@@ -455,13 +514,23 @@ final class BillingManager {
     isPurchasing = true
     errorMessage = nil
     defer { if started == clears { isPurchasing = false } }
+    let userID = await signedInUserID()
+    guard started == clears else { return false }
+    startRevenueCat(userID: userID)
+    guard didConfigureRevenueCat else { return false }
     do {
-      let result = try await Purchases.shared.purchase(package: package)
-      guard !result.userCancelled else { return false }
+      let result = try await purchase(package, for: userID, started: started)
+      guard !result.userCancelled else {
+        if started == clears { errorMessage = nil }
+        return false
+      }
       PostHogSDK.shared.capture("tax_pack_purchased", properties: [
         "product_id": package.storeProduct.productIdentifier,
       ])
       return true
+    } catch where (error as? ErrorCode) == .purchaseCancelledError {
+      if started == clears { errorMessage = nil }
+      return false
     } catch {
       guard started == clears else { return false }
       errorMessage = error.localizedDescription
@@ -476,8 +545,9 @@ final class BillingManager {
       return
     }
     let started = clears
-    await configureRevenueCatForCurrentSession()
+    let userID = await signedInUserID()
     guard started == clears else { return }
+    startRevenueCat(userID: userID)
     guard didConfigureRevenueCat else {
       if errorMessage == nil {
         errorMessage = "Subscriptions are currently unavailable. Please try again later."
@@ -491,9 +561,14 @@ final class BillingManager {
     defer { if started == clears { isRestoring = false } }
 
     do {
-      _ = try await Purchases.shared.restorePurchases()
-      try await syncBackendEntitlement(started: started)
-      clearPendingBackendSync()
+      let customerInfo = try await withRevenueCatUser(userID, started: started) {
+        try await self.revenueCat.restorePurchases()
+      }
+      let status = await proStatus(of: customerInfo, userID: userID)
+      guard await signedInUserID() == userID, started == clears else { return }
+      try await follow(status, started: started)
+      guard started == clears else { return }
+      errorMessage = nil
       // PostHog: Track successful subscription restore
       PostHogSDK.shared.capture("subscription_restored")
 
@@ -504,11 +579,11 @@ final class BillingManager {
     }
   }
 
-  private func configureRevenueCatForCurrentSession() async {
-    let userID = await sessionStore.currentUserID.trimmingCharacters(in: .whitespacesAndNewlines)
+  /// Before a payment or a restore, which log in themselves if they have to.
+  private func startRevenueCat(userID: String) {
     if userID.isEmpty {
       configureAnonymousIfNeeded()
-    } else {
+    } else if !didConfigureRevenueCat {
       configureRevenueCat(userID: userID)
     }
   }
@@ -550,36 +625,159 @@ final class BillingManager {
     UserDefaults.standard.removeObject(forKey: Keys.isPro)
     UserDefaults.standard.removeObject(forKey: Keys.generatedAt)
     UserDefaults.standard.removeObject(forKey: Keys.pendingBackendSync)
+    UserDefaults.standard.removeObject(forKey: Keys.unconfirmedProEndsAt)
   }
 
-  /// `started` is `clears` from when the user asked, or signed in.
-  private func restoreBackendEntitlement(started: Int) async throws {
+  /// `started` is `clears` from when the user asked, or signed in. `confirmed` is
+  /// `confirmedPurchases` from when `status` was asked for: a later purchase has its own sync.
+  private func restoreBackendEntitlement(started: Int, confirmed: Int, status: ProStatus) async throws {
     guard started == clears else { throw AuthSessionError.notAuthenticated }
+    guard confirmed == confirmedPurchases else { return }
     let context = try await authorized { try await $0.restorePurchases() }
     guard started == clears else { throw AuthSessionError.notAuthenticated }
-    apply(context)
+    guard confirmed == confirmedPurchases else { return }
+    apply(context, status: status)
+    if Self.isPaidContext(context) {
+      clearPendingBackendSync()
+    }
   }
 
   private func performRevenueCatLogin(userID: String, started: Int) async {
+    let confirmed = confirmedPurchases
     do {
-      let (customerInfo, _) = try await Purchases.shared.logIn(userID)
-      guard started == clears else { return }
-      if customerInfo.entitlements[Constants.entitlementID]?.isActive == true {
-        applyOptimisticPro(from: customerInfo)
+      let login = try await inRevenueCatTurn { () -> ProStatus? in
+        // Done by an earlier turn, or for someone who is not signed in any more.
+        guard self.configuredUserID != userID, await self.signedInUserID() == userID, started == self.clears else {
+          return nil
+        }
+        let status: ProStatus
+        if self.isRevenueCatUser(userID) {
+          // Logged in for a payment, or before a sign-out. Another login would answer from the cache.
+          status = await self.askRevenueCat()
+        } else {
+          do {
+            let customerInfo = try await self.logInToRevenueCat(userID)
+            status = await self.proStatus(of: customerInfo, userID: userID)
+          } catch {
+            guard let paid = await self.unfinishedPro(userID: userID) else { throw error }
+            status = .active(paid)
+          }
+        }
+        guard await self.signedInUserID() == userID, started == self.clears else { return nil }
+        // Without RevenueCat the login is not done, and is tried again.
+        guard self.isRevenueCatUser(userID) else { return status }
+        if case .unknown = status { return status }
+        self.configuredUserID = userID
+        return status
       }
-      try await syncBackendEntitlement(started: started)
+      // A purchase or a restore that was confirmed meanwhile has its own sync.
+      guard let status = login, started == clears, confirmed == confirmedPurchases else { return }
+      try await follow(status, started: started)
     } catch {
-      guard started == clears else { return }
+      guard started == clears, confirmed == confirmedPurchases else { return }
       errorMessage = error.localizedDescription
     }
   }
 
-  private func applyOptimisticPro(from customerInfo: CustomerInfo) {
-    guard customerInfo.entitlements[Constants.entitlementID]?.isActive == true else { return }
+  /// After a login or a restore: shows what RevenueCat says, and brings it to the backend.
+  private func follow(_ status: ProStatus, started: Int) async throws {
+    if case let .active(pro) = status {
+      await applyAndSyncPurchase(pro, started: started)
+    } else {
+      try await syncBackendEntitlement(started: started, status: status)
+    }
+  }
 
-    let productID = customerInfo.entitlements[Constants.entitlementID]?.productIdentifier
-      ?? selectedProductID
-    let entitlementLevel = productID.hasPrefix("pro_") ? productID : "pro"
+  /// RevenueCat records a purchase for the user it has when the payment ends, and keeps the user of
+  /// the login that answers last. So logins, purchases and restores run one after the other.
+  private func inRevenueCatTurn<T: Sendable>(
+    _ work: @escaping @MainActor () async throws -> T
+  ) async throws -> T {
+    let previous = lastRevenueCatTurn
+    let turn = Task {
+      await previous?.value
+      return try await work()
+    }
+    lastRevenueCatTurn = Task { _ = await turn.result }
+    return try await turn.value
+  }
+
+  private func purchase(
+    _ package: Package, for userID: String, started: Int
+  ) async throws -> (customerInfo: CustomerInfo, userCancelled: Bool) {
+    try await withRevenueCatUser(userID, started: started) {
+      try await self.revenueCat.purchase(package)
+    }
+  }
+
+  /// Runs a payment or a restore with `userID` as RevenueCat's user. Throws, before anything is
+  /// bought, if the login fails, if it takes longer than `loginTimeLimit`, or if the session has
+  /// ended by then. After the limit only the caller stops waiting: the SDK's login cannot be
+  /// cancelled and changes the user whenever it answers, so the next turn still waits for it.
+  private func withRevenueCatUser<T: Sendable>(
+    _ userID: String, started: Int, _ work: @escaping @MainActor () async throws -> T
+  ) async throws -> T {
+    let gate = LoginGate()
+    let turn = Task {
+      try await self.inRevenueCatTurn {
+        guard !gate.isSettled, gate.settle(await self.becomeRevenueCatUser(userID, started: started)) else {
+          throw RevenueCatUserError()
+        }
+        return try await work()
+      }
+    }
+    let limit = Task {
+      try await Task.sleep(for: self.loginTimeLimit)
+      _ = gate.settle(false)
+    }
+    defer { limit.cancel() }
+    guard await gate.isOpen() else { throw RevenueCatUserError() }
+    return try await turn.value
+  }
+
+  /// Decided once: by the login, or by the time limit.
+  private final class LoginGate {
+    nonisolated deinit {}
+
+    var isSettled: Bool { decision != nil }
+    private var decision: Bool?
+    private var waiting: CheckedContinuation<Bool, Never>?
+
+    /// Returns whether the gate is open, which is the first decision.
+    func settle(_ open: Bool) -> Bool {
+      if decision == nil {
+        decision = open
+        waiting?.resume(returning: open)
+        waiting = nil
+      }
+      return decision == true
+    }
+
+    func isOpen() async -> Bool {
+      if let decision { return decision }
+      return await withCheckedContinuation { waiting = $0 }
+    }
+  }
+
+  /// Only in a turn.
+  private func becomeRevenueCatUser(_ userID: String, started: Int) async -> Bool {
+    guard started == clears else { return false }
+    if !userID.isEmpty, !isRevenueCatUser(userID) {
+      _ = try? await logInToRevenueCat(userID)
+    }
+    return await signedInUserID() == userID && isRevenueCatUser(userID) && started == clears
+  }
+
+  /// Leaves `configuredUserID` nil: what follows a login is `performRevenueCatLogin`'s. Only in a turn.
+  private func logInToRevenueCat(_ userID: String) async throws -> CustomerInfo {
+    configuredUserID = nil
+    return try await revenueCat.logIn(userID)
+  }
+
+  /// Shows Pro from RevenueCat's or the store's word, before the server knows. `features` stays
+  /// empty: those of a free context are locked, and without them `isFeatureAvailable` follows `isPro`.
+  private func applyOptimisticPro(_ pro: PaidPro) {
+    let entitlementLevel = pro.productID.hasPrefix("pro_") ? pro.productID : "pro"
 
     apply(
       BillingContextResponse(
@@ -587,13 +785,14 @@ final class BillingManager {
         entitlementLevel: entitlementLevel,
         isPremium: true,
         subscription: nil,
-        features: context?.features ?? [],
+        features: [],
         usage: context?.usage ?? [],
         trialDaysRemaining: context?.trialDaysRemaining,
         isTrialActive: context?.isTrialActive ?? false,
         generatedAt: Date()
       )
     )
+    UserDefaults.standard.set(pro.endsAt, forKey: Keys.unconfirmedProEndsAt)
   }
 
   func recordRestoreResult(
@@ -608,7 +807,7 @@ final class BillingManager {
     restoreStatusIsSuccess = restoredPremium
     restoreStatusMessage = restoredPremium
       ? "Purchases restored. Pro is active."
-      : "No active purchases found for this account."
+      : Constants.noActivePurchases
   }
 
   private func clearRestoreStatus() {
@@ -676,11 +875,13 @@ final class BillingManager {
   /// Syncs the backend entitlement with bounded retry. The backend write is idempotent (entitlement
   /// upsert keyed on the user), so retries are safe. An expired token is refreshed once and retried
   /// immediately, mirroring the pattern in `redeemCoupon`. Throws only after all attempts fail.
-  private func syncBackendEntitlement(started: Int, maxAttempts: Int = 3) async throws {
+  private func syncBackendEntitlement(started: Int, status: ProStatus, maxAttempts: Int = 3) async throws {
+    let confirmed = confirmedPurchases
+    if case .notActive = status, started == clears { endPendingPurchase() }
     var attempt = 0
     while true {
       do {
-        try await restoreBackendEntitlement(started: started)
+        try await restoreBackendEntitlement(started: started, confirmed: confirmed, status: status)
         return
       } catch where error is AuthSessionError || (error as? BillingHTTPClient.Error)?.isUnauthorized == true {
         // Refused with a new token too, or the session has ended.
@@ -689,7 +890,7 @@ final class BillingManager {
         attempt += 1
         if attempt >= maxAttempts { throw error }
         // 0.5s, 1s, 2s … bounded exponential backoff.
-        let seconds = 0.5 * pow(2.0, Double(attempt - 1))
+        let seconds = syncRetryDelay * pow(2.0, Double(attempt - 1))
         try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
       }
     }
@@ -704,11 +905,13 @@ final class BillingManager {
     let userID = await sessionStore.currentUserID.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !userID.isEmpty else { return }
     configureRevenueCat(userID: userID)
+    // First, because this also sends RevenueCat a payment that it does not have yet.
+    let status = await askRevenueCat()
     do {
-      try await syncBackendEntitlement(started: started)
-      clearPendingBackendSync()
+      try await syncBackendEntitlement(started: started, status: status)
     } catch {
       // Leave the flag set; retry on the next foreground.
+      if case .unknown = status, !isUnconfirmedProRunning { endUnconfirmedPro() }
     }
   }
 
@@ -724,12 +927,123 @@ final class BillingManager {
     UserDefaults.standard.removeObject(forKey: Keys.pendingBackendSync)
   }
 
-  /// Writes a local pro entitlement without a server context, so gating unlocks immediately after a
-  /// confirmed RevenueCat purchase. The authoritative server context replaces this on the next fetch.
-  private func applyOptimisticPro() {
-    UserDefaults.standard.set(Constants.entitlementID, forKey: Keys.entitlementLevel)
-    UserDefaults.standard.set(true, forKey: Keys.isPro)
-    UserDefaults.standard.set(Date(), forKey: Keys.generatedAt)
+  /// The user has paid. The app is Pro at once, and the sync is pending until the backend has it.
+  private func recordPurchase(_ pro: PaidPro) {
+    confirmedPurchases += 1
+    applyOptimisticPro(pro)
+    markPendingBackendSync()
+  }
+
+  /// A backend that does not answer only leaves the sync pending (see
+  /// `reconcilePendingBackendSyncIfNeeded`), also when the app is closed during the sync.
+  private func applyAndSyncPurchase(_ pro: PaidPro, started: Int) async {
+    recordPurchase(pro)
+    try? await syncBackendEntitlement(started: started, status: .active(pro))
+  }
+
+  /// RevenueCat says that nothing is active. Pro that was only its word ends here, also when the
+  /// backend cannot be reached.
+  private func endPendingPurchase() {
+    clearPendingBackendSync()
+    endUnconfirmedPro()
+  }
+
+  private func endUnconfirmedPro() {
+    guard unconfirmedProEndsAt != nil else { return }
+    context = nil
+    for key in [Keys.entitlementLevel, Keys.isPro, Keys.generatedAt, Keys.unconfirmedProEndsAt] {
+      UserDefaults.standard.removeObject(forKey: key)
+    }
+  }
+
+  private var unconfirmedProEndsAt: Date? {
+    UserDefaults.standard.object(forKey: Keys.unconfirmedProEndsAt) as? Date
+  }
+
+  private var isUnconfirmedProRunning: Bool {
+    unconfirmedProEndsAt.map { $0 > now() } ?? false
+  }
+
+  /// An answer without the purchase does not replace one that is pending, unless RevenueCat says
+  /// that it is not active, or cannot say and what was paid for is over.
+  private func apply(_ context: BillingContextResponse, status: ProStatus) {
+    guard hasPendingBackendSync, !Self.isPaidContext(context) else {
+      apply(context)
+      return
+    }
+    switch status {
+    case let .active(pro):
+      applyOptimisticPro(pro)
+    case .unknown where isUnconfirmedProRunning:
+      break
+    case .unknown:
+      apply(context)
+    case .notActive:
+      endPendingPurchase()
+      apply(context)
+    }
+  }
+
+  /// When RevenueCat cannot be reached, or still has another user, the store's word counts.
+  private func askRevenueCat() async -> ProStatus {
+    let confirmed = confirmedPurchases
+    let userID = await signedInUserID()
+    guard didConfigureRevenueCat, isRevenueCatUser(userID),
+          let customerInfo = try? await revenueCat.fetchCustomerInfo() else {
+      return await unfinishedPro(userID: userID).map(ProStatus.active) ?? .unknown
+    }
+    let status = await proStatus(of: customerInfo, userID: userID)
+    guard isRevenueCatUser(userID), confirmed == confirmedPurchases else { return .unknown }
+    return status
+  }
+
+  /// A payment that the store has and RevenueCat does not is no reason to say "not active". When
+  /// RevenueCat's server is down, the SDK answers from all purchases of the Apple ID on the phone,
+  /// whoever made them. That is not RevenueCat's word, and only the store's for this user counts.
+  private func proStatus(of customerInfo: CustomerInfo, userID: String) async -> ProStatus {
+    let isComputedOnDevice = customerInfo.entitlements.verification == .verifiedOnDevice
+    if !isComputedOnDevice, let pro = Self.activePro(customerInfo) { return .active(pro) }
+    return await unfinishedPro(userID: userID).map(ProStatus.active) ?? (isComputedOnDevice ? .unknown : .notActive)
+  }
+
+  /// What gives Pro now. After a change to a smaller plan that is still the old one.
+  private static func activePro(_ customerInfo: CustomerInfo) -> PaidPro? {
+    guard let pro = customerInfo.entitlements[Constants.entitlementID], pro.isActive else { return nil }
+    guard let expirationDate = pro.expirationDate else {
+      return PaidPro(productID: pro.productIdentifier, endsAt: .distantFuture)
+    }
+    // After a payment that failed, `isActive` counts with this date and `expirationDate` leaves it out.
+    let gracePeriodEnd = customerInfo.subscriptionsByProductIdentifier[pro.productIdentifier]?.gracePeriodExpiresDate
+    return PaidPro(productID: pro.productIdentifier, endsAt: max(expirationDate, gracePeriodEnd ?? expirationDate))
+  }
+
+  /// The payment that the store has taken, although the purchase ended with an error.
+  private func charged(productID: String, userID: String, despite error: any Error) async -> PaidPro? {
+    // Neither gets as far as a payment.
+    guard !(error is RevenueCatUserError), (error as? ErrorCode) != .paymentPendingError else { return nil }
+    return await unfinishedPro(userID: userID, productID: productID)
+  }
+
+  /// The subscription that this user has paid for, that still runs and that RevenueCat has not
+  /// confirmed. Every subscription gives Pro. Without the user's token it could be anybody's who uses
+  /// this Apple ID.
+  private func unfinishedPro(userID: String, productID: String? = nil) async -> PaidPro? {
+    guard let token = UUID(uuidString: userID) else { return nil }
+    return await revenueCat.unfinishedPurchases()
+      .filter { $0.appAccountToken == token && (productID == nil || $0.productID == productID) }
+      .compactMap { purchase in purchase.expirationDate.map { PaidPro(productID: purchase.productID, endsAt: $0) } }
+      .filter { $0.endsAt > now() }
+      .max { $0.endsAt < $1.endsAt }
+  }
+
+  private func signedInUserID() async -> String {
+    await sessionStore.currentUserID.trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
+  /// Nobody signed in goes with an anonymous RevenueCat user. The case of the id counts, for
+  /// RevenueCat and for the backend that looks the purchase up by it.
+  private func isRevenueCatUser(_ userID: String) -> Bool {
+    userID.isEmpty ? revenueCat.isAnonymous : revenueCat.appUserID == userID
   }
 
   /// A refusal here does not sign the user out.
@@ -753,6 +1067,7 @@ final class BillingManager {
 
   private func apply(_ context: BillingContextResponse) {
     self.context = context
+    UserDefaults.standard.removeObject(forKey: Keys.unconfirmedProEndsAt)
     UserDefaults.standard.set(context.entitlementLevel, forKey: Keys.entitlementLevel)
     UserDefaults.standard.set(Self.isPremiumContext(context), forKey: Keys.isPro)
     UserDefaults.standard.set(context.generatedAt, forKey: Keys.generatedAt)
@@ -760,6 +1075,11 @@ final class BillingManager {
 
   private static func isPremiumContext(_ context: BillingContextResponse) -> Bool {
     context.isPremium || context.entitlementLevel == "pro" || context.entitlementLevel.hasPrefix("pro_")
+  }
+
+  /// Pro that was paid for. A free trial is Pro too, and says nothing about a purchase.
+  private static func isPaidContext(_ context: BillingContextResponse) -> Bool {
+    isPremiumContext(context) && context.entitlementLevel != "temporary"
   }
 
   private var selectedPlanDisplayName: String {
