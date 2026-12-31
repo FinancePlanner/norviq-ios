@@ -278,7 +278,8 @@ on designed surfaces. The ladder uses fixed design sizes that scale relative to 
 - **Label** (regular, 15pt scaled as callout): form fields, controls, secondary lines.
 - **Caption** (regular, 12pt) and **Footnote** (regular, 11pt): metadata.
 - **Overline** (bold monospaced caption2, tracking 1.2, uppercase, via `.vigilOverline()`): the kicker
-  on page headers and themed section headers. The only uppercase in the product.
+  on page headers and themed section headers. The only uppercase in the product, apart from the module
+  code (see Intelligence register).
 
 ### Named Rules
 
@@ -364,6 +365,34 @@ does not put `.appGlassEffect()` on content, stack its own material, or add a sh
 - **Internal Padding:** SwiftUI adaptive `.padding()` by default; pass an explicit value only when
   converting a surface that had none.
 - A metric does not earn a card, and cards are never nested.
+
+### Intelligence register
+
+Screens that are read, not acted on, are built from modules: `ModuleCard`, the one card for content
+that is only read.
+
+- **Where:** Markets, Economy, Calendar, News, Rates, stock detail and Who Owns?. Never Today, Money,
+  Wealth or Plan.
+- **Surface:** `VigilCardBackground`, 1pt `VigilSeparator`, radius 16 (`AppTheme.Radius.card`), no
+  shadow, no glass.
+- **Spacing:** padding 12 on phones, 16 from 600pt. Gap 12 inside a module; between modules 12 on
+  phones, 16 wider.
+- **Type:** code mono 12 semibold with no extra letter spacing; title 15 semibold; figure label 12,
+  value 17 semibold tabular, change 12; insight 13; source line 12. Small text uses
+  `VigilSecondaryText`, never the tertiary ink.
+- **Exceptions, for modules only:** a card holds content that is not an actionable object; and the
+  module code is a second uppercase style beside the overline. The code is in the system monospaced
+  face, never translated and never read aloud.
+- **Colour:** green and red mean direction only, always with ▲ or ▼. A badge is flat, info or warning.
+  Gold is never a value.
+- **Figures:** the strip is not a row of tiles: no fill, no padding of its own, a hairline between
+  values.
+- **Source line:** `SourceFooter`. Once data is on screen, this line is
+  on screen too. Stale data shows the words "Out of date" after the date, both in the warning
+  colour.
+- **One body:** one chart, table or list. Never a card inside a module.
+- **States:** each module handles the six states below. A failure or a retry in one module leaves
+  the others alone.
 
 ### Inputs / Fields
 
@@ -531,6 +560,11 @@ and Android; the SwiftUI column is what iOS uses. Status is as of DS 2.0 P2b.
 | Page | `vigilScreen` modifiers + `VigilPageHeader` (see Navigation) | exists |
 | Section (rule, not card) | `Section` in `List` / a `VigilSection` | not yet (P3/P4) |
 | Card (actionable object only) | `GlassCard` (renamed `NorviqCard` in P5, alias kept) | exists; rename P5 |
+| Module (content that is only read) | `ModuleCard` | canonical (see Intelligence register) |
+| Source line | `SourceFooter`, on `DataMeta` | canonical |
+| Regime badge | `RegimeBadge` | canonical |
+| Insight line | `InsightLine` | canonical |
+| Module pair | `ModuleRow`: two columns in regular width, one in compact | canonical |
 | MoneyText / DeltaText | `MoneyText`, `DeltaText` (pure `DeltaText.Model`), on top of `MoneyFormatter` | done (P2b) |
 | MetricTile | `MetricTile`, tones neutral/gain/loss/warning, value style `.regular` (24pt `metricNumber`) or `.compact` (~17pt `numeric`, for rows of three or more, e.g. the portfolio hero); replaces the Budget `MetricItem` view, `SummaryMetric` and `PortfolioMetricPill` | done (P2b); other tiles (e.g. `PillarMetricItem` in `ExpensesPlannerScreen`, stock-insight tiles) stay legacy until P4 |
 | DataTable | `Table` (iPad) / `List` rows | not yet (P3/P4) |
@@ -567,8 +601,10 @@ Each data view handles all six; none is skipped silently.
    onboarding-type empties.
 3. **Empty (filtered):** `ContentUnavailableView.search` or one with a "clear filters" action.
 4. **Error with retry:** `ErrorRetryView`.
-5. **Stale:** `AsOfText` (see above).
-6. **Pro-gated:** `ProGateView`.
+5. **Stale:** `AsOfText` (see above). Inside a module the server decides: `SourceFooter`
+   adds "Out of date" after the date, both in the warning colour, and change figures are left out.
+6. **Pro-gated:** `ProGateView`. Inside a module the Pro state is one sentence and a button that
+   opens `PaywallView`, never a blur.
 
 Never show synthetic data in place of a state.
 
