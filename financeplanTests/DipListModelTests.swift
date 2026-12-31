@@ -242,6 +242,15 @@ final class DipListModelTests: XCTestCase {
     XCTAssertEqual(m.summary, "")
   }
 
+  func testAnOldPriceIsNeverRankedEvenWithAFigure() {
+    let m = model([item("OLD", -0.5, status: .stale, asOf: "2026-12-09"), item("AAA", -0.1), item("BBB", 0.1)])
+    XCTAssertEqual(m.old.map(\.symbol), ["OLD"])
+    XCTAssertEqual(symbols(m.below), ["AAA"])
+    XCTAssertEqual(symbols(m.above), ["BBB"])
+    XCTAssertEqual(m.summary, "1 of 2 is below its 200-day average")
+    XCTAssertEqual(m.below.first?.barShare, 1, "An old price must not set the scale")
+  }
+
   func testAnUnknownStatusOrAMissingCloseIsWaiting() {
     let m = model([
       item("ODD", -0.1, status: .unknown), item("NEXT", -0.1, status: .waiting),
@@ -348,6 +357,12 @@ final class DipListModelTests: XCTestCase {
       }
       XCTAssertEqual(said, Self.summaries[reference], "\(reference)")
     }
+  }
+
+  func testWordsTheCountWhenNoneIsBelow() {
+    let items = [item("A", 0), item("B", 0.1), item("C", 0.2)]
+    XCTAssertEqual(model(items).summary, "0 of 3 are below their 200-day average")
+    XCTAssertEqual(model(items, locale: pt).summary, "0 de 3 estão abaixo da média de 200 dias")
   }
 
   func testWritesTheDayInPortuguese() throws {
