@@ -233,18 +233,24 @@ struct ValueLineModel: Equatable {
   /// A value on the axis, written exactly and as short as that allows. All the
   /// lines of one chart are written the same way.
   func axisMoney(_ value: Double, currencyCode: String?, locale: Locale = MoneyFormatter.defaultLocale) -> String {
-    let largest = ticks.map { abs($0) }.max() ?? abs(value)
+    axisMoneyFormat(currencyCode: currencyCode, locale: locale)(value)
+  }
+
+  /// `axisMoney` for a whole axis: what the labels share is worked out once.
+  func axisMoneyFormat(
+    currencyCode: String?, locale: Locale = MoneyFormatter.defaultLocale
+  ) -> (Double) -> String {
+    let largest = ticks.map { abs($0) }.max() ?? 0
     if largest >= 1_000, ticks.allSatisfy(Self.isExactInCompact) {
-      return MoneyFormatter.compact(value, currencyCode: currencyCode, locale: locale)
+      return { MoneyFormatter.compact($0, currencyCode: currencyCode, locale: locale) }
     }
     let digits = Self.decimals(of: step)
     guard digits > 0 else {
-      return MoneyFormatter.whole(value, currencyCode: currencyCode, locale: locale)
+      return { MoneyFormatter.whole($0, currencyCode: currencyCode, locale: locale) }
     }
     // At least the currency's own decimals, which the yen has none of.
-    return MoneyFormatter.precise(
-      value, currencyCode: currencyCode,
-      fractionDigits: max(digits, Self.currencyDecimals(currencyCode)), locale: locale)
+    let shown = max(digits, Self.currencyDecimals(currencyCode))
+    return { MoneyFormatter.precise($0, currencyCode: currencyCode, fractionDigits: shown, locale: locale) }
   }
 
   private static func currencyDecimals(_ currencyCode: String?) -> Int {
@@ -378,11 +384,12 @@ struct ValueLineChart: View {
   }
 
   private func valueAxis(locale: Locale) -> some AxisContent {
-    AxisMarks(position: .trailing, values: model.ticks) { value in
+    let money = model.axisMoneyFormat(currencyCode: currencyCode, locale: locale)
+    return AxisMarks(position: .trailing, values: model.ticks) { value in
       AxisGridLine()
       AxisValueLabel {
         if let amount = value.as(Double.self) {
-          axisText(model.axisMoney(amount, currencyCode: currencyCode, locale: locale))
+          axisText(money(amount))
         }
       }
     }
