@@ -281,6 +281,7 @@ jobs:
             -only-testing:financeplanTests/FocusCopyTests \
             -only-testing:financeplanTests/GuidedStartCoordinatorTests \
             -only-testing:financeplanTests/BillingPurchaseTests \
+            -only-testing:financeplanTests/TaxFilingPackViewModelTests \
             -only-testing:financeplanTests/BudgetCurrencyTests \
             -only-testing:financeplanTests/ReceiptBatchImportViewModelTests \
             -only-testing:financeplanTests/ReceiptCaptureModelTests \

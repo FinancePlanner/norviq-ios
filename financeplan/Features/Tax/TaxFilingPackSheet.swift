@@ -9,17 +9,20 @@ import SwiftUI
 /// existing reports flow with `kind: .annualFilingPack`.
 struct TaxFilingPackSheet: View {
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.scenePhase) private var scenePhase
   @InjectedObservable(\Container.billingManager) private var billingManager
 
-  let service: TaxServiceProtocol
+  static let paymentReceived: LocalizedStringResource = "Payment received. Your tax pack will appear shortly."
+
   @State private var model: TaxFilingPackViewModel
   @State private var isPaywallPresented = false
-  @State private var taxPackPackage: Package?
-  @State private var isBuyingPack = false
 
   init(service: TaxServiceProtocol, taxYear: Int = TaxFilingPackViewModel.defaultTaxYear()) {
-    self.service = service
-    _model = State(initialValue: TaxFilingPackViewModel(service: service, taxYear: taxYear))
+    _model = State(
+      initialValue: TaxFilingPackViewModel(
+        service: service, billing: Container.shared.billingManager(), taxYear: taxYear
+      )
+    )
   }
 
   private var years: [Int] {
@@ -34,15 +37,23 @@ struct TaxFilingPackSheet: View {
           Picker("Tax year", selection: $model.taxYear) {
             ForEach(years, id: \.self) { Text(String($0)).tag($0) }
           }
-          .onChange(of: model.taxYear) { _, year in
-            Task {
-              await model.load()
-              taxPackPackage = await billingManager.taxPackPackage(taxYear: year)
-            }
+          .onChange(of: model.taxYear) {
+            Task { await model.open() }
           }
         }
 
         switch model.state {
+        case _ where model.isAwaitingPack:
+          Section {
+            Label {
+              Text(Self.paymentReceived)
+            } icon: {
+              Image(systemName: "clock").foregroundStyle(.secondary)
+            }
+            if let error = model.awaitedPackError {
+              Text(error).font(.footnote).foregroundStyle(.secondary)
+            }
+          }
         case .idle, .loading:
           Section { ProgressView("Building your pack…") }
         case .paywalled:
@@ -55,18 +66,18 @@ struct TaxFilingPackSheet: View {
                 .foregroundStyle(.secondary)
               Button("Unlock with Pro") { isPaywallPresented = true }
                 .buttonStyle(.borderedProminent)
-              if let taxPackPackage {
+              if let package = model.package {
                 Button {
-                  Task { await buyPack(taxPackPackage) }
+                  Task { await model.buy() }
                 } label: {
-                  if isBuyingPack {
+                  if model.isBuying {
                     ProgressView()
                   } else {
-                    Text("Buy the \(String(model.taxYear)) pack · \(taxPackPackage.storeProduct.localizedPriceString)")
+                    Text("Buy the \(String(model.taxYear)) pack · \(package.storeProduct.localizedPriceString)")
                   }
                 }
                 .buttonStyle(.bordered)
-                .disabled(isBuyingPack)
+                .disabled(model.isBuying || billingManager.isPurchasing)
                 Text("One tax year, no subscription. Unlocks this preview and the PDF/CSV for \(String(model.taxYear)).")
                   .font(.footnote)
                   .foregroundStyle(.secondary)
@@ -116,8 +127,13 @@ struct TaxFilingPackSheet: View {
       .navigationTitle("Filing pack")
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
       .task {
-        await model.load()
-        taxPackPackage = await billingManager.taxPackPackage(taxYear: model.taxYear)
+        await model.open()
+      }
+      .onChange(of: scenePhase) { _, phase in
+        if phase == .active { Task { await model.resume() } }
+      }
+      .onChange(of: model.isAwaitingPack) { _, isAwaitingPack in
+        if isAwaitingPack { AccessibilityNotification.Announcement(String(localized: Self.paymentReceived)).post() }
       }
       .sheet(isPresented: $isPaywallPresented) { PaywallView(billingManager: billingManager) }
       .alert("Could not generate", isPresented: Binding(get: { model.generateError != nil }, set: { if !$0 { model.generateError = nil } })) {
@@ -126,15 +142,6 @@ struct TaxFilingPackSheet: View {
         Text(model.generateError ?? "")
       }
     }
-  }
-
-  /// The webhook that grants the pack lands a moment after the store confirms
-  /// the charge, so keep asking the backend until the preview opens.
-  private func buyPack(_ package: Package) async {
-    isBuyingPack = true
-    defer { isBuyingPack = false }
-    guard await billingManager.purchaseTaxPack(package) else { return }
-    await model.reloadAfterPurchase()
   }
 
   @ViewBuilder
@@ -197,6 +204,17 @@ struct TaxFilingPackSheet: View {
   }
 }
 
+/// The part of billing that sells a tax pack.
+@MainActor
+protocol TaxPackBilling: AnyObject {
+  func taxPackPackage(taxYear: Int) async -> Package?
+  func purchaseTaxPack(_ package: Package) async -> Bool
+  func isTaxPackPaid(taxYear: Int) async -> Bool
+  func forgetTaxPack(taxYear: Int)
+}
+
+extension BillingManager: TaxPackBilling {}
+
 @Observable
 @MainActor
 final class TaxFilingPackViewModel {
@@ -217,8 +235,32 @@ final class TaxFilingPackViewModel {
   var isGenerating = false
   var queuedReport: TaxReportResponse?
   var generateError: String?
+  /// The store's pack for the selected year.
+  private(set) var package: Package?
+  private(set) var isBuying = false
+
+  /// Paid for, and the server does not have the pack yet or does not answer. Then the pack is not
+  /// offered again.
+  var isAwaitingPack: Bool {
+    guard isPaid else { return false }
+    switch state {
+    case .idle, .loading, .paywalled, .failed: return true
+    case .loaded, .profileIncomplete, .unsupported: return false
+    }
+  }
+
+  /// The server's last word, once nothing asks it any more.
+  var awaitedPackError: String? { isAwaitingPack && pollings == 0 ? serverError : nil }
+
+  /// The selected year is paid for, and the server has not opened it yet.
+  private var isPaid = false
+  private var pollings = 0
+  private var serverError: String?
 
   private let service: TaxServiceProtocol
+  private let billing: any TaxPackBilling
+  private let polls: Int
+  private let pollDelay: Duration
 
   /// The year people are dealing with right now: during the filing window
   /// (January–June) that is last year's return; from July the year in
@@ -233,37 +275,101 @@ final class TaxFilingPackViewModel {
     taxYear >= calendar.component(.year, from: date)
   }
 
-  init(service: TaxServiceProtocol, taxYear: Int) {
+  init(
+    service: TaxServiceProtocol, billing: any TaxPackBilling, taxYear: Int,
+    polls: Int = 6, pollDelay: Duration = .seconds(2)
+  ) {
     self.service = service
+    self.billing = billing
     self.taxYear = taxYear
+    self.polls = polls
+    self.pollDelay = pollDelay
+  }
+
+  /// When the sheet opens, and when another year is selected.
+  func open() async {
+    let year = taxYear
+    // Nothing of the other year stays: not its figures, and not its pack under this year's name.
+    state = .loading
+    queuedReport = nil
+    package = nil
+    isPaid = false
+    let isPaidAlready = await billing.isTaxPackPaid(taxYear: year)
+    guard year == taxYear else { return }
+    guard !isPaidAlready else { return await awaitPack(of: year) }
+    await load()
+    let package = await billing.taxPackPackage(taxYear: year)
+    if year == taxYear { self.package = package }
+  }
+
+  func buy() async {
+    guard let package, !isBuying else { return }
+    let year = taxYear
+    isBuying = true
+    defer { isBuying = false }
+    guard await billing.purchaseTaxPack(package) else { return }
+    await awaitPack(of: year)
+  }
+
+  /// The app is in front again, maybe with a connection.
+  func resume() async {
+    guard isAwaitingPack, pollings == 0 else { return }
+    let year = taxYear
+    _ = await billing.isTaxPackPaid(taxYear: year)
+    guard isAwaitingPack, pollings == 0 else { return }
+    await awaitPack(of: year)
   }
 
   func load() async {
+    let year = taxYear
     state = .loading
     queuedReport = nil
+    serverError = nil
+    let (answer, error) = await preview(of: year)
+    switch answer {
+    case .loaded, .profileIncomplete, .unsupported: billing.forgetTaxPack(taxYear: year)
+    case .idle, .loading, .paywalled, .failed: break
+    }
+    guard year == taxYear else { return }
+    state = answer
+    serverError = error
+  }
+
+  /// The second value is an error that the server itself has answered.
+  private func preview(of year: Int) async -> (State, String?) {
     do {
-      state = .loaded(try await service.filingPreview(taxYear: taxYear))
+      return (.loaded(try await service.filingPreview(taxYear: year)), nil)
     } catch let TaxServiceError.http(statusCode, _) {
       switch statusCode {
-      case 402, 403: state = .paywalled
-      case 409: state = .profileIncomplete
-      case 422: state = .unsupported("The filing pack is not available for your jurisdiction yet.")
-      default: state = .failed("The server returned \(statusCode).")
+      case 402, 403: return (.paywalled, nil)
+      // The server looks at the access first, so these two have it.
+      case 409: return (.profileIncomplete, nil)
+      case 422: return (.unsupported("The filing pack is not available for your jurisdiction yet."), nil)
+      default:
+        let message = "The server returned \(statusCode)."
+        return (.failed(message), message)
       }
     } catch {
-      state = .failed(error.localizedDescription)
+      return (.failed(error.localizedDescription), nil)
     }
   }
 
-  /// After a per-year purchase: the entitlement arrives through RevenueCat's
-  /// webhook, so poll the preview until it stops being paywalled.
-  func reloadAfterPurchase(attempts: Int = 6, delay: Duration = .seconds(2)) async {
-    for attempt in 1 ... max(1, attempts) {
+  /// The webhook that grants the pack lands a moment after the store confirms the charge, so keep
+  /// asking until the preview is there. The connection that failed after the payment can fail here
+  /// too. Asking billing sends RevenueCat a payment that it does not have yet.
+  private func awaitPack(of year: Int) async {
+    guard year == taxYear else { return }
+    isPaid = true
+    pollings += 1
+    defer { pollings -= 1 }
+    for poll in 1 ... max(1, polls) {
       await load()
-      if state != .paywalled { return }
-      if attempt < attempts {
-        try? await Task.sleep(for: delay)
-      }
+      guard poll < polls, isAwaitingPack else { return }
+      try? await Task.sleep(for: pollDelay)
+      // Another polling can have loaded the pack meanwhile.
+      guard isAwaitingPack, year == taxYear, !Task.isCancelled else { return }
+      _ = await billing.isTaxPackPaid(taxYear: year)
+      guard isAwaitingPack, year == taxYear else { return }
     }
   }
 

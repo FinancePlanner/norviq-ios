@@ -97,6 +97,9 @@ final class BillingManager {
   /// Goes up at every `clearCache`. What was asked for before belongs to a user
   /// who has signed out, and is not applied any more.
   private var clears = 0
+  /// Tax packs that the signed-in user has paid for and the server has not opened yet, as far as
+  /// this run of the app knows. The server has them later than the store and RevenueCat.
+  private var paidTaxPacks: Set<String> = []
   private let uiTestBillingTier: String?
 
   init(
@@ -508,8 +511,13 @@ final class BillingManager {
 
   /// Buys one year's pack. Unlike a subscription this never flips `isPro`:
   /// the backend grants the pack from RevenueCat's webhook, so callers reload
-  /// the filing preview afterwards instead of reading a local flag.
+  /// the filing preview afterwards instead of reading a local flag. True as soon as the store has
+  /// taken the payment, also when RevenueCat could not be reached after it, and without another
+  /// payment for a pack that is paid for already.
   func purchaseTaxPack(_ package: Package) async -> Bool {
+    // One purchase at a time. A sign-out resets this too (`clearCache`).
+    guard !isPurchasing else { return false }
+    let productID = package.storeProduct.productIdentifier
     let started = clears
     isPurchasing = true
     errorMessage = nil
@@ -518,24 +526,66 @@ final class BillingManager {
     guard started == clears else { return false }
     startRevenueCat(userID: userID)
     guard didConfigureRevenueCat else { return false }
+    if await isTaxPackPaid(productID, userID: userID) { return true }
     do {
       let result = try await purchase(package, for: userID, started: started)
       guard !result.userCancelled else {
         if started == clears { errorMessage = nil }
         return false
       }
-      PostHogSDK.shared.capture("tax_pack_purchased", properties: [
-        "product_id": package.storeProduct.productIdentifier,
-      ])
-      return true
     } catch where (error as? ErrorCode) == .purchaseCancelledError {
       if started == clears { errorMessage = nil }
       return false
     } catch {
-      guard started == clears else { return false }
-      errorMessage = error.localizedDescription
-      return false
+      let isCharged = Self.canFollowAPayment(error)
+        ? await isTaxPackPaid(productID, userID: userID) : false
+      guard await signedInUserID() == userID, started == clears else { return false }
+      guard isCharged else {
+        errorMessage = error.localizedDescription
+        return false
+      }
     }
+    PostHogSDK.shared.capture("tax_pack_purchased", properties: ["product_id": productID])
+    // The buyer signed out meanwhile, and whoever is here now has no pack to wait for.
+    guard await signedInUserID() == userID, started == clears else { return false }
+    paidTaxPacks.insert(productID)
+    errorMessage = nil
+    return true
+  }
+
+  /// The signed-in user has paid for this year's pack, and the server has not opened it yet. A
+  /// payment that RevenueCat does not have is sent again.
+  func isTaxPackPaid(taxYear: Int) async -> Bool {
+    await isTaxPackPaid(Self.taxPackProductID(taxYear: taxYear), userID: await signedInUserID())
+  }
+
+  /// The server has opened this year's pack. If it closes it again, after a refund, the pack is for
+  /// sale again.
+  func forgetTaxPack(taxYear: Int) {
+    paidTaxPacks.remove(Self.taxPackProductID(taxYear: taxYear))
+  }
+
+  private func isTaxPackPaid(_ productID: String, userID: String) async -> Bool {
+    let started = clears
+    let isUnfinished = await hasUnfinishedTaxPack(productID, userID: userID)
+    guard await signedInUserID() == userID, started == clears else { return false }
+    if isUnfinished { paidTaxPacks.insert(productID) }
+    return paidTaxPacks.contains(productID)
+  }
+
+  /// A pack has no end date. The store lists it until the SDK has finished it, so one that was
+  /// delivered does not count.
+  private func hasUnfinishedTaxPack(_ productID: String, userID: String) async -> Bool {
+    guard let token = UUID(uuidString: userID),
+          await revenueCat.unfinishedPurchases().contains(where: {
+            $0.appAccountToken == token && $0.productID == productID
+          }) else { return false }
+    // Before it answers, the SDK sends RevenueCat what it does not have yet.
+    Task {
+      guard didConfigureRevenueCat, isRevenueCatUser(userID) else { return }
+      _ = try? await revenueCat.fetchCustomerInfo()
+    }
+    return true
   }
 
   func restorePurchases() async {
@@ -620,6 +670,7 @@ final class BillingManager {
     errorMessage = nil
     isPurchasing = false
     isRestoring = false
+    paidTaxPacks = []
     clearRestoreStatus()
     UserDefaults.standard.removeObject(forKey: Keys.entitlementLevel)
     UserDefaults.standard.removeObject(forKey: Keys.isPro)
@@ -1019,9 +1070,13 @@ final class BillingManager {
 
   /// The payment that the store has taken, although the purchase ended with an error.
   private func charged(productID: String, userID: String, despite error: any Error) async -> PaidPro? {
-    // Neither gets as far as a payment.
-    guard !(error is RevenueCatUserError), (error as? ErrorCode) != .paymentPendingError else { return nil }
+    guard Self.canFollowAPayment(error) else { return nil }
     return await unfinishedPro(userID: userID, productID: productID)
+  }
+
+  /// Without RevenueCat's login, or without an approval, a purchase does not get as far as a payment.
+  private static func canFollowAPayment(_ error: any Error) -> Bool {
+    !(error is RevenueCatUserError) && (error as? ErrorCode) != .paymentPendingError
   }
 
   /// The subscription that this user has paid for, that still runs and that RevenueCat has not
