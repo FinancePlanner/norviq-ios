@@ -230,9 +230,10 @@ final class TaxFilingPackViewModelTests: XCTestCase {
   func testAwaitedPack_ShowsTheServersErrorWhenNothingAsksAnyMore() async throws {
     billing.paidYears = [2025]
     for (last, error) in [(Self.broken, "The server returned 500."), (Self.offline, nil), (Self.locked, nil)] {
-      let (model, service) = makeSheet([Self.broken, last], polls: 2)
+      let (model, _) = makeSheet([Self.broken, last], polls: 2)
+      // Billing is asked between two rounds, right after the first error.
       var errorsWhilePolling: [String] = []
-      service.onPreview = { if let error = model.awaitedPackError { errorsWhilePolling.append(error) } }
+      billing.onAsked = { if let error = model.awaitedPackError { errorsWhilePolling.append(error) } }
       await model.open()
 
       XCTAssertTrue(model.isAwaitingPack)
