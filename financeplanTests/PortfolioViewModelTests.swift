@@ -197,7 +197,7 @@ final class PortfolioViewModelTests: XCTestCase {
     XCTAssertEqual(marketDataService.fetchQuoteBatchCalls, 2)
     XCTAssertEqual(Set(marketDataService.requestedSymbolBatches.last ?? []), Set(["AAPL", "MSFT"]))
     XCTAssertEqual(service.fetchPortfolioCalls, portfolioCallsAfterLoad)
-    XCTAssertEqual(service.fetchPortfolioSummaryCalls, summaryCallsAfterLoad)
+    XCTAssertEqual(service.fetchPortfolioSummaryCalls, summaryCallsAfterLoad + 1, "the headline moves with the rows")
     XCTAssertEqual(service.fetchTargetsCalls, targetsCallsAfterLoad)
     XCTAssertEqual(viewModel.liveQuotes["AAPL"]?.currentPrice, 172.5)
     XCTAssertEqual(viewModel.liveQuotes["MSFT"]?.currentPrice, 314.2)
@@ -224,6 +224,221 @@ final class PortfolioViewModelTests: XCTestCase {
     XCTAssertEqual(marketDataService.fetchQuoteBatchCalls, 2)
     XCTAssertEqual(viewModel.liveQuotes["AAPL"]?.currentPrice, 171)
     XCTAssertNil(viewModel.errorMessage)
+  }
+
+  // MARK: - One total for Today and Wealth
+
+  private func total(
+    _ value: Double, dayChange: Double? = nil, base: String = "USD"
+  ) -> PortfolioSummaryResponse {
+    PortfolioSummaryResponse(
+      baseCurrency: base, totalValue: value, totalCost: 0, unrealizedPnl: 0, realizedPnl: 0, allocation: [],
+      dayChange: dayChange)
+  }
+
+  private func pnl(_ symbol: String, value: Double) -> PnlResponse {
+    PnlResponse(
+      baseCurrency: "USD",
+      items: [
+        PnlBySymbol(
+          symbol: symbol, currency: "USD", realizedPnl: 0, unrealizedPnl: 0, currentPrice: value, marketValue: value)
+      ])
+  }
+
+  /// One holding with a P/L, and a summary of 18,153.92.
+  private func makeLoadedService() -> MockStockService {
+    let service = MockStockService()
+    service.fetchPortfolioResult = .success([makeStock(id: "aapl", symbol: "AAPL", shares: 1, buyPrice: 100)])
+    service.fetchPortfolioSummaryResult = .success(total(18153.92))
+    service.fetchPnlResult = .success(pnl("AAPL", value: 18000))
+    return service
+  }
+
+  /// Portfolios of 10,000.00 and 8,153.92, one series: both screens, each
+  /// through its own loader, say the same.
+  func testTodayAndWealthLoadersShowTheSameTotal() async throws {
+    let now = makeDate(2026, 11, 24)
+    let series = PortfolioPerformanceResponse(
+      baseCurrency: "USD",
+      points: [
+        PerformancePoint(date: "2026-10-26", value: 18881.40), PerformancePoint(date: "2026-11-10", value: 18500),
+        PerformancePoint(date: "2026-11-23", value: 18247.37)
+      ])
+    let portfolios = ["P1", "P2"].map { id in
+      Portfolio(
+        id: id, ownerUserId: "me", name: id, purpose: .personal, ownership: .individual, mode: .actual,
+        baseCurrency: "USD", isDefault: id == "P1", archivedAt: nil, currentUserRole: .owner,
+        capabilities: PortfolioCapabilities(
+          canView: true, canEdit: true, canManageMembers: true, canManageConnections: true, canArchive: true,
+          canDelete: true),
+        createdAt: "2026-01-01T00:00:00.000Z")
+    }
+    let perPortfolio = ["P1": total(10000, dayChange: -200), "P2": total(8153.92, dayChange: -27.50)]
+
+    let today = TodayLoader(
+      fetches: TodayLoader.Fetches(
+        portfolios: { portfolios },
+        currentUserID: { "me" },
+        performance: { _ in series },
+        summary: { id in try XCTUnwrap(perPortfolio[id]) },
+        budgetSummaries: { _, _ in [] },
+        goals: { [] },
+        alerts: { [] },
+        earnings: { _, _ in [] },
+        heldSymbols: { [] }),
+      now: { now })
+    await today.load()
+
+    let service = makeLoadedService()
+    service.performanceHandler = { _ in series }
+    let viewModel = PortfolioViewModel(service: service, marketDataService: MarketDataServiceStub())
+    await viewModel.selectAllLists()
+    let key = PortfolioViewModel.PerformanceKey(portfolioListId: nil, range: "1M")
+    await viewModel.loadPerformance(key)
+    XCTAssertTrue(viewModel.isShowingAllLists)
+    let wealth = PortfolioHeroModel.forWealth(
+      performance: viewModel.performance(for: key),
+      summary: viewModel.currentSummary,
+      rows: PortfolioHeroModel.valuation(
+        [.init(symbol: "AAPL", shares: 1, costBasis: 100)], pnlBySymbol: viewModel.pnlBySymbol,
+        quotes: viewModel.liveQuotes),
+      range: .month,
+      now: now,
+      locale: MoneyFormatter.defaultLocale)
+
+    let hero = try XCTUnwrap(today.state?.hero)
+    XCTAssertEqual(
+      hero.valueText,
+      MoneyFormatter.string(18153.92, currencyCode: "USD", locale: MoneyFormatter.defaultLocale))
+    XCTAssertEqual(wealth.valueText, hero.valueText)
+    XCTAssertNotNil(hero.deltaText)
+    XCTAssertEqual(wealth.deltaText, hero.deltaText)
+    XCTAssertEqual(wealth.basisText, hero.basisText)
+    XCTAssertEqual(wealth.points.map(\.value), hero.points.map(\.value))
+    XCTAssertEqual(hero.points.last?.value, 18153.92)
+  }
+
+  func testRefreshLiveQuotesMovesTheHeadlineWithTheRows() async {
+    let service = makeLoadedService()
+    let viewModel = PortfolioViewModel(service: service, marketDataService: MarketDataServiceStub())
+    await viewModel.load()
+    XCTAssertEqual(viewModel.currentSummary?.totalValue, 18153.92)
+
+    service.fetchPortfolioSummaryResult = .success(total(18200))
+    service.fetchPnlResult = .success(pnl("AAPL", value: 18046.08))
+    await viewModel.refreshLiveQuotes()
+
+    XCTAssertEqual(viewModel.currentSummary?.totalValue, 18200)
+    XCTAssertEqual(viewModel.pnl(for: "AAPL")?.marketValue, 18046.08)
+  }
+
+  /// The timer runs every 20 seconds: a miss replaces nothing and says nothing.
+  func testRefreshLiveQuotesReplacesNothingWhenHalfOfItFails() async {
+    let service = makeLoadedService()
+    let viewModel = PortfolioViewModel(service: service, marketDataService: MarketDataServiceStub())
+    await viewModel.load()
+
+    service.fetchPortfolioSummaryResult = .failure(MockError("Bad gateway."))
+    service.fetchPnlResult = .success(pnl("AAPL", value: 1))
+    await viewModel.refreshLiveQuotes()
+    XCTAssertEqual(viewModel.currentSummary?.totalValue, 18153.92)
+    XCTAssertEqual(viewModel.pnl(for: "AAPL")?.marketValue, 18000)
+
+    service.fetchPortfolioSummaryResult = .success(total(1))
+    service.fetchPnlResult = .failure(MockError("Bad gateway."))
+    await viewModel.refreshLiveQuotes()
+    XCTAssertEqual(viewModel.currentSummary?.totalValue, 18153.92)
+    XCTAssertEqual(viewModel.pnl(for: "AAPL")?.marketValue, 18000)
+
+    XCTAssertFalse(viewModel.refreshFailed)
+    XCTAssertNil(viewModel.errorMessage)
+  }
+
+  /// A refresh that was under way when the user chose another portfolio
+  /// belongs to the one they left.
+  func testRefreshLiveQuotesOfALeftPortfolioIsDropped() async {
+    let service = makeLoadedService()
+    service.fetchPortfolioListsResult = .success([
+      PortfolioListDTOResponse(id: "a", name: "A", isDefault: true, createdAt: nil, updatedAt: nil),
+      PortfolioListDTOResponse(id: "b", name: "B", isDefault: false, createdAt: nil, updatedAt: nil)
+    ])
+    let viewModel = PortfolioViewModel(service: service, marketDataService: MarketDataServiceStub())
+    await viewModel.load()
+
+    let pending = PendingSummary()
+    service.summaryHandler = { listId in
+      if listId == "a" { return try await withCheckedThrowingContinuation { pending.continuation = $0 } }
+      return self.total(500)
+    }
+    let refresh = Task { await viewModel.refreshLiveQuotes() }
+    for _ in 0..<1000 where pending.continuation == nil { await Task.yield() }
+    XCTAssertNotNil(pending.continuation, "the refresh asks for the summary")
+    await viewModel.selectPortfolioList("b")
+    pending.continuation?.resume(returning: total(99999))
+    await refresh.value
+
+    XCTAssertEqual(viewModel.currentSummary?.totalValue, 500)
+  }
+
+  func testAFailedReloadKeepsTheLastValuesAndSaysSo() async {
+    let service = makeLoadedService()
+    let viewModel = PortfolioViewModel(service: service, marketDataService: MarketDataServiceStub())
+    await viewModel.load()
+    XCTAssertFalse(viewModel.refreshFailed)
+
+    service.fetchPortfolioSummaryResult = .failure(MockError("pq: connection refused"))
+    await viewModel.load(force: true)
+    XCTAssertTrue(viewModel.refreshFailed)
+    XCTAssertEqual(viewModel.currentSummary?.totalValue, 18153.92)
+    XCTAssertEqual(viewModel.pnl(for: "AAPL")?.marketValue, 18000)
+    XCTAssertNil(viewModel.errorMessage, "the server's text stays off the screen")
+
+    service.fetchPortfolioSummaryResult = .success(total(18200))
+    await viewModel.load(force: true)
+    XCTAssertFalse(viewModel.refreshFailed)
+    XCTAssertEqual(viewModel.currentSummary?.totalValue, 18200)
+  }
+
+  func testAFirstLoadThatFailsShowsTheRetry() async {
+    let service = makeLoadedService()
+    service.fetchPortfolioSummaryResult = .failure(MockError("Offline."))
+    let viewModel = PortfolioViewModel(service: service, marketDataService: MarketDataServiceStub())
+    await viewModel.load()
+    XCTAssertNotNil(viewModel.errorMessage)
+    XCTAssertFalse(viewModel.refreshFailed)
+  }
+
+  /// The total of the portfolio the user left never stands in for the next one.
+  func testAnotherPortfoliosTotalIsNotShown() async {
+    let service = makeLoadedService()
+    let viewModel = PortfolioViewModel(service: service, marketDataService: MarketDataServiceStub())
+    await viewModel.load()
+    service.fetchPortfolioSummaryResult = .failure(MockError("Offline."))
+    await viewModel.selectAllLists()
+    XCTAssertNil(viewModel.currentSummary)
+    XCTAssertFalse(viewModel.refreshFailed)
+    XCTAssertNotNil(viewModel.errorMessage)
+  }
+
+  func testAFailedSeriesRefreshKeepsTheSeriesAndSaysSo() async {
+    let service = makeLoadedService()
+    let viewModel = PortfolioViewModel(service: service, marketDataService: MarketDataServiceStub())
+    let month = PortfolioViewModel.PerformanceKey(portfolioListId: nil, range: "1M")
+    let year = PortfolioViewModel.PerformanceKey(portfolioListId: nil, range: "1Y")
+    service.performanceHandler = { _ in
+      PortfolioPerformanceResponse(baseCurrency: "USD", points: [PerformancePoint(date: "2026-11-23", value: 1)])
+    }
+    await viewModel.loadPerformance(month)
+
+    service.performanceHandler = { _ in throw URLError(.timedOut) }
+    await viewModel.loadPerformance(month)
+    XCTAssertNotNil(viewModel.performance(for: month))
+    XCTAssertTrue(viewModel.refreshFailed)
+
+    // Another range has no last value to keep.
+    await viewModel.loadPerformance(year)
+    XCTAssertNil(viewModel.performance(for: year))
+    XCTAssertFalse(viewModel.refreshFailed)
   }
 
   func testLoadDerivesCashBalanceFromCashAllocation() async {
@@ -759,6 +974,12 @@ private final class PendingPerformance: @unchecked Sendable {
   var continuation: CheckedContinuation<PortfolioPerformanceResponse, Error>?
 }
 
+@MainActor
+private final class PendingSummary {
+  nonisolated deinit {}
+  var continuation: CheckedContinuation<PortfolioSummaryResponse, Error>?
+}
+
 private final class MockStockService: StockServicing {
   var fetchPortfolioCalls = 0
   var fetchPortfolioCursors: [String?] = []
@@ -839,8 +1060,20 @@ private final class MockStockService: StockServicing {
     return try fetchPortfolioSummaryResult.get()
   }
 
-  func fetchPortfolioSummary(portfolioListId _: String?) async throws -> PortfolioSummaryResponse {
-    try await fetchPortfolioSummary()
+  var summaryHandler: ((String?) async throws -> PortfolioSummaryResponse)?
+
+  func fetchPortfolioSummary(portfolioListId: String?) async throws -> PortfolioSummaryResponse {
+    if let summaryHandler {
+      fetchPortfolioSummaryCalls += 1
+      return try await summaryHandler(portfolioListId)
+    }
+    return try await fetchPortfolioSummary()
+  }
+
+  var fetchPnlResult: Result<PnlResponse, Error> = .failure(MockError("Not configured."))
+
+  func fetchPnl(portfolioListId _: String?) async throws -> PnlResponse {
+    try fetchPnlResult.get()
   }
 
   func fetchPortfolioSectorExposure(portfolioListId _: String?) async throws -> PortfolioSectorExposureResponse {

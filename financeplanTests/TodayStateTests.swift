@@ -252,6 +252,69 @@ final class TodayStateTests: XCTestCase {
     XCTAssertNil(make(raw).summary)
   }
 
+  /// 18,153.92 now, 18,381.42 at the previous close: 1.2% down. The recorded
+  /// day says something else, because it starts near the open.
+  private func liveRaw(dayChange: Double?, unpricedCount: Int = 0) -> TodayRaw {
+    let recorded = PortfolioChange(
+      percent: 0.031, absolute: 540, fromDate: day(-1), toDate: day(0), basis: "previousTradingDay")
+    var raw = TodayRaw()
+    raw.baseCurrencies = ["USD"]
+    raw.performance = performance([18000, 17500, 18040], changes: PortfolioChanges(day: recorded))
+    raw.subtotals = ["USD": 18153.92]
+    raw.dayChange = dayChange
+    raw.unpricedCount = unpricedCount
+    return raw
+  }
+
+  func testSummaryMeasuresTheLiveTotalFromThePreviousClose() {
+    XCTAssertEqual(make(liveRaw(dayChange: -227.50)).summary, "Your portfolio fell 1.2% today.")
+    XCTAssertEqual(make(liveRaw(dayChange: 227.50)).summary, "Your portfolio rose 1.3% today.")
+    XCTAssertEqual(make(liveRaw(dayChange: 0)).summary, "Your portfolio was flat today.")
+
+    // The whole value came today: there is no previous close to measure from.
+    XCTAssertNil(make(liveRaw(dayChange: 18153.92)).summary)
+  }
+
+  func testNoSentenceWithoutTheDayChangeOrWithAnUnpricedHolding() {
+    let unknown = make(liveRaw(dayChange: nil))
+    XCTAssertNil(unknown.summary)
+    XCTAssertEqual(unknown.hero.valueText, "$18,153.92")
+
+    var raw = liveRaw(dayChange: -227.50, unpricedCount: 1)
+    raw.briefHeadline = "Technology leads sell-off"
+    let unpriced = make(raw)
+    XCTAssertEqual(unpriced.summary, "Technology leads sell-off.")
+    XCTAssertEqual(unpriced.hero.valueText, "$18,153.92")
+    XCTAssertEqual(unpriced.hero.unpricedCaption, "Excludes 1 unpriced holding")
+    XCTAssertNil(unpriced.hero.deltaText)
+  }
+
+  /// A closed market has no "today": the last recorded day decides, as a UTC
+  /// day. At this moment it is already the 21st in Auckland.
+  func testSummaryNeedsARecordedDayThatIsTodayInUTC() {
+    var auckland = calendar
+    auckland.timeZone = TimeZone(identifier: "Pacific/Auckland") ?? .gmt
+    let state = TodayState.make(
+      liveRaw(dayChange: -227.50), range: .oneMonth, today: today, calendar: auckland, locale: locale)
+    XCTAssertEqual(state.summary, "Your portfolio fell 1.2% today.")
+
+    var raw = liveRaw(dayChange: -227.50)
+    let friday = PortfolioChange(percent: 0.01, absolute: 1, fromDate: day(-2), toDate: day(-1), basis: "previousTradingDay")
+    raw.performance = performance([100, 105, 110], endingOffset: -1, changes: PortfolioChanges(day: friday))
+    XCTAssertNil(make(raw).summary)
+  }
+
+  /// Subtotals leave an unpriced holding out too, so a mixed account says so.
+  func testMixedAccountNamesItsUnpricedHoldings() {
+    var raw = TodayRaw()
+    raw.baseCurrencies = ["EUR", "USD"]
+    raw.subtotals = ["EUR": 1, "USD": 2]
+    raw.unpricedCount = 2
+    let hero = make(raw).hero
+    XCTAssertEqual(hero.unpricedCaption, "Excludes 2 unpriced holdings")
+    XCTAssertFalse(hero.showsRangePicker)
+  }
+
   func testAccountCurrencyRules() {
     XCTAssertEqual(AccountCurrency.from([]), AccountCurrency(code: nil, mixed: false))
     XCTAssertEqual(AccountCurrency.from(["EUR"]), AccountCurrency(code: "EUR", mixed: false))
@@ -299,6 +362,17 @@ final class TodayStateTests: XCTestCase {
 
   private func summary(_ code: String, _ value: Double) -> PortfolioSummaryResponse {
     PortfolioSummaryResponse(baseCurrency: code, totalValue: value, totalCost: 0, unrealizedPnl: 0, realizedPnl: 0, allocation: [])
+  }
+
+  func testDayChangeIsKnownOnlyWhenEverySummaryHasIt() {
+    func summary(_ dayChange: Double?) -> PortfolioSummaryResponse {
+      PortfolioSummaryResponse(
+        baseCurrency: "EUR", totalValue: 1, totalCost: 0, unrealizedPnl: 0, realizedPnl: 0, allocation: [],
+        dayChange: dayChange)
+    }
+    XCTAssertEqual(TodayLoader.dayChange([summary(-200), summary(-27.5)]), -227.5)
+    XCTAssertNil(TodayLoader.dayChange([summary(-200), summary(nil)]))
+    XCTAssertNil(TodayLoader.dayChange([]))
   }
 
   func testSubtotalAggregation() {

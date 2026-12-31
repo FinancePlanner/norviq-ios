@@ -10938,6 +10938,16 @@
         }
       }
     },
+    "Could not refresh. Showing the last values." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível atualizar. A mostrar os últimos valores."
+          }
+        }
+      }
+    },
     "Could not save alert policy" : {
 
     },
@@ -14430,6 +14440,16 @@
     },
     "History" : {
 
+    },
+    "History until %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Histórico até %@"
+          }
+        }
+      }
     },
     "Hold — current year" : {
       "comment" : "A label for the tax amount if the user holds off on harvesting their tax lot.",

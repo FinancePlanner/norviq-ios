@@ -199,7 +199,7 @@ struct PortfolioScreen: View {
   }
 
   /// The holdings valued as the rows value them (P/L, else live quote, in
-  /// the instrument currency). Unpriced holdings are counted, not summed.
+  /// the instrument currency). Unpriced holdings are left out.
   private var holdingValuation: PortfolioHeroModel.Valuation {
     PortfolioHeroModel.valuation(
       scopedStocks.map {
@@ -216,47 +216,30 @@ struct PortfolioScreen: View {
       ?? MoneyFormatter.resolvedCode(viewModel.performance(for: performanceKey)?.baseCurrency)
   }
 
-  /// Holdings plus cash, when both are in one currency. Nil until the P/L
-  /// has loaded, so the hero never shows cash alone as the total.
-  private func liveTotal(_ valuation: PortfolioHeroModel.Valuation) -> Double? {
-    let holdings = valuation.byCurrency
-    if !valuation.isLoaded, !scopedStocks.isEmpty { return nil }
-    guard holdings.count <= 1 else { return nil }
-    if let code = holdings.keys.first, let baseCurrency, code != baseCurrency {
-      return holdings[code]
-    }
-    return holdings.values.reduce(0, +) + cashBalance
-  }
-
   private struct HeroInputs: Equatable {
     let performance: PortfolioPerformanceResponse?
-    let holdingsByCurrency: [String: Double]
+    let summary: PortfolioSummaryResponse?
+    let rows: PortfolioHeroModel.Valuation
     let range: TimeRange
-    let liveTotal: Double?
-    let unpricedCount: Int
   }
 
   private var heroInputs: HeroInputs {
-    let valuation = holdingValuation
-    return HeroInputs(
+    HeroInputs(
       performance: viewModel.performance(for: performanceKey),
-      holdingsByCurrency: valuation.byCurrency,
-      range: selectedTimeRange,
-      liveTotal: liveTotal(valuation),
-      unpricedCount: valuation.unpricedCount
+      summary: viewModel.currentSummary,
+      rows: holdingValuation,
+      range: selectedTimeRange
     )
   }
 
   private static func makeHeroModel(_ inputs: HeroInputs) -> PortfolioHeroModel {
-    PortfolioHeroModel.make(
+    PortfolioHeroModel.forWealth(
       performance: inputs.performance,
-      holdingsByCurrency: inputs.holdingsByCurrency,
+      summary: inputs.summary,
+      rows: inputs.rows,
       range: inputs.range,
       now: Date(),
-      locale: MoneyFormatter.defaultLocale,
-      liveTotal: inputs.liveTotal,
-      preferLiveTotal: true,
-      unpricedCount: inputs.unpricedCount
+      locale: MoneyFormatter.defaultLocale
     )
   }
 
@@ -478,6 +461,7 @@ struct PortfolioScreen: View {
           heroLabel: heroLabel,
           heroSubtitle: heroSubtitle,
           model: heroModel,
+          refreshFailed: viewModel.refreshFailed,
           selectedTimeRange: selectedTimeRange,
           positionCount: scopedStocks.count,
           averagePositionText: averagePositionText,

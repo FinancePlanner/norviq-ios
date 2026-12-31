@@ -51,6 +51,43 @@ private final class PerformanceGate {
   }
 }
 
+/// Answers every call from its own values, or fails the ones in `failing`.
+@MainActor
+private final class TodayStub {
+  nonisolated deinit {}
+
+  enum Call: CaseIterable { case portfolios, performance, summary, budget, goals }
+
+  var now = Date()
+  var failing: Set<Call> = []
+  var portfolios: [Portfolio] = []
+  var summaries: [String: PortfolioSummaryResponse] = [:]
+  var points: [PerformancePoint] = []
+  var budgets: [BudgetMonthSummaryResponse] = []
+  var goals: [TodayRaw.Goal] = []
+
+  private func answer<Value>(_ call: Call, _ value: Value?) throws -> Value {
+    guard !failing.contains(call), let value else { throw URLError(.notConnectedToInternet) }
+    return value
+  }
+
+  var fetches: TodayLoader.Fetches {
+    TodayLoader.Fetches(
+      portfolios: { try self.answer(.portfolios, self.portfolios) },
+      currentUserID: { "me" },
+      performance: { range in
+        try self.answer(
+          .performance, PortfolioPerformanceResponse(baseCurrency: "USD", points: self.points, range: range))
+      },
+      summary: { id in try self.answer(.summary, self.summaries[id]) },
+      budgetSummaries: { _, _ in try self.answer(.budget, self.budgets) },
+      goals: { try self.answer(.goals, self.goals) },
+      alerts: { [] },
+      earnings: { _, _ in [] },
+      heldSymbols: { [] })
+  }
+}
+
 @MainActor
 final class TodayLoaderTests: XCTestCase {
   private var calendar: Calendar {
@@ -64,6 +101,16 @@ final class TodayLoaderTests: XCTestCase {
     calendar.date(from: DateComponents(year: 2026, month: 11, day: 20, hour: 12)) ?? Date()
   }
 
+  private func portfolio(_ id: String) -> Portfolio {
+    Portfolio(
+      id: id, ownerUserId: "me", name: "Main", purpose: .personal, ownership: .individual, mode: .actual,
+      baseCurrency: "EUR", isDefault: true, archivedAt: nil, currentUserRole: .owner,
+      capabilities: PortfolioCapabilities(
+        canView: true, canEdit: true, canManageMembers: true, canManageConnections: true, canArchive: true,
+        canDelete: true),
+      createdAt: "2026-01-01T00:00:00.000Z")
+  }
+
   private func makeLoader(
     _ gate: PerformanceGate, budgets: [BudgetMonthSummaryResponse] = [], budgetStore: BudgetPlannerViewModel? = nil
   ) -> TodayLoader {
@@ -72,13 +119,7 @@ final class TodayLoaderTests: XCTestCase {
     let day: (Int) -> String = { offset in
       TodayLoader.dayString(calendar.date(byAdding: .day, value: offset, to: today) ?? today, calendar: calendar)
     }
-    let portfolio = Portfolio(
-      id: "P1", ownerUserId: "me", name: "Main", purpose: .personal, ownership: .individual, mode: .actual,
-      baseCurrency: "EUR", isDefault: true, archivedAt: nil, currentUserRole: .owner,
-      capabilities: PortfolioCapabilities(
-        canView: true, canEdit: true, canManageMembers: true, canManageConnections: true, canArchive: true,
-        canDelete: true),
-      createdAt: "2026-01-01T00:00:00.000Z")
+    let portfolio = self.portfolio("P1")
     let fetches = TodayLoader.Fetches(
       portfolios: { [portfolio] },
       currentUserID: { "me" },
@@ -209,6 +250,126 @@ final class TodayLoaderTests: XCTestCase {
     await loader.reloadHero()
     XCTAssertEqual(loader.fetchedRange, .oneWeek, "a range change is not blocked by a stuck load")
     XCTAssertEqual(committedCall(loader), 3010)
+  }
+
+  // MARK: - Live total and failed refreshes
+
+  private func summary(_ total: Double, dayChange: Double?, unpriced: [String]? = nil) -> PortfolioSummaryResponse {
+    PortfolioSummaryResponse(
+      baseCurrency: "EUR", totalValue: total, totalCost: 0, unrealizedPnl: 0, realizedPnl: 0, allocation: [],
+      dayChange: dayChange, unpriced: unpriced)
+  }
+
+  /// Two portfolios worth 18,153.92 together, 727.48 less than a fortnight ago.
+  private func makeStub() -> TodayStub {
+    let stub = TodayStub()
+    stub.now = today
+    stub.portfolios = [portfolio("P1"), portfolio("P2")]
+    stub.summaries = ["P1": summary(10000, dayChange: -200), "P2": summary(8153.92, dayChange: -27.50)]
+    stub.points = [
+      PerformancePoint(date: "2026-11-06", value: 18881.40), PerformancePoint(date: "2026-11-13", value: 18500),
+      PerformancePoint(date: "2026-11-19", value: 18247.37)
+    ]
+    stub.budgets = [
+      BudgetMonthSummaryResponse(
+        monthStart: "2026-11-01", planned: 1000, actual: 900, salary: 3000, pillarActuals: [:], pillarPlans: [:])
+    ]
+    stub.goals = [.init(id: "g1", title: "House", driftState: "behind")]
+    return stub
+  }
+
+  private func makeLoader(_ stub: TodayStub) -> TodayLoader {
+    TodayLoader(fetches: stub.fetches, now: { stub.now }, calendar: calendar)
+  }
+
+  func testUnpricedHoldingsOfAllPortfoliosAreCountedOnce() async {
+    let stub = makeStub()
+    stub.summaries = [
+      "P1": summary(10000, dayChange: -200, unpriced: ["BND", "VWCE"]),
+      "P2": summary(8153.92, dayChange: -27.50, unpriced: ["bnd"])
+    ]
+    let loader = makeLoader(stub)
+    await loader.load()
+    XCTAssertEqual(loader.state?.hero.unpricedCaption, "Excludes 2 unpriced holdings")
+    XCTAssertEqual(loader.state?.hero.points.map(\.value), [18881.40, 18500, 18247.37])
+    XCTAssertNil(loader.state?.hero.deltaText)
+  }
+
+  func testAFailedRefreshKeepsTheLastValues() async throws {
+    let stub = makeStub()
+    let loader = makeLoader(stub)
+    await loader.load()
+    let good = try XCTUnwrap(loader.state)
+    let value = try XCTUnwrap(good.hero.valueText)
+    let change = try XCTUnwrap(good.hero.deltaText)
+    XCTAssertTrue(value.contains("153"), value)
+    XCTAssertFalse(good.refreshFailed)
+
+    stub.failing = Set(TodayStub.Call.allCases)
+    await loader.load()
+    XCTAssertEqual(loader.state?.refreshFailed, true)
+    XCTAssertEqual(loader.state?.hero.loadFailed, false)
+    XCTAssertEqual(loader.state?.hero.valueText, value)
+    XCTAssertEqual(loader.state?.hero.deltaText, change)
+    XCTAssertEqual(loader.state?.thisMonth, good.thisMonth)
+    XCTAssertEqual(loader.state?.focusInput.goals, good.focusInput.goals)
+
+    // What Today does after every load: the note must survive the rebuild.
+    loader.refreshContext()
+    XCTAssertEqual(loader.state?.refreshFailed, true)
+
+    stub.failing = []
+    stub.summaries["P1"] = summary(11000, dayChange: 0)
+    await loader.load()
+    XCTAssertEqual(loader.state?.refreshFailed, false)
+    XCTAssertNotEqual(loader.state?.hero.valueText, value)
+  }
+
+  /// One lost summary must not swap the live total for the last recorded day.
+  func testARefreshThatLosesOneSummaryKeepsTheLiveTotal() async throws {
+    let stub = makeStub()
+    let loader = makeLoader(stub)
+    await loader.load()
+    let value = try XCTUnwrap(loader.state?.hero.valueText)
+
+    stub.summaries["P2"] = nil
+    stub.goals = []
+    await loader.load()
+    XCTAssertEqual(loader.state?.hero.valueText, value)
+    XCTAssertEqual(loader.state?.refreshFailed, true)
+    XCTAssertNil(loader.state?.thisMonth.goals, "what did arrive is shown")
+    XCTAssertEqual(loader.state?.thisMonth.goalsFailed, false)
+  }
+
+  func testAFirstLoadThatFailsShowsTheRetry() async {
+    let stub = makeStub()
+    stub.failing = Set(TodayStub.Call.allCases)
+    let loader = makeLoader(stub)
+    await loader.load()
+    XCTAssertEqual(loader.state?.hero.loadFailed, true)
+    XCTAssertEqual(loader.state?.thisMonth.spendingFailed, true)
+    XCTAssertEqual(loader.state?.thisMonth.goalsFailed, true)
+    XCTAssertEqual(loader.state?.refreshFailed, false)
+
+    // Still nothing good to keep.
+    await loader.load()
+    XCTAssertEqual(loader.state?.hero.loadFailed, true)
+    XCTAssertEqual(loader.state?.refreshFailed, false)
+  }
+
+  /// November's budget is not December's: over the month's end there is nothing to keep.
+  func testAFailedRefreshInANewMonthDoesNotKeepLastMonthsBudget() async throws {
+    let stub = makeStub()
+    let loader = makeLoader(stub)
+    await loader.load()
+    XCTAssertNotNil(loader.state?.thisMonth.spending)
+
+    stub.now = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 12)))
+    stub.failing = [.budget]
+    await loader.load()
+    XCTAssertNil(loader.state?.thisMonth.spending)
+    XCTAssertEqual(loader.state?.thisMonth.spendingFailed, true)
+    XCTAssertEqual(loader.state?.refreshFailed, false)
   }
 
   /// The planner shows October, in euros. Today is about November, in dollars.
