@@ -140,7 +140,7 @@ struct TaxFilingPackSheet: View {
   private func open(_ year: Int) async {
     // The other year's pack is not for sale under this year's name.
     taxPackPackage = nil
-    let isPaid = await billingManager.hasUnfinishedTaxPack(taxYear: year)
+    let isPaid = await billingManager.isTaxPackPaid(taxYear: year)
     if isPaid || model.paidYears.contains(year) {
       await model.reloadAfterPurchase(of: year)
       return

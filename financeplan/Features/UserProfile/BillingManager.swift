@@ -97,6 +97,9 @@ final class BillingManager {
   /// Goes up at every `clearCache`. What was asked for before belongs to a user
   /// who has signed out, and is not applied any more.
   private var clears = 0
+  /// Tax packs that the signed-in user has paid for and the server has not opened yet, as far as
+  /// this run of the app knows. The server has them later than the store and RevenueCat.
+  private var paidTaxPacks: Set<String> = []
   private let uiTestBillingTier: String?
 
   init(
@@ -509,8 +512,12 @@ final class BillingManager {
   /// Buys one year's pack. Unlike a subscription this never flips `isPro`:
   /// the backend grants the pack from RevenueCat's webhook, so callers reload
   /// the filing preview afterwards instead of reading a local flag. True as soon as the store has
-  /// taken the payment, also when RevenueCat could not be reached after it.
+  /// taken the payment, also when RevenueCat could not be reached after it, and without another
+  /// payment for a pack that is paid for already.
   func purchaseTaxPack(_ package: Package) async -> Bool {
+    // One purchase at a time. A sign-out resets this too (`clearCache`).
+    guard !isPurchasing else { return false }
+    let productID = package.storeProduct.productIdentifier
     let started = clears
     isPurchasing = true
     errorMessage = nil
@@ -519,6 +526,7 @@ final class BillingManager {
     guard started == clears else { return false }
     startRevenueCat(userID: userID)
     guard didConfigureRevenueCat else { return false }
+    if await isTaxPackPaid(productID, userID: userID) { return true }
     do {
       let result = try await purchase(package, for: userID, started: started)
       guard !result.userCancelled else {
@@ -530,27 +538,39 @@ final class BillingManager {
       return false
     } catch {
       let isCharged = Self.canFollowAPayment(error)
-        ? await hasUnfinishedTaxPack(package.storeProduct.productIdentifier, userID: userID) : false
+        ? await isTaxPackPaid(productID, userID: userID) : false
       guard await signedInUserID() == userID, started == clears else { return false }
       guard isCharged else {
         errorMessage = error.localizedDescription
         return false
       }
     }
-    PostHogSDK.shared.capture("tax_pack_purchased", properties: [
-      "product_id": package.storeProduct.productIdentifier
-    ])
+    PostHogSDK.shared.capture("tax_pack_purchased", properties: ["product_id": productID])
     // The buyer signed out meanwhile, and whoever is here now has no pack to wait for.
     guard await signedInUserID() == userID, started == clears else { return false }
+    paidTaxPacks.insert(productID)
     errorMessage = nil
     return true
   }
 
-  /// The signed-in user has paid for this year's pack, and RevenueCat has not confirmed it yet.
-  func hasUnfinishedTaxPack(taxYear: Int) async -> Bool {
-    let userID = await signedInUserID()
-    let isPaid = await hasUnfinishedTaxPack(Self.taxPackProductID(taxYear: taxYear), userID: userID)
-    return await signedInUserID() == userID && isPaid
+  /// The signed-in user has paid for this year's pack, and the server has not opened it yet. A
+  /// payment that RevenueCat does not have is sent again.
+  func isTaxPackPaid(taxYear: Int) async -> Bool {
+    await isTaxPackPaid(Self.taxPackProductID(taxYear: taxYear), userID: await signedInUserID())
+  }
+
+  /// The server has opened this year's pack. If it closes it again, after a refund, the pack is for
+  /// sale again.
+  func forgetTaxPack(taxYear: Int) {
+    paidTaxPacks.remove(Self.taxPackProductID(taxYear: taxYear))
+  }
+
+  private func isTaxPackPaid(_ productID: String, userID: String) async -> Bool {
+    let started = clears
+    let isUnfinished = await hasUnfinishedTaxPack(productID, userID: userID)
+    guard await signedInUserID() == userID, started == clears else { return false }
+    if isUnfinished { paidTaxPacks.insert(productID) }
+    return paidTaxPacks.contains(productID)
   }
 
   /// A pack has no end date. The store lists it until the SDK has finished it, so one that was
@@ -650,6 +670,7 @@ final class BillingManager {
     errorMessage = nil
     isPurchasing = false
     isRestoring = false
+    paidTaxPacks = []
     clearRestoreStatus()
     UserDefaults.standard.removeObject(forKey: Keys.entitlementLevel)
     UserDefaults.standard.removeObject(forKey: Keys.isPro)
