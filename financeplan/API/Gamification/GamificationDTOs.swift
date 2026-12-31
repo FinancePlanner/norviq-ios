@@ -2,7 +2,7 @@ import Foundation
 
 // Gamification DTOs (Phase 3). Like the social DTOs they live in the app until
 // the backend ships them, then move to norviq-shared unchanged. The contract
-// is financeplan/Documentation/social_api.md. None of them carries money.
+// is the backend's gamification API. None of them carries money.
 
 nonisolated enum XPEventType: String, Codable, Sendable, Hashable {
   case checkIn = "check_in"
