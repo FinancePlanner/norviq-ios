@@ -226,6 +226,7 @@ jobs:
             -only-testing:financeplanTests/CadenceStringsTests \
             -only-testing:financeplanTests/CadenceShareSetTests \
             -only-testing:financeplanTests/DipsEndpointTests \
+            -only-testing:financeplanTests/DipListModelTests \
             -only-testing:financeplanTests/ContactHashingTests \
             -only-testing:financeplanTests/LeaderboardViewModelTests \
             -only-testing:financeplanTests/GamificationStoreTests \
