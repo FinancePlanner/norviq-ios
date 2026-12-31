@@ -549,6 +549,19 @@ final class BillingPurchaseTests: XCTestCase {
     XCTAssertEqual(purchases, 2)
   }
 
+  /// The sheet is closed and opened again before the webhook has reached the server.
+  func testTheTaxPackSheetKnowsAPaymentUntilTheServerHasIt() async {
+    let billing = makeBillingOnPaywall(userID: Self.buyer)
+    _ = await billing.purchaseTaxPack(Self.package(Self.pack))
+    let service = FilingPackServiceMock()
+    for (status, isAwaited) in [(403, true), (403, true), (409, false), (403, false)] {
+      service.previewResult = .failure(TaxServiceError.http(statusCode: status, message: nil))
+      let sheet = TaxFilingPackViewModel(service: service, billing: billing, taxYear: 2026, polls: 1)
+      await sheet.open()
+      XCTAssertEqual(sheet.isAwaitingPack, isAwaited)
+    }
+  }
+
   /// The payment of an earlier run of the app. RevenueCat gets it, and the server is still waiting.
   func testAnUnfinishedTaxPackIsNotBoughtAgain() async {
     let billing = makeBillingOnPaywall(userID: Self.buyer)
