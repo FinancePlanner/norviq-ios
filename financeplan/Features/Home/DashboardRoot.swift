@@ -194,6 +194,8 @@ struct DashboardRoot: View {
     VStack(spacing: 20) {
       if Self.isSearching(searchViewModel.query) {
         AssetSearchCard(viewModel: searchViewModel)
+          .accessibilityElement(children: .contain)
+          .accessibilityIdentifier("today.search")
           .transition(.opacity.combined(with: .move(edge: .top)))
       } else {
         if let guided, guided.isCardVisible {
@@ -375,6 +377,7 @@ private struct AssetSearchCard: View {
 
         if viewModel.isLoading {
           ProgressView("Searching...")
+            .frame(maxWidth: .infinity)
         } else if let errorMessage = viewModel.errorMessage {
           Text(errorMessage)
             .typography(.small)
@@ -416,6 +419,8 @@ private struct AssetSearchCard: View {
           }
         }
       }
+      // The page is as wide as this card, and so is its background.
+      .frame(maxWidth: .infinity, alignment: .leading)
     }
   }
 
