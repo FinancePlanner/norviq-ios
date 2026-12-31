@@ -365,6 +365,7 @@ final class BillingManager {
 
     let started = clears
     let userID = await sessionStore.currentUserID.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard started == clears else { return false }
     if userID.isEmpty {
       configureAnonymousIfNeeded()
     } else {
@@ -476,6 +477,7 @@ final class BillingManager {
     }
     let started = clears
     await configureRevenueCatForCurrentSession()
+    guard started == clears else { return }
     guard didConfigureRevenueCat else {
       if errorMessage == nil {
         errorMessage = "Subscriptions are currently unavailable. Please try again later."
