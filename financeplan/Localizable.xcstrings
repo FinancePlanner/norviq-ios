@@ -10945,6 +10945,16 @@
         }
       }
     },
+    "Could not refresh. Showing the last values." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível atualizar. A mostrar os últimos valores."
+          }
+        }
+      }
+    },
     "Could not save alert policy" : {
 
     },
@@ -14477,6 +14487,16 @@
     },
     "History" : {
 
+    },
+    "History until %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Histórico até %@"
+          }
+        }
+      }
     },
     "Hold — current year" : {
       "comment" : "A label for the tax amount if the user holds off on harvesting their tax lot.",
@@ -28041,6 +28061,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Atualizado automaticamente"
+          }
+        }
+      }
+    },
+    "This needs Norviq Pro." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Isto requer o Norviq Pro."
+          }
+        }
+      }
+    },
+    "You have reached the limit of your plan." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atingiu o limite do seu plano."
+          }
+        }
+      }
+    },
+    "Your valuation could not be loaded." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível carregar a sua avaliação."
           }
         }
       }

@@ -79,6 +79,32 @@ struct PortfolioDTOsTests {
         #expect(decoded.dayChange == nil)
     }
 
+    @Test
+    func portfolioSummaryResponseDecodesUnpricedHoldings() throws {
+        func summary(_ extra: String) throws -> PortfolioSummaryResponse {
+            let json = """
+            {"baseCurrency": "USD", "totalValue": 100, "totalCost": 90, "unrealizedPnl": 10, "realizedPnl": 0,
+             "allocation": []\(extra)}
+            """
+            return try JSONDecoder().decode(PortfolioSummaryResponse.self, from: Data(json.utf8))
+        }
+
+        #expect(try summary(#", "unpriced": ["BND"]"#).unpriced == ["BND"])
+        // The server leaves the field out when every holding has a price.
+        #expect(try summary("").unpriced == nil)
+    }
+
+    @Test
+    func portfolioSummaryResponseUnpricedRoundTrip() throws {
+        let original = PortfolioSummaryResponse(
+            baseCurrency: "USD", totalValue: 100, totalCost: 90, unrealizedPnl: 10, realizedPnl: 0,
+            allocation: [], unpriced: ["BND", "VWCE"]
+        )
+        let decoded = try JSONDecoder().decode(PortfolioSummaryResponse.self, from: JSONEncoder().encode(original))
+        #expect(decoded == original)
+        #expect(decoded.unpriced == ["BND", "VWCE"])
+    }
+
     // MARK: - PnlBySymbol Tests
 
     @Test

@@ -14,6 +14,13 @@ nonisolated struct TodayRaw: Sendable {
   /// was in another currency than its portfolio, or there were too many
   /// portfolios: never a silently low total.
   var subtotals: [String: Double] = [:]
+  /// The same summaries' change from the previous close. nil when one lacks it,
+  /// or when there is no single live total.
+  var dayChange: Double?
+  /// Holdings those summaries leave out for want of a price.
+  var unpricedCount = 0
+  /// True when a summary call threw. Distinct from having no portfolios.
+  var summariesFailed = false
   /// Today's calendar month only. nil both when the month has no budget and
   /// when the fetch failed; `budgetFailed` tells them apart.
   var budget: Budget?
@@ -26,6 +33,53 @@ nonisolated struct TodayRaw: Sendable {
   /// nil = the onboarding progress is unknown (never read): no setup item.
   var guided: FocusInput.Setup?
   var briefHeadline: String?
+  /// True when a refresh failed and figures of an earlier load are kept.
+  var refreshFailed = false
+  /// True when another range could not be fetched and the last series stays.
+  /// Apart from `refreshFailed`: a new series does not make a kept total new.
+  var seriesRefreshFailed = false
+
+  /// Nothing honest to show in the hero. Without the portfolios call the
+  /// currency is unknown. A mixed hero has no chart, so a failed performance
+  /// fetch does not fail it, but missing subtotals do.
+  var heroFailed: Bool {
+    guard let baseCurrencies else { return true }
+    return AccountCurrency.from(baseCurrencies).mixed ? subtotals.isEmpty : performanceFailed
+  }
+
+  /// After a failed refresh the last good figures stay: this takes each piece
+  /// that failed now and was good in `last`. The hero's inputs move as one, so
+  /// its value and its line are from the same load; returns whether they stayed.
+  mutating func keepGoodFigures(of last: TodayRaw, sameMonth: Bool) -> Bool {
+    var keepsHero = false
+    var keepsOthers = false
+    let lostLiveTotal = summariesFailed && !last.subtotals.isEmpty
+    if heroFailed || lostLiveTotal, !last.heroFailed {
+      baseCurrencies = last.baseCurrencies
+      performance = last.performance
+      performanceFailed = last.performanceFailed
+      subtotals = last.subtotals
+      dayChange = last.dayChange
+      unpricedCount = last.unpricedCount
+      summariesFailed = last.summariesFailed
+      keepsHero = true
+    }
+    if budgetFailed, !last.budgetFailed, sameMonth {
+      budget = last.budget
+      budgetFailed = false
+      keepsOthers = true
+    }
+    if goals == nil, let lastGoals = last.goals {
+      goals = lastGoals
+      keepsOthers = true
+    }
+    // Focus only: no figure on screen, so no note about them.
+    alerts = alerts ?? last.alerts
+    earnings = earnings ?? last.earnings
+    heldSymbols = heldSymbols ?? last.heldSymbols
+    refreshFailed = keepsHero || keepsOthers
+    return keepsHero
+  }
 
   struct Budget: Sendable, Equatable {
     var spent: Double
@@ -60,6 +114,8 @@ nonisolated struct TodayState: Sendable {
   var hero: PortfolioHeroModel
   var focusInput: FocusInput
   var thisMonth: ThisMonth
+  /// Some of the figures are from an earlier load, because the refresh failed.
+  var refreshFailed = false
 
   nonisolated struct ThisMonth: Sendable, Equatable {
     /// "yyyy-MM" of today.
@@ -87,18 +143,16 @@ nonisolated struct TodayState: Sendable {
     // rather than one labelled with a guessed currency.
     var hero = PortfolioHeroModel.forToday(
       performance: raw.baseCurrencies == nil ? nil : raw.performance,
-      range: timeRange, account: account, subtotals: raw.subtotals, now: today, locale: locale)
-    let mixedWithoutSubtotals = account.mixed && raw.subtotals.isEmpty
-    // A mixed hero has no chart, so a failed performance fetch does not fail it.
-    hero.loadFailed =
-      raw.baseCurrencies == nil || mixedWithoutSubtotals || (!account.mixed && raw.performanceFailed)
+      range: timeRange, account: account, subtotals: raw.subtotals, now: today, locale: locale,
+      unpricedCount: raw.unpricedCount)
+    hero.loadFailed = raw.heroFailed
 
-    let ymd = dayString(today, calendar: calendar)
     return TodayState(
-      summary: summary(raw, hero: hero, account: account, todayYMD: ymd, locale: locale),
+      summary: summary(raw, hero: hero, account: account, today: today, locale: locale),
       hero: hero,
       focusInput: focusInput(raw),
-      thisMonth: thisMonth(raw, today: today, calendar: calendar))
+      thisMonth: thisMonth(raw, today: today, calendar: calendar),
+      refreshFailed: raw.refreshFailed || raw.seriesRefreshFailed)
   }
 
   // MARK: - Focus input
@@ -146,14 +200,14 @@ nonisolated struct TodayState: Sendable {
   // MARK: - Summary (D13)
 
   private static func summary(
-    _ raw: TodayRaw, hero: PortfolioHeroModel, account: AccountCurrency, todayYMD: String,
+    _ raw: TodayRaw, hero: PortfolioHeroModel, account: AccountCurrency, today: Date,
     locale: Locale
   ) -> String? {
     var clauses: [String] = []
     let stale = hero.asOfText != nil
-    let day = raw.performance?.changes?.day
-    if !account.mixed, !stale, !hero.loadFailed, let day, day.toDate.prefix(10) == todayYMD {
-      clauses.append(portfolioClause(day.percent, locale: locale))
+    if !account.mixed, !stale, !hero.loadFailed,
+      let fraction = dayFraction(raw, account: account, today: today) {
+      clauses.append(portfolioClause(fraction, locale: locale))
     }
     var terminated = true
     if let headline = raw.briefHeadline?.trimmingCharacters(in: .whitespacesAndNewlines), !headline.isEmpty {
@@ -162,6 +216,21 @@ nonisolated struct TodayState: Sendable {
     }
     guard !clauses.isEmpty else { return nil }
     return clauses.joined(separator: " ") + (terminated ? "" : ".")
+  }
+
+  /// Today's change as a fraction, or nil for no sentence. Beside a live total it
+  /// comes from the same live prices, against the previous close: a recorded day
+  /// is written near the open, so measuring from one can span two sessions.
+  /// Without a live total it is the recorded change.
+  private static func dayFraction(_ raw: TodayRaw, account: AccountCurrency, today: Date) -> Double? {
+    // Recorded days are UTC days.
+    guard let day = raw.performance?.changes?.day,
+      day.toDate.prefix(10) == dayString(today, calendar: PortfolioHeroModel.utcCalendar)
+    else { return nil }
+    guard let live = PortfolioHeroModel.liveTotal(raw.subtotals, account: account) else { return day.percent }
+    // An unpriced holding would read as a loss, as it would in the hero.
+    guard raw.unpricedCount == 0, let change = raw.dayChange, live - change > 0 else { return nil }
+    return change / (live - change)
   }
 
   private static func portfolioClause(_ fraction: Double, locale: Locale) -> String {

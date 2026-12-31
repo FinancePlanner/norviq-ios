@@ -24,6 +24,9 @@ public struct PortfolioSummaryResponse: Codable, Sendable, Equatable {
     public let dayChangePercent: Double?
     public let unrealizedPnlPercent: Double?
     public let asOf: String?
+    /// Symbols without a price: outside `totalValue`, `totalCost` and
+    /// `unrealizedPnl`. Nil when the server names none.
+    public let unpriced: [String]?
 
     public init(
         baseCurrency: String,
@@ -36,7 +39,8 @@ public struct PortfolioSummaryResponse: Codable, Sendable, Equatable {
         dayChange: Double? = nil,
         dayChangePercent: Double? = nil,
         unrealizedPnlPercent: Double? = nil,
-        asOf: String? = nil
+        asOf: String? = nil,
+        unpriced: [String]? = nil
     ) {
         self.baseCurrency = baseCurrency
         self.totalValue = totalValue
@@ -49,6 +53,7 @@ public struct PortfolioSummaryResponse: Codable, Sendable, Equatable {
         self.dayChangePercent = dayChangePercent
         self.unrealizedPnlPercent = unrealizedPnlPercent
         self.asOf = asOf
+        self.unpriced = unpriced
     }
 
     enum CodingKeys: String, CodingKey {
@@ -63,6 +68,7 @@ public struct PortfolioSummaryResponse: Codable, Sendable, Equatable {
         case dayChangePercent
         case unrealizedPnlPercent
         case asOf
+        case unpriced
     }
 
     public init(from decoder: Decoder) throws {
@@ -78,6 +84,7 @@ public struct PortfolioSummaryResponse: Codable, Sendable, Equatable {
         dayChangePercent = try container.decodeIfPresent(Double.self, forKey: .dayChangePercent)
         unrealizedPnlPercent = try container.decodeIfPresent(Double.self, forKey: .unrealizedPnlPercent)
         asOf = try container.decodeIfPresent(String.self, forKey: .asOf)
+        unpriced = try container.decodeIfPresent([String].self, forKey: .unpriced)
     }
 }
 
