@@ -541,7 +541,7 @@ and Android; the SwiftUI column is what iOS uses. Status is as of DS 2.0 P2b.
 | DataTable | `Table` (iPad) / `List` rows | not yet (P3/P4) |
 | RangeControl | `RangePicker` (native segmented) over `ChartRange`; replaces `PortfolioRangeButton` (removed) | done (P2b) |
 | SegmentedControl | native `.segmented` picker | exists (system) |
-| Chart | Swift Charts wrappers (`Components/Charts`); `InteractiveLineChart` is still custom | partial; line-chart move legacy / P4 |
+| Chart | `ValueLineChart` for one money line over time; other Swift Charts wrappers in `Components/Charts` | done for the line chart |
 | EmptyState | `ContentUnavailableView` (+ Vig via `EmptyStateView` only on onboarding-type empties) | exists |
 | Skeleton / ErrorRetry / StaleData | `.redacted` / `.shimmer()`, `ErrorRetryView`, `AsOfText` | exists; `AsOfText` done (P2b) |
 | Buttons | `GlowingButtonStyle` → `PrimaryButtonStyle`, system bordered | `PrimaryButtonStyle` not yet (P5) |

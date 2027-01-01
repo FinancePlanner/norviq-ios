@@ -63,6 +63,6 @@ final class HomeMoneyFormatTests: XCTestCase {
   func testChartDayLabelIsTheUtcDayInTheAppLocale() {
     // 1 Nov 2026 00:00 UTC: the API's day, whatever the phone's time zone.
     let date = Date(timeIntervalSince1970: 1_793_491_200)
-    XCTAssertEqual(InteractiveLineChart.dayLabel(date, locale: unitedStates), "Nov 1")
+    XCTAssertEqual(ValueLineModel.dayLabel(date, locale: unitedStates), "Nov 1")
   }
 }

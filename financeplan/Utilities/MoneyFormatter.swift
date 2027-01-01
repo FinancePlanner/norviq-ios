@@ -65,6 +65,19 @@ nonisolated enum MoneyFormatter {
     )
   }
 
+  /// For a chart axis over very small prices, whose lines need more decimals
+  /// than cents: "$0.0025".
+  static func precise(
+    _ value: Double, currencyCode: String?, fractionDigits: Int, locale: Locale = defaultLocale
+  ) -> String {
+    let value = cleanZero(value)
+    guard let code = resolvedCode(currencyCode) else {
+      let number = value.formatted(.number.precision(.fractionLength(fractionDigits)).locale(locale))
+      return normalise(number) + missingCurrencySuffix
+    }
+    return normalise(value.formatted(.currency(code: code).precision(.fractionLength(fractionDigits)).locale(locale)))
+  }
+
   /// A delta: "+€13,480.10", "−168,78 US$", and no sign on zero.
   static func signed(_ value: Double, currencyCode: String?, locale: Locale = defaultLocale) -> String {
     let value = cleanZero(value)
