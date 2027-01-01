@@ -386,10 +386,13 @@ final class ExpensesSmokeTests: XCTestCase {
     let app = XCUIApplication()
     app.launchAuthenticatedWithExpenses(userID: "ui-test-purchase-number-pad", billingTier: "pro")
     app.tapTab(.money)
-    let openButton = app.buttons["expenses.planFinancing"]
+    let menu = app.buttons["expenses.moreMenu"]
     // A loaded Mac can drop the tap on the tab, so it gets a second one.
-    if !openButton.waitForExistence(timeout: 15) { app.tapTab(.money) }
-    XCTAssertTrue(openButton.waitForExistence(timeout: 15), "No Plan a purchase button in the planner")
+    if !menu.waitForExistence(timeout: 15) { app.tapTab(.money) }
+    XCTAssertTrue(menu.waitForExistence(timeout: 15), "No menu in the planner")
+    menu.tap()
+    let openButton = app.buttons["expenses.planFinancing"]
+    XCTAssertTrue(openButton.waitForExistence(timeout: 10), "The menu does not offer to plan a purchase")
     openButton.tap()
 
     let price = app.textFields["Purchase price"]
