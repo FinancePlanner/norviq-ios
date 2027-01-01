@@ -49,7 +49,7 @@ final class FilmQuickAddTests: XCTestCase {
     title.typeText("Dinner out")
     beat(0.5)
 
-    let amount = app.textFields["Amount"]
+    let amount = app.textFields["expenses.expenseAmountField"]
     XCTAssertTrue(amount.waitForExistence(timeout: 5))
     amount.tap()
     amount.typeText("34")

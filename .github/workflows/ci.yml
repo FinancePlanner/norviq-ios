@@ -286,6 +286,13 @@ jobs:
             -only-testing:financeplanTests/BudgetCurrencyTests \
             -only-testing:financeplanTests/BudgetDriftViewModelTests \
             -only-testing:financeplanTests/BudgetStandingTests \
+            -only-testing:financeplanTests/BudgetPaceTests \
+            -only-testing:financeplanTests/BudgetHeroTests \
+            -only-testing:financeplanTests/BudgetPlanRowsTests \
+            -only-testing:financeplanTests/BudgetRowsTextTests \
+            -only-testing:financeplanTests/BudgetStringsTests \
+            -only-testing:financeplanTests/SpendingFilterTests \
+            -only-testing:financeplanTests/PeriodReturnsFormattingTests \
             -only-testing:financeplanTests/ReportsViewModelTests \
             -only-testing:financeplanTests/ReceiptBatchImportViewModelTests \
             -only-testing:financeplanTests/ReceiptCaptureModelTests \
@@ -324,6 +331,7 @@ jobs:
             -only-testing:financeplanUITests/CadenceUITests \
             -only-testing:financeplanUITests/ExpensesSmokeTests/testSpendingLogEditsAndDeletesAnExpense \
             -only-testing:financeplanUITests/ExpensesSmokeTests/testAFreeAccountCanOpenTheReceiptScanner \
+            -only-testing:financeplanUITests/ExpensesSmokeTests/testAMonthWithoutABudgetOffersToSetOne \
             -only-testing:financeplanUITests/ExpensesSmokeTests/testSaveStaysAboveTheNumberPadInRecordSpend \
             -parallel-testing-enabled NO \
             -quiet

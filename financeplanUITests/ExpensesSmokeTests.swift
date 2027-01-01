@@ -26,7 +26,7 @@ final class ExpensesSmokeTests: XCTestCase {
 
     let editButton = app.buttons["expenses.editSalaryButton"]
     guard editButton.waitForExistence(timeout: 10) else {
-      XCTFail("Expected salary card edit button")
+      XCTFail("Budget does not offer to set a budget")
       return
     }
     editButton.tap()
@@ -40,25 +40,14 @@ final class ExpensesSmokeTests: XCTestCase {
     XCTAssertTrue(saveButton.waitForExistence(timeout: 5))
     saveButton.tap()
 
-    // Wait for sheet to dismiss and salary to reflect
-    XCTAssertTrue(
-      editButton.waitForExistence(timeout: 10),
-      "Expected to return to expenses screen"
-    )
+    // The button is only there while the month has no budget.
+    XCTAssertTrue(editButton.waitForNonExistence(timeout: 10), "The budget was not set")
   }
 
   private func addPlannedItem(in app: XCUIApplication, title: String, amount: String) {
-    let addButton = app.buttons["expenses.addFirstPlanItemButton"]
-    let altAddButton = app.buttons["expenses.addPlanItemButton"]
-
-    if addButton.waitForExistence(timeout: 5) {
-      addButton.tap()
-    } else if altAddButton.waitForExistence(timeout: 5) {
-      altAddButton.tap()
-    } else {
-      XCTFail("No add plan item button found")
-      return
-    }
+    let addButton = app.buttons["expenses.addPlanItemButton"]
+    XCTAssertTrue(addButton.waitForExistence(timeout: 5), "No add plan item button found")
+    addButton.tap()
 
     let titleField = app.textFields["expenses.planItemTitleField"]
     XCTAssertTrue(titleField.waitForExistence(timeout: 10), "Plan item editor did not appear")
@@ -107,12 +96,14 @@ final class ExpensesSmokeTests: XCTestCase {
   // MARK: - Spending log
 
   /// What the planner needs to load, with two expenses in this month's budget.
-  private static var plannerRoutes: [String: Data] {
+  private static var plannerRoutes: [String: Data] { plannerRoutes(budget: 3000) }
+
+  private static func plannerRoutes(budget: Int) -> [String: Data] {
     let day = Date.now.formatted(.iso8601.year().month().day())
     let month = day.prefix(7) + "-01"
     return [
       "/v1/budget/snapshots": """
-      [{"id":"6CC8C5FE-39A5-4E53-94B4-4BE6A7A66A7D","month_start":"\(month)","net_salary":3000,\
+      [{"id":"6CC8C5FE-39A5-4E53-94B4-4BE6A7A66A7D","month_start":"\(month)","net_salary":\(budget),\
       "target_shares":{"fundamentals":0.5,"futureYou":0.2,"fun":0.3},"currency_code":"EUR"}]
       """,
       "/v1/budget/items": "[]",
@@ -239,10 +230,13 @@ final class ExpensesSmokeTests: XCTestCase {
     let app = XCUIApplication()
     app.launchAuthenticatedWithExpenses(userID: "ui-test-scan-receipt", billingTier: "free")
     app.tapTab(.money)
-    let scanButton = app.buttons["expenses.scanReceiptButton"]
+    let menu = app.buttons["expenses.moreMenu"]
     // A loaded Mac can drop the tap on the tab, so it gets a second one.
-    if !scanButton.waitForExistence(timeout: 15) { app.tapTab(.money) }
-    XCTAssertTrue(scanButton.waitForExistence(timeout: 15), "No scan button in the planner")
+    if !menu.waitForExistence(timeout: 15) { app.tapTab(.money) }
+    XCTAssertTrue(menu.waitForExistence(timeout: 15), "No menu in the planner")
+    menu.tap()
+    let scanButton = app.buttons["expenses.scanReceiptButton"]
+    XCTAssertTrue(scanButton.waitForExistence(timeout: 10), "The menu does not offer to scan a receipt")
     scanButton.tap()
 
     XCTAssertTrue(app.buttons["receiptScanner.choosePhoto"].waitForExistence(timeout: 10), "The scanner did not open")
@@ -259,6 +253,37 @@ final class ExpensesSmokeTests: XCTestCase {
     app.buttons["Dismiss"].tap()
     XCTAssertTrue(titleField.waitForExistence(timeout: 10), "Cancelling the scan closed the form")
     XCTAssertEqual(titleField.value as? String, "Lunch", "Cancelling the scan lost what was typed")
+  }
+
+  /// Without a budget the screen asks for one, and an empty plan still has its
+  /// button.
+  @MainActor
+  func testAMonthWithoutABudgetOffersToSetOne() throws {
+    let stub = try StubAPIServer(routes: Self.plannerRoutes(budget: 0))
+    stubAPI = stub
+    try stub.start()
+    let app = XCUIApplication()
+    app.launchAuthenticatedWithExpenses(userID: "ui-test-no-budget", billingTier: "pro")
+    app.tapTab(.money)
+    let setButton = app.buttons["expenses.editSalaryButton"]
+    // A loaded Mac can drop the tap on the tab, so it gets a second one.
+    if !setButton.waitForExistence(timeout: 15) { app.tapTab(.money) }
+    XCTAssertTrue(setButton.waitForExistence(timeout: 15), "Budget does not offer to set a budget")
+    setButton.tap()
+    XCTAssertTrue(
+      app.textFields["expenses.salaryAmountField"].waitForExistence(timeout: 10), "The budget form did not open")
+    app.buttons["Cancel"].firstMatch.tap()
+
+    let addButton = app.buttons["expenses.addPlanItemButton"]
+    XCTAssertTrue(addButton.waitForExistence(timeout: 10), "An empty plan has no Add button")
+    var swipes = 0
+    while !addButton.isHittable, swipes < 6 {
+      app.swipeUp()
+      swipes += 1
+    }
+    addButton.tap()
+    XCTAssertTrue(
+      app.textFields["expenses.planItemAmountField"].waitForExistence(timeout: 10), "The plan item form did not open")
   }
 
   /// The number pad has no return key: with Save behind it, as on iOS 27, the
