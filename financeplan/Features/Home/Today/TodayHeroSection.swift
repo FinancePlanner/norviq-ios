@@ -77,11 +77,12 @@ struct TodayHeroSection: View {
           }
         }
         .padding(.horizontal, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: Self.accessibilityText(model, refreshFailed: refreshFailed)))
+        .accessibilityIdentifier("today.hero.figure")
+        // Its own element: VoiceOver reads the line's summary and audio graph.
         chartArea(model)
       }
-      .accessibilityElement(children: .ignore)
-      .accessibilityLabel(Text(verbatim: Self.accessibilityText(model, refreshFailed: refreshFailed)))
-      .accessibilityIdentifier("today.hero.figure")
 
       if model.showsRangePicker {
         RangePicker(Self.ranges, selection: $loader.range, label: "Chart range")
@@ -139,14 +140,16 @@ struct TodayHeroSection: View {
           .typography(.caption)
           .foregroundStyle(.secondary)
           .padding(.horizontal, 4)
+          // The figure's label already says it.
+          .accessibilityHidden(true)
       }
     } else {
-      InteractiveLineChart(
-        data: model.points, color: color(model.direction), currencyCode: model.seriesCurrencyCode
+      ValueLineChart(
+        points: model.points, currencyCode: model.seriesCurrencyCode, summary: model.accessibilitySummary
       )
       .frame(height: model.chartHeight)
-      .padding(.horizontal, -12)
       .redacted(reason: isReloadingChart ? .placeholder : [])
+      .accessibilityIdentifier("today.hero.chart")
     }
   }
 
@@ -164,11 +167,13 @@ struct TodayHeroSection: View {
 
   /// What VoiceOver reads for the figure block: the total, the change, then
   /// every caption the eye sees under it, as-of date included. With no line,
-  /// the caption that says why (no history, too little, not converted).
+  /// the caption that says why (no history, too little, not converted). The
+  /// sentence about the line itself is the chart's label.
   static func accessibilityText(_ model: PortfolioHeroModel, refreshFailed: Bool = false) -> String {
     let total = model.valueText ?? model.subtotalTexts.joined(separator: " + ")
+    let change = [model.deltaText, model.basisText].compactMap { $0 }.joined(separator: " ")
     return [
-      String(localized: "Portfolio value"), total, model.accessibilitySummary ?? model.deltaText,
+      String(localized: "Portfolio value"), total, change.isEmpty ? nil : change,
       model.unpricedCaption, model.asOfText, refreshFailed ? PortfolioHeroModel.refreshFailedText : nil,
       model.points.isEmpty ? model.historyCaption : nil
     ]

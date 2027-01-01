@@ -67,9 +67,10 @@ final class TodaySectionsTests: XCTestCase {
     let fresh = PortfolioHeroModel.forToday(
       performance: series([100, 105, 110], endingOffset: 0), range: .month, account: eur, subtotals: [:], now: now,
       locale: locale)
-    XCTAssertTrue(
-      TodayHeroSection.accessibilityText(fresh).contains(
-        "Portfolio up 10.0 percent over 1 month, from €100.00 to €110.00"))
+    // The figure reads the change; the chart, its own element, reads the line.
+    XCTAssertTrue(TodayHeroSection.accessibilityText(fresh).contains("+€10.00 (+10.0%) 1 month"))
+    XCTAssertFalse(TodayHeroSection.accessibilityText(fresh).contains("Portfolio up"))
+    XCTAssertEqual(fresh.accessibilitySummary, "Portfolio up 10.0 percent over 1 month, from €100.00 to €110.00")
 
     let stale = PortfolioHeroModel.forToday(
       performance: series([100, 105, 110], endingOffset: -6), range: .month, account: eur,

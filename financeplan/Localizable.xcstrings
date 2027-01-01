@@ -27489,6 +27489,16 @@
         }
       }
     },
+    "Value over time" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valor ao longo do tempo"
+          }
+        }
+      }
+    },
     "Value wanted" : {
       "localizations" : {
         "en" : {
