@@ -306,6 +306,7 @@ jobs:
             -only-testing:financeplanTests/BillingSessionEndTests \
             -only-testing:financeplanTests/LoginViewModelTests \
             -only-testing:financeplanTests/OnboardingAnswersUploaderTests \
+            -only-testing:financeplanTests/ManualImportViewModelTests \
             -only-testing:financeplanTests/SignInRouterTests \
             -parallel-testing-enabled NO \
             -quiet
