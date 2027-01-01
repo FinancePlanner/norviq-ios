@@ -109,6 +109,13 @@ final class NavigationUITests: XCTestCase {
       app.buttons["wealth.moreMenu"].tap()
       app.buttons[name].firstMatch.tap()
       XCTAssertTrue(app.wealthSegment("Portfolio").waitForNonExistence(timeout: 5), "\(name) opened nothing")
+      // No server answers here, and this page says so in an alert, which would
+      // take the tap meant for the back button.
+      if name == "Manage portfolios" {
+        let alert = app.alerts.firstMatch
+        if alert.waitForExistence(timeout: 10) { alert.buttons.firstMatch.tap() }
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 5), "The alert stayed")
+      }
       app.navigationBars.buttons.element(boundBy: 0).tap()
       XCTAssertTrue(app.wealthSegment("Portfolio").waitForExistence(timeout: 5), "Did not return from \(name)")
     }

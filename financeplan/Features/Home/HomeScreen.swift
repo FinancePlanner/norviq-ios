@@ -169,6 +169,8 @@ struct HomeScreen: View {
     case .more: morePath = target.path(replacing: morePath)
     case .wealth:
       if let segment = target.segment { wealth.segment = segment }
+      // The card names holdings; the list may have been left on Watchlist.
+      if case .cadence = request { wealth.cadenceScope = .holdings }
       // Portfolio knows the holding, so it replaces what is open; emptying the
       // path here first would leave the stock page blank.
       if case .stock = request { return }

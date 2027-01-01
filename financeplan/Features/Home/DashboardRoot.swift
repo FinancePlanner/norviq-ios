@@ -26,6 +26,7 @@ struct DashboardRoot: View {
   @State private var activityViewModel = ActivityViewModel()
   @State private var marketBriefViewModel = MarketBriefViewModel()
   @State private var focusPoints = FocusPointsViewModel()
+  @State private var cadence = TodayCadenceModel()
   /// Created on first load, when the guided coordinator can be read from the environment.
   @State private var loader: TodayLoader?
   @State private var isEarningsCalendarPresented = false
@@ -227,6 +228,10 @@ struct DashboardRoot: View {
 
         FocusWeekSection(viewModel: focusPoints)
 
+        if let signal = cadence.signal {
+          TodayCadenceCard(signal: signal) { onNavigate(.cadence) }
+        }
+
         // Outside every condition but search: a brief push must land on a card.
         MarketBriefCard(viewModel: marketBriefViewModel)
 
@@ -257,6 +262,7 @@ struct DashboardRoot: View {
     .appAnimation(AppMotion.structural, value: Self.isSearching(searchViewModel.query))
     // Above the search branch, so a query never resets the brief.
     .marketBriefLifecycle(marketBriefViewModel)
+    .todayCadenceLifecycle(cadence, isTodaySelected: selectedTab == .today)
     // Values that load on their own reach the page without another fetch.
     .onChange(of: TodayLoader.setup(from: guided)) { loader?.refreshContext() }
     .onChange(of: marketBriefViewModel.latest) { loader?.refreshContext() }

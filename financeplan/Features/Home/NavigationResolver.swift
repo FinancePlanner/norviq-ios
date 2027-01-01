@@ -13,6 +13,8 @@ nonisolated enum NavigationRequest: Equatable, Sendable {
   case marketBrief
   /// A market mood push or link: Wealth › Markets, where its card is.
   case marketMood
+  /// Wealth › Cadence on the holdings (Today's card).
+  case cadence
   case crypto
   case reports
   case insights
@@ -45,6 +47,8 @@ nonisolated enum NavigationResolver {
       NavigationTarget(tab: .wealth, path: [], segment: .portfolio)
     case .crypto:
       NavigationTarget(tab: .wealth, path: [.crypto], segment: .portfolio)
+    case .cadence:
+      NavigationTarget(tab: .wealth, path: [], segment: .cadence)
     case .budget:
       NavigationTarget(tab: .money, path: [])
     case .tax:

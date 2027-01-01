@@ -214,7 +214,7 @@ nonisolated struct CadenceStockTabModel: Equatable, Sendable {
 
   /// Names the lens every time: a stock at a record price can still be low
   /// against its trend, so a bare "low" would mislead.
-  private static func explanation(_ reading: CadenceZoneDTO, isValuation: Bool) -> String? {
+  static func explanation(_ reading: CadenceZoneDTO, isValuation: Bool) -> String? {
     guard reading.percentile != nil, reading.cappedZone == reading.zone else { return nil }
     switch reading.cappedZone {
     case .x4:

@@ -56,7 +56,8 @@ final class WealthNavigationTests: XCTestCase {
   func testEveryRequestForWealthNamesItsSegment() async {
     let requests: [NavigationRequest] = [
       .stock(symbol: "AAPL"), .portfolio(automation: nil), .tax, .budget, .thesisWatch,
-      .social(inviteCode: nil, section: nil), .boardPost, .groups, .marketBrief, .marketMood, .crypto, .reports,
+      .social(inviteCode: nil, section: nil), .boardPost, .groups, .marketBrief, .marketMood, .cadence, .crypto,
+      .reports,
       .insights, .settings, .goals, .rebalancing(portfolioID: nil)
     ]
     for request in requests {

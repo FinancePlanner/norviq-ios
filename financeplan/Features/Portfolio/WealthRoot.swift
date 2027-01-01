@@ -22,7 +22,6 @@ struct WealthRoot: View {
   @InjectedObservable(\Container.cadenceStore) private var cadenceStore
   @State private var portfolioViewModel = PortfolioViewModel()
   @State private var portfolioOptions = PortfolioScreen.ListOptions()
-  @State private var cadenceScope: CadenceListScope = .holdings
   @State private var marketsViewModel = MarketsViewModel()
   @State private var newsViewModel = MacroViewModel()
   @State private var moodViewModel = MarketMoodViewModel()
@@ -93,7 +92,7 @@ struct WealthRoot: View {
       .vigilScreenBackground()
       .toolbar { portfolioToolbar }
     case .cadence:
-      CadenceZonesScreen(scope: $cadenceScope, moodViewModel: moodViewModel)
+      CadenceZonesScreen(scope: $navigation.cadenceScope, moodViewModel: moodViewModel)
     case .markets:
       MarketsScreen(viewModel: marketsViewModel, newsViewModel: newsViewModel, moodViewModel: moodViewModel)
     }
