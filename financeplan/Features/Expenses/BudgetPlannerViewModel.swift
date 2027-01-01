@@ -975,14 +975,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
   func actualAmount(for item: BudgetPlanItem, monthStart: Date? = nil) -> Double {
     let month = monthStart ?? selectedMonthStart
     return activitiesForMonth(month)
-      .filter { activity in
-        if let linkedPlanItemID = activity.linkedPlanItemID {
-          return linkedPlanItemID == item.id
-        }
-
-        return activity.pillar == item.pillar
-          && activity.title.normalizedBudgetKey == item.title.normalizedBudgetKey
-      }
+      .filter(item.covers)
       .reduce(0) { $0 + $1.amount }
   }
 
@@ -1326,12 +1319,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
   }
 
   private func myPortion(of amount: Double, splitMode: ExpenseSplitMode, userSharePercent: Double) -> Double {
-    switch splitMode {
-    case .personal:
-      return amount
-    case .shared:
-      return amount * (userSharePercent / 100)
-    }
+    splitMode.myPart(of: amount, percent: userSharePercent)
   }
 
   private func partnerPortion(of amount: Double, splitMode: ExpenseSplitMode, userSharePercent: Double) -> Double {
@@ -1339,12 +1327,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
   }
 
   private static func myPortion(of amount: Double, splitMode: ExpenseSplitMode, userSharePercent: Double) -> Double {
-    switch splitMode {
-    case .personal:
-      return amount
-    case .shared:
-      return amount * (userSharePercent / 100)
-    }
+    splitMode.myPart(of: amount, percent: userSharePercent)
   }
 
   private static func partnerPortion(of amount: Double, splitMode: ExpenseSplitMode, userSharePercent: Double) -> Double {
@@ -1508,7 +1491,7 @@ private extension Calendar {
   }
 }
 
-private extension String {
+extension String {
   var normalizedBudgetKey: String {
     String(self).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
   }

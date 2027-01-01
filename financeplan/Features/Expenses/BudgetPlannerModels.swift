@@ -500,3 +500,28 @@ extension BudgetPillar {
     Dictionary(uniqueKeysWithValues: BudgetPillar.standardPillars.map { ($0, $0.defaultTargetShare) })
   }
 }
+
+extension ExpenseSplitMode {
+  /// The user's part of an amount: all of a personal one.
+  func myPart(of amount: Double, percent: Double) -> Double {
+    switch self {
+    case .personal: amount
+    case .shared: amount * (percent / 100)
+    }
+  }
+}
+
+extension BudgetActivity {
+  var myAmount: Double { splitMode.myPart(of: amount, percent: userSharePercent) }
+}
+
+extension BudgetPlanItem {
+  var myPlannedAmount: Double { splitMode.myPart(of: plannedAmount, percent: userSharePercent) }
+
+  /// An expense belongs to the item it is linked to, or without a link to one
+  /// of the same pillar and name.
+  func covers(_ activity: BudgetActivity) -> Bool {
+    if let linkedPlanItemID = activity.linkedPlanItemID { return linkedPlanItemID == id }
+    return activity.pillar == pillar && activity.title.normalizedBudgetKey == title.normalizedBudgetKey
+  }
+}
