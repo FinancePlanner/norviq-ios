@@ -164,4 +164,33 @@ final class NavigationUITests: XCTestCase {
     XCTAssertTrue(app.tabButton(.wealth).isSelected, "Not on Wealth")
     XCTAssertTrue(app.wealthSegment("Markets").isSelected, "Not on Markets")
   }
+
+  // MARK: - Number pad
+
+  @MainActor
+  func testGrowHasOneButtonThatHidesTheNumberPad() {
+    let app = launch(billingTier: "pro")
+    app.tapTab(.plan)
+    let row = app.buttons["hub.row.grow"]
+    var swipes = 0
+    while !(row.waitForExistence(timeout: 2) && row.isHittable), swipes < 4 {
+      app.swipeUp()
+      swipes += 1
+    }
+    XCTAssertTrue(row.isHittable, "No Grow row in Plan")
+    row.tap()
+
+    let field = app.textFields["Monthly contribution"]
+    XCTAssertTrue(field.waitForExistence(timeout: 10), "Grow did not open")
+    swipes = 0
+    while !field.isHittable, swipes < 4 {
+      app.swipeUp()
+      swipes += 1
+    }
+    field.tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "No software keyboard")
+    XCTAssertTrue(app.buttons["form.hideKeyboardButton"].waitForExistence(timeout: 5), "No button to hide the keyboard")
+    XCTAssertEqual(app.buttons.matching(identifier: "form.hideKeyboardButton").count, 1)
+    app.dismissKeyboardIfPresent()
+  }
 }

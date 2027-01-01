@@ -200,6 +200,7 @@ struct FinancingPlannerScreen: View {
       .vigilScreenBackground()
       .vigilNavigationTitle("Plan a purchase")
       .vigilInlineNavigationBar()
+      .hideKeyboardButton()
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
     }
   }

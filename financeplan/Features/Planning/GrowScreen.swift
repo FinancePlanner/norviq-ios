@@ -35,6 +35,7 @@ struct GrowScreen: View {
     .vigilScreenBackground()
     .vigilNavigationTitle("Grow")
     .vigilInlineNavigationBar()
+    .hideKeyboardButton()
     .task { await model.loadPrefill() }
   }
 

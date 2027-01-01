@@ -91,6 +91,7 @@ struct RetirementPlanningScreen: View {
     .vigilListChrome()
     .vigilNavigationTitle("Retirement plan")
     .vigilInlineNavigationBar()
+    .hideKeyboardButton()
     .overlay {
       if model.isLoading {
         ProgressView().controlSize(.large)

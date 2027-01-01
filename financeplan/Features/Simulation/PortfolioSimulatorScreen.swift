@@ -25,6 +25,7 @@ struct PortfolioSimulatorScreen: View {
     }
     .vigilScreenBackground()
     .vigilNavigationTitle("Simulator")
+    .hideKeyboardButton()
     .task { await viewModel.loadPortfolios() }
   }
 

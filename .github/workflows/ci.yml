@@ -337,6 +337,7 @@ jobs:
             -only-testing:financeplanUITests/ExpensesSmokeTests/testAMonthWithoutABudgetOffersToSetOne \
             -only-testing:financeplanUITests/ExpensesSmokeTests/testAPlannedItemCanBeDeletedFromItsForm \
             -only-testing:financeplanUITests/ExpensesSmokeTests/testSaveStaysAboveTheNumberPadInRecordSpend \
+            -only-testing:financeplanUITests/ExpensesSmokeTests/testPlanAPurchaseHasOneButtonThatHidesTheNumberPad \
             -parallel-testing-enabled NO \
             -quiet
 
