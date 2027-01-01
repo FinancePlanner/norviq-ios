@@ -198,5 +198,14 @@ final class NavigationUITests: XCTestCase {
       XCTAssertEqual(app.buttons.matching(identifier: "form.hideKeyboardButton").count, 1)
       app.dismissKeyboardIfPresent()
     }
+
+    // The Ask Q card lies over Grow. Its keyboard is not the page's.
+    app.buttons["q.entry"].press(forDuration: 1)
+    let question = app.descendants(matching: .any)["quickAssistant.composer"].firstMatch
+    XCTAssertTrue(question.waitForExistence(timeout: 5), "Ask Q did not open")
+    question.tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "No keyboard in Ask Q")
+    XCTAssertFalse(
+      app.buttons["form.hideKeyboardButton"].waitForExistence(timeout: 2), "Grow shows its button behind Ask Q")
   }
 }

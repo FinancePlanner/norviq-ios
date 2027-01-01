@@ -1,3 +1,4 @@
+import Factory
 import SwiftUI
 
 /// Hides the keyboard. The number pad has no key that does it.
@@ -33,8 +34,10 @@ extension View {
 
 /// The button is part of the page, so the page leaves room for it. A
 /// `.keyboard` toolbar does not: from iOS 26 it floats over the field above the
-/// keys, and on iOS 27 a list loses its height when the keyboard opens again.
+/// keys. Room left for it by hand was short on iOS 27 from the third time the
+/// keyboard opened.
 private struct HideKeyboardButtonModifier: ViewModifier {
+  @InjectedObservable(\.quickAssistantCoordinator) private var quickAssistant
   @State private var isKeyboardShown = false
 
   func body(content: Content) -> some View {
@@ -50,7 +53,8 @@ private struct HideKeyboardButtonModifier: ViewModifier {
         }
       }
       .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-        isKeyboardShown = true
+        // Not for the Ask Q card: it lies over the page and has its own field.
+        isKeyboardShown = !quickAssistant.isPresented
       }
       .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
         isKeyboardShown = false
