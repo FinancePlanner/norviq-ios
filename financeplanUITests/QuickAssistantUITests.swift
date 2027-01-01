@@ -122,31 +122,66 @@ final class QuickAssistantUITests: XCTestCase {
         }
     }
 
-    /// The last row of a list and of a plain page comes clear of Q once it is
-    /// scrolled to the end, on every version.
+    /// The end of a tab's list comes clear of Q once it is scrolled to, on every
+    /// version.
     @MainActor
-    func testTheLastRowComesClearOfQ() {
+    func testTheEndOfMoreComesClearOfQ() {
         let app = launch(billingTier: "free")
         app.tapTab(.more)
-        assertClearOfQ("settings", in: app)
-        app.openWealthSegment("Markets")
-        assertClearOfQ("compareCompanies", in: app)
+        assertEndClearsQ(app.buttons["hub.row.settings"], "more", in: app)
     }
 
+    /// The same on a page pushed on a tab.
     @MainActor
-    private func assertClearOfQ(
-        _ id: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
+    func testTheEndOfAPushedPageComesClearOfQ() {
+        let app = launch(billingTier: "free")
+        app.tapTab(.plan)
+        let grow = app.buttons["hub.row.grow"]
+        XCTAssertTrue(grow.waitForExistence(timeout: 10), "No Grow row")
+        grow.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["grow.chartLegend"].firstMatch.waitForExistence(timeout: 10), "Grow did not open")
+        assertEndClearsQ(app.staticTexts["Projections, not advice."], "grow", in: app)
+    }
+
+    /// The same under Wealth's segments. Without figures Markets is too short to
+    /// scroll, so a stub supplies them.
+    @MainActor
+    func testTheEndOfMarketsComesClearOfQ() throws {
+        let stub = try StubAPIServer(routes: ["/v1/market/overview": StubAPIServer.marketOverview])
+        stubAPI = stub
+        try stub.start()
+        let app = launch(billingTier: "free")
+        app.openWealthSegment("Markets")
+        XCTAssertTrue(app.staticTexts["Indices"].waitForExistence(timeout: 15), "No market figures")
+        assertEndClearsQ(app.staticTexts["As of 2026-12-31"], "markets", in: app)
+    }
+
+    /// `end` is the last thing on the page. It must start below Q's top edge:
+    /// on a page too short to scroll this would prove nothing.
+    @MainActor
+    private func assertEndClearsQ(
+        _ end: XCUIElement, _ name: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
     ) {
-        let row = app.buttons["hub.row.\(id)"]
-        // Further than needed: the page must be at its very end.
-        for _ in 0..<4 { app.swipeUp() }
-        XCTAssertTrue(row.waitForExistence(timeout: 5), "No \(id) row", file: file, line: line)
+        guard let start = qPlacement(in: app).q else { return XCTFail("No Q on \(name)", file: file, line: line) }
+        if end.exists {
+            XCTAssertGreaterThan(end.frame.maxY, start.minY, "\(name) does not scroll", file: file, line: line)
+        }
+        // Until it stops moving: the page is at its very end.
+        var last = CGFloat.infinity
+        for _ in 0..<10 {
+            app.swipeUp()
+            guard end.exists else { continue }
+            let now = end.frame.maxY
+            if abs(now - last) < 1 { break }
+            last = now
+        }
+        XCTAssertTrue(end.waitForExistence(timeout: 5), "The end of \(name) is missing", file: file, line: line)
         let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        picture.name = "last-row-\(id)"
+        picture.name = "end-of-\(name)"
         picture.lifetime = .keepAlways
         add(picture)
-        guard let q = qPlacement(in: app).q else { return XCTFail("No Q", file: file, line: line) }
-        XCTAssertLessThanOrEqual(row.frame.maxY, q.minY, "Q covers the \(id) row", file: file, line: line)
+        guard let q = qPlacement(in: app).q else { return XCTFail("No Q on \(name)", file: file, line: line) }
+        XCTAssertLessThanOrEqual(end.frame.maxY, q.minY, "Q covers the end of \(name)", file: file, line: line)
     }
 
     /// Q's frame and the tab bar's, read from one snapshot of the whole app.
@@ -366,6 +401,23 @@ final class StubAPIServer: @unchecked Sendable {
         "next_cursor":null}
         """.utf8
     )
+
+    /// `GET /v1/market/overview`, long enough to scroll.
+    static let marketOverview: Data = {
+        let symbols = ["AAPL", "MSFT", "NVDA", "AMZN", "META", "JPM"]
+        let tiles = symbols.map {
+            #"{"symbol":"\#($0)","name":"\#($0)","sector":"Sector","marketCap":1000,"changePct":1.0}"#
+        }
+        let movers = symbols.map { #"{"symbol":"\#($0)","name":"\#($0)","price":100,"changePct":1.0}"# }
+        let index = #"{"symbol":"SPY","label":"S&P 500","price":6000,"changePct":0.3,"isProxy":false}"#
+        let rows = movers.joined(separator: ",")
+        return Data(
+            """
+            {"indices":[\(index)],"gainers":[\(rows)],"losers":[\(rows)],\
+            "heatmap":[\(tiles.joined(separator: ","))],"asOf":"2026-12-31"}
+            """.utf8
+        )
+    }()
 
     private static let notFound = Data(#"{"error":true,"code":"not_found","reason":"Not Found"}"#.utf8)
 
