@@ -27,11 +27,35 @@ extension View {
   /// one on the same screen shows a second button. Forms with a
   /// `FormActionBar` already have the button there.
   func hideKeyboardButton() -> some View {
-    toolbar {
-      ToolbarItemGroup(placement: .keyboard) {
-        Spacer()
-        HideKeyboardButton()
+    modifier(HideKeyboardButtonModifier())
+  }
+}
+
+private struct HideKeyboardButtonModifier: ViewModifier {
+  @State private var isKeyboardShown = false
+
+  func body(content: Content) -> some View {
+    content
+      .safeAreaPadding(.bottom, floatingButtonHeight)
+      .toolbar {
+        ToolbarItemGroup(placement: .keyboard) {
+          Spacer()
+          HideKeyboardButton()
+        }
       }
-    }
+      .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+        isKeyboardShown = true
+      }
+      .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+        isKeyboardShown = false
+      }
+  }
+
+  /// From iOS 26 the button floats over the page, and a field scrolled to just
+  /// above the keys would end up under it. Before that it sits in a bar that
+  /// counts as part of the keyboard.
+  private var floatingButtonHeight: CGFloat {
+    guard #available(iOS 26, *), isKeyboardShown else { return 0 }
+    return 60
   }
 }

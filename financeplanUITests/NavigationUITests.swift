@@ -182,14 +182,15 @@ final class NavigationUITests: XCTestCase {
 
     let field = app.textFields["Monthly contribution"]
     XCTAssertTrue(field.waitForExistence(timeout: 10), "Grow did not open")
-    swipes = 0
-    while !field.isHittable, swipes < 4 {
-      app.swipeUp()
-      swipes += 1
-    }
+    // Low on the page, so that the keyboard comes up over it and the page has
+    // to move it: that is where the floating button could cover the number.
+    app.scrollToJustAboveTheBars(field)
+    let bottomBeforeTyping = field.frame.maxY
     field.tap()
-    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "No software keyboard")
-    XCTAssertTrue(app.buttons["form.hideKeyboardButton"].waitForExistence(timeout: 5), "No button to hide the keyboard")
+    let keyboard = app.keyboards.firstMatch
+    XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "No software keyboard")
+    app.assertHideKeyboardButtonIsClear(of: field)
+    XCTAssertGreaterThan(bottomBeforeTyping, keyboard.frame.minY, "The field was too high for this test")
     XCTAssertEqual(app.buttons.matching(identifier: "form.hideKeyboardButton").count, 1)
     app.dismissKeyboardIfPresent()
   }

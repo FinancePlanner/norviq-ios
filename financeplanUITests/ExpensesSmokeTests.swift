@@ -396,14 +396,15 @@ final class ExpensesSmokeTests: XCTestCase {
     XCTAssertTrue(price.waitForExistence(timeout: 10), "Plan a purchase did not open")
     price.tap()
     price.typeText("30000")
+    app.assertHideKeyboardButtonIsClear(of: price)
     let hideButtons = app.buttons.matching(identifier: "form.hideKeyboardButton")
-    XCTAssertTrue(hideButtons.firstMatch.waitForExistence(timeout: 5), "No button to hide the keyboard")
     XCTAssertEqual(hideButtons.count, 1)
 
     // From one number field to the next, it is still one button.
     let deposit = app.textFields["Deposit"]
     deposit.tap()
     deposit.typeText("5000")
+    app.assertHideKeyboardButtonIsClear(of: deposit)
     XCTAssertEqual(hideButtons.count, 1)
 
     app.dismissKeyboardIfPresent()
