@@ -397,11 +397,12 @@ final class AuthHTTPClientTests: XCTestCase {
 
     XCTAssertEqual(request.httpMethod, "GET")
     XCTAssertEqual(request.url?.path, "/v1/banks/institutions")
-    XCTAssertEqual(request.url?.query, "provider=gocardless&country=PT")
+    // No provider: the backend chooses the bank aggregator.
+    XCTAssertEqual(request.url?.query, "country=PT")
     XCTAssertNil(request.httpBody)
   }
 
-  func testBankHostedLinkRequest_PreservesProviderQueryAndJSONBody() async throws {
+  func testBankHostedLinkRequest_NamesNoProviderAndPreservesJSONBody() async throws {
     let baseURL = try XCTUnwrap(URL(string: "https://api.example.com"))
     let client = BaseHTTPClient(baseURL: baseURL)
 
@@ -414,7 +415,8 @@ final class AuthHTTPClientTests: XCTestCase {
 
     XCTAssertEqual(request.httpMethod, "POST")
     XCTAssertEqual(request.url?.path, "/v1/banks/link-session")
-    XCTAssertEqual(request.url?.query, "provider=gocardless")
+    // No provider: the backend chooses the bank aggregator.
+    XCTAssertNil(request.url?.query)
 
     let body = try XCTUnwrap(request.httpBody)
     let payload = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: String])
