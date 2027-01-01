@@ -434,6 +434,8 @@ Rules:
 - Themed screens use `VigilPageHeader` in content, with `.vigilNavigationTitle`,
   `.vigilInlineNavigationBar`, `.vigilListChrome` and `.vigilScreenBackground` applied together. A
   screen that omits them flashes the system grouped background between two themed ones.
+- A screen or sheet with number fields has one button that hides the keyboard, because the number
+  pad has no key for it: `FormActionBar` brings it, other screens attach `.hideKeyboardButton()` once.
 - Sheets use detents (`.medium`, `.large`), a Cancel item on the leading side and the confirming
   action on the trailing side.
 

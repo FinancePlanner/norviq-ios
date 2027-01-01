@@ -274,6 +274,7 @@ struct ScenarioPlanningScreen: View {
     .vigilScreenBackground()
     .vigilNavigationTitle("Scenarios")
     .vigilInlineNavigationBar()
+    .hideKeyboardButton()
     .task { await model.load() }
     .task {
       while !Task.isCancelled {

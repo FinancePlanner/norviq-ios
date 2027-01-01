@@ -41,6 +41,7 @@ struct RetireScreen: View {
     .vigilScreenBackground()
     .vigilNavigationTitle("Retirement")
     .vigilInlineNavigationBar()
+    .hideKeyboardButton()
     .task { await model.loadPrefill() }
   }
 

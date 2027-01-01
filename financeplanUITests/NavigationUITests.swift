@@ -164,4 +164,48 @@ final class NavigationUITests: XCTestCase {
     XCTAssertTrue(app.tabButton(.wealth).isSelected, "Not on Wealth")
     XCTAssertTrue(app.wealthSegment("Markets").isSelected, "Not on Markets")
   }
+
+  // MARK: - Number pad
+
+  @MainActor
+  func testGrowHasOneButtonThatHidesTheNumberPad() {
+    let app = launch(billingTier: "pro")
+    app.tapTab(.plan)
+    let row = app.buttons["hub.row.grow"]
+    var swipes = 0
+    while !(row.waitForExistence(timeout: 2) && row.isHittable), swipes < 4 {
+      app.swipeUp()
+      swipes += 1
+    }
+    XCTAssertTrue(row.isHittable, "No Grow row in Plan")
+    row.tap()
+
+    let field = app.textFields["Monthly contribution"]
+    XCTAssertTrue(field.waitForExistence(timeout: 10), "Grow did not open")
+    // Three times: a keyboard toolbar kept clear of the field twice on iOS 27,
+    // and covered it from the third time on.
+    for _ in 1...3 {
+      // Low on the page, so that the keyboard comes up over it and the page has
+      // to move it: that is where the button could cover the number.
+      app.swipeDown()
+      app.scrollToJustAboveTheBars(field)
+      let bottomBeforeTyping = field.frame.maxY
+      field.tap()
+      let keyboard = app.keyboards.firstMatch
+      XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "No software keyboard")
+      app.assertHideKeyboardButtonIsClear(of: field)
+      XCTAssertGreaterThan(bottomBeforeTyping, keyboard.frame.minY, "The field was too high for this test")
+      XCTAssertEqual(app.buttons.matching(identifier: "form.hideKeyboardButton").count, 1)
+      app.dismissKeyboardIfPresent()
+    }
+
+    // The Ask Q card lies over Grow. Its keyboard is not the page's.
+    app.buttons["q.entry"].press(forDuration: 1)
+    let question = app.descendants(matching: .any)["quickAssistant.composer"].firstMatch
+    XCTAssertTrue(question.waitForExistence(timeout: 5), "Ask Q did not open")
+    question.tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "No keyboard in Ask Q")
+    XCTAssertFalse(
+      app.buttons["form.hideKeyboardButton"].waitForExistence(timeout: 2), "Grow shows its button behind Ask Q")
+  }
 }

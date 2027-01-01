@@ -325,6 +325,7 @@ private struct AllocationModelEditor: View {
       }
       .navigationTitle(draft.existingId == nil ? "New target" : "Edit target")
       .navigationBarTitleDisplayMode(.inline)
+      .hideKeyboardButton()
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {
@@ -460,6 +461,7 @@ private struct RebalancingSimulator: View {
       }
       .navigationTitle("Rebalancing plan")
       .navigationBarTitleDisplayMode(.inline)
+      .hideKeyboardButton()
       .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
       .task {
         if model.simulation == nil {

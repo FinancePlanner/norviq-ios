@@ -198,6 +198,7 @@ struct NetWorthForecastScreen: View {
     .vigilScreenBackground()
     .vigilNavigationTitle("Net worth forecast")
     .vigilInlineNavigationBar()
+    .hideKeyboardButton()
     .overlay {
       if model.isLoading {
         ProgressView().controlSize(.large)
@@ -538,6 +539,7 @@ struct SmartScreeningScreen: View {
     .vigilScreenBackground()
     .vigilNavigationTitle("Smart Screens")
     .vigilInlineNavigationBar()
+    .hideKeyboardButton()
     .task {
       await model.load(); if selectedListIDs.isEmpty, let first = model.lists.first
       {

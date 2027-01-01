@@ -379,6 +379,43 @@ final class ExpensesSmokeTests: XCTestCase {
   }
 
   @MainActor
+  func testPlanAPurchaseHasOneButtonThatHidesTheNumberPad() throws {
+    let stub = try StubAPIServer(routes: Self.plannerRoutes)
+    stubAPI = stub
+    try stub.start()
+    let app = XCUIApplication()
+    app.launchAuthenticatedWithExpenses(userID: "ui-test-purchase-number-pad", billingTier: "pro")
+    app.tapTab(.money)
+    let menu = app.buttons["expenses.moreMenu"]
+    // A loaded Mac can drop the tap on the tab, so it gets a second one.
+    if !menu.waitForExistence(timeout: 15) { app.tapTab(.money) }
+    XCTAssertTrue(menu.waitForExistence(timeout: 15), "No menu in the planner")
+    menu.tap()
+    let openButton = app.buttons["expenses.planFinancing"]
+    XCTAssertTrue(openButton.waitForExistence(timeout: 10), "The menu does not offer to plan a purchase")
+    openButton.tap()
+
+    let price = app.textFields["Purchase price"]
+    XCTAssertTrue(price.waitForExistence(timeout: 10), "Plan a purchase did not open")
+    price.tap()
+    price.typeText("30000")
+    app.assertHideKeyboardButtonIsClear(of: price)
+    let hideButtons = app.buttons.matching(identifier: "form.hideKeyboardButton")
+    XCTAssertEqual(hideButtons.count, 1)
+
+    // From one number field to the next, it is still one button.
+    let deposit = app.textFields["Deposit"]
+    deposit.tap()
+    deposit.typeText("5000")
+    app.assertHideKeyboardButtonIsClear(of: deposit)
+    XCTAssertEqual(hideButtons.count, 1)
+
+    app.dismissKeyboardIfPresent()
+    XCTAssertEqual(deposit.value as? String, "5000", "Hiding the keyboard lost the amount")
+    XCTAssertEqual(hideButtons.count, 0, "The button stays without a keyboard")
+  }
+
+  @MainActor
   func testCreateMonthlyPlan() throws {
     let app = launchApp(userID: "ui-test-expenses-plan-\(UUID().uuidString)")
     ensureMonthlyBudgetSet(in: app)

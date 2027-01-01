@@ -41,6 +41,7 @@ struct GoalDetailScreen: View {
     .vigilScreenBackground()
     .vigilNavigationTitle(item.goal.name)
     .vigilInlineNavigationBar()
+    .hideKeyboardButton()
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
         Button("Record contribution", systemImage: "plus.circle") { isAddingContribution = true }
@@ -244,6 +245,7 @@ private struct GoalContributionSheet: View {
         DatePicker("Date", selection: $date, in: ...Date(), displayedComponents: .date)
       }
       .navigationTitle("Record contribution")
+      .hideKeyboardButton()
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: dismiss.callAsFunction) }
         ToolbarItem(placement: .confirmationAction) {
