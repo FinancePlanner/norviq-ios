@@ -155,6 +155,8 @@ final class BillingPurchaseTests: XCTestCase {
     // The app that hosts the tests finds nobody signed in at its launch, and clears what is stored
     // about billing. That must not happen during a test.
     for _ in 0..<500 where SignInCounter.shared.current == 0 { try await Task.sleep(for: .milliseconds(10)) }
+    // XCTest creates every test before it runs the first one, so the clock can be minutes old by now.
+    now = Date()
     let suite = "BillingPurchaseTests"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     defaults.removePersistentDomain(forName: suite)
