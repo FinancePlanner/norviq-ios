@@ -88,4 +88,24 @@ final class PeriodReturnsFormattingTests: XCTestCase {
     XCTAssertNil(returns.yearToDate)
     XCTAssertFalse(returns.hasUsableWindows)
   }
+
+  /// The year has no close of its own yet; a return from a day in the old year
+  /// is not this year's.
+  func testDeriveHasNoYearToDateOnNewYearsDay() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = .gmt
+
+    let returns = PeriodReturnsFromChart.derive(
+      symbol: "AMD",
+      points: [
+        PriceChartPoint(date: "2026-10-01", close: 90, open: nil, high: nil, low: nil, volume: nil),
+        PriceChartPoint(date: "2026-12-31", close: 120, open: nil, high: nil, low: nil, volume: nil),
+      ],
+      now: calendar.date(from: DateComponents(year: 2027, month: 1, day: 1))!,
+      calendar: calendar
+    )
+
+    XCTAssertNil(returns.yearToDate)
+    XCTAssertEqual(try XCTUnwrap(returns.threeMonth), 33.333, accuracy: 0.01)
+  }
 }

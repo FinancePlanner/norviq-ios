@@ -102,6 +102,8 @@ final class StockDetailsViewModel {
 
     private let service: StockServicing
     private let marketDataService: MarketDataServicing
+    /// Today, for the returns worked out from the chart. Tests pass a fixed day.
+    private let now: () -> Date
     @ObservationIgnored private var loadedTabs: Set<StockDetailTab> = []
     @ObservationIgnored private var loadingTabs: Set<StockDetailTab> = []
     @ObservationIgnored private var comparisonRefreshTask: Task<Void, Never>?
@@ -166,16 +168,19 @@ final class StockDetailsViewModel {
     init() {
         self.service = Container.shared.stockService()
         self.marketDataService = Container.shared.marketDataService()
+        self.now = Date.init
     }
 
-    init(service: StockServicing, marketDataService: MarketDataServicing) {
+    init(service: StockServicing, marketDataService: MarketDataServicing, now: @escaping () -> Date = Date.init) {
         self.service = service
         self.marketDataService = marketDataService
+        self.now = now
     }
 
     init(service: StockServicing) {
         self.service = service
         self.marketDataService = MarketDataServiceStub()
+        self.now = Date.init
     }
 
     func savePosition(_ updated: StockResponse) async -> Bool {
@@ -779,7 +784,7 @@ final class StockDetailsViewModel {
                 range: PriceChartRange.oneYear.rawValue
             )
             if periodReturns?.hasUsableWindows != true {
-                let derived = PeriodReturnsFromChart.derive(symbol: symbol, points: series.points)
+                let derived = PeriodReturnsFromChart.derive(symbol: symbol, points: series.points, now: now())
                 if derived.hasUsableWindows {
                     periodReturns = derived
                 } else {

@@ -490,32 +490,17 @@ final class StockDetailsViewModelTests: XCTestCase {
     )
   }
 
-  private func makeOneYearFallbackSeries(symbol: String) -> financeplan.PriceChartSeries {
+  /// Fixed: on 1 January a year-to-date return does not exist yet, so a test
+  /// that runs on the real date fails that day.
+  private static let fallbackToday: Date = {
     var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-    let now = Date()
-    let formatter = DateFormatter()
-    formatter.calendar = calendar
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.timeZone = TimeZone(secondsFromGMT: 0)
-    formatter.dateFormat = "yyyy-MM-dd"
+    calendar.timeZone = .gmt
+    return calendar.date(from: DateComponents(year: 2026, month: 8, day: 31, hour: 12)) ?? .distantPast
+  }()
 
-    let year = calendar.component(.year, from: now)
-    let ytd = calendar.date(from: DateComponents(year: year, month: 1, day: 2)) ?? now
-    let sixMonthStart = calendar.date(byAdding: .month, value: -6, to: now) ?? now
-    let threeMonthStart = calendar.date(byAdding: .month, value: -3, to: now) ?? now
-    let six = calendar.date(byAdding: .day, value: 2, to: sixMonthStart) ?? now
-    let three = calendar.date(byAdding: .day, value: 1, to: threeMonthStart) ?? now
-
-    func point(_ date: Date, close: Double) -> financeplan.PriceChartPoint {
-      financeplan.PriceChartPoint(
-        date: formatter.string(from: min(date, now)),
-        close: close,
-        open: nil,
-        high: nil,
-        low: nil,
-        volume: nil
-      )
+  private func makeOneYearFallbackSeries(symbol: String) -> financeplan.PriceChartSeries {
+    func point(_ date: String, close: Double) -> financeplan.PriceChartPoint {
+      financeplan.PriceChartPoint(date: date, close: close, open: nil, high: nil, low: nil, volume: nil)
     }
 
     return financeplan.PriceChartSeries(
@@ -523,10 +508,10 @@ final class StockDetailsViewModelTests: XCTestCase {
       currency: "USD",
       range: "1Y",
       points: [
-        point(ytd, close: 100),
-        point(six, close: 110),
-        point(three, close: 90),
-        point(now, close: 120),
+        point("2026-01-02", close: 100),
+        point("2026-03-02", close: 110),
+        point("2026-06-01", close: 90),
+        point("2026-08-31", close: 120),
       ]
     )
   }
@@ -1414,7 +1399,8 @@ final class StockDetailsViewModelTests: XCTestCase {
   func testLoad_DerivesPeriodReturnsFromOneYearChartWhenReturnsEndpointFails() async throws {
     let service = StockServiceMock()
     let marketDataService = MarketDataServiceMock()
-    let viewModel = StockDetailsViewModel(service: service, marketDataService: marketDataService)
+    let viewModel = StockDetailsViewModel(
+      service: service, marketDataService: marketDataService, now: { Self.fallbackToday })
 
     service.fetchStockDetailsResult = .success(makeDetails(symbol: "AMD"))
     marketDataService.fetchPeriodReturnsResult = .failure(MockError.notConfigured)
@@ -1435,7 +1421,8 @@ final class StockDetailsViewModelTests: XCTestCase {
   func testLoad_DerivesPeriodReturnsWhenEndpointReturnsEmptyWindows() async throws {
     let service = StockServiceMock()
     let marketDataService = MarketDataServiceMock()
-    let viewModel = StockDetailsViewModel(service: service, marketDataService: marketDataService)
+    let viewModel = StockDetailsViewModel(
+      service: service, marketDataService: marketDataService, now: { Self.fallbackToday })
 
     service.fetchStockDetailsResult = .success(makeDetails(symbol: "AMD"))
     marketDataService.fetchPeriodReturnsResult = .success(

@@ -208,6 +208,7 @@ jobs:
             -only-testing:financeplanTests/StockComparisonFormattingTests \
             -only-testing:financeplanTests/StockComparisonSortingTests \
             -only-testing:financeplanTests/StockDetailsViewModelTests \
+            -only-testing:financeplanTests/PeriodReturnsFormattingTests \
             -only-testing:financeplanTests/StockServiceTests \
             -only-testing:financeplanTests/TelegramLinkViewModelTests \
             -only-testing:financeplanTests/SocialDeepLinkTests \
