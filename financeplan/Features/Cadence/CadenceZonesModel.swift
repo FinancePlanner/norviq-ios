@@ -13,6 +13,9 @@ nonisolated struct CadenceZonesModel: Equatable, Sendable {
     let basisLabel: String?
     /// "Last month closed in 2x", or "Updating" for a symbol with no reading.
     let note: String?
+    /// What the zone means: "Low against its own price trend". Nil when
+    /// unranked, or when a guard moved the zone.
+    let explanation: String?
     /// An unranked stock has no zone to share.
     var canShare: Bool { kind != .insufficient }
   }
@@ -40,7 +43,10 @@ nonisolated struct CadenceZonesModel: Equatable, Sendable {
     for item in items {
       guard item.status != "pending", let reading = item.forming ?? item.confirmed else {
         pending.append(
-          Row(symbol: item.symbol, kind: .insufficient, close: nil, basisLabel: nil, note: String(localized: "Updating"))
+          Row(
+            symbol: item.symbol, kind: .insufficient, close: nil, basisLabel: nil,
+            note: String(localized: "Updating"), explanation: nil
+          )
         )
         continue
       }
@@ -49,12 +55,12 @@ nonisolated struct CadenceZonesModel: Equatable, Sendable {
       if item.forming != nil, let confirmed = item.confirmed, confirmed.cappedZone != reading.cappedZone {
         note = CadenceStockTabModel.closedIn(CadenceZoneStyle.of(confirmed.cappedZone).title, timeframe: "M")
       }
+      let isValuation = reading.basis == "valuation"
       grouped[kind, default: []].append(
         Row(
           symbol: item.symbol, kind: kind, close: reading.close,
-          basisLabel: reading.basis == "valuation"
-            ? String(localized: "On valuation") : String(localized: "Based on price trend"),
-          note: note
+          basisLabel: isValuation ? String(localized: "On valuation") : String(localized: "Based on price trend"),
+          note: note, explanation: CadenceStockTabModel.explanation(reading, isValuation: isValuation)
         )
       )
     }

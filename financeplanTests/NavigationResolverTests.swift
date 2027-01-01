@@ -55,6 +55,10 @@ final class NavigationResolverTests: XCTestCase {
     XCTAssertEqual(target(.marketMood), NavigationTarget(tab: .wealth, path: [], segment: .markets))
   }
 
+  func testCadenceIsWealthsCadenceSegment() {
+    XCTAssertEqual(target(.cadence), NavigationTarget(tab: .wealth, path: [], segment: .cadence))
+  }
+
   func testSocialIsFriendsUnderMore() {
     let expected = NavigationTarget(tab: .more, path: [.friends])
     XCTAssertEqual(target(.social(inviteCode: nil, section: nil)), expected)

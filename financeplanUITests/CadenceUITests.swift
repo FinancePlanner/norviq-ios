@@ -94,7 +94,51 @@ final class CadenceUITests: XCTestCase {
     XCTAssertTrue(element(app, "cadence.zonesScreen").waitForExistence(timeout: 10), "Cadence did not open")
   }
 
+  /// Cadence's Holdings or Watchlist.
+  @MainActor
+  private func pickScope(_ name: String, in app: XCUIApplication) {
+    let button = app.segmentedControls.buttons[name].firstMatch
+    XCTAssertTrue(button.waitForExistence(timeout: 5), "No \(name) switch")
+    button.tap()
+  }
+
+  @MainActor
+  private func showsScope(_ name: String, in app: XCUIApplication) -> Bool {
+    app.segmentedControls.buttons[name].firstMatch.isSelected
+  }
+
   // MARK: - Tests
+
+  /// Today names the deepest zone among the holdings and opens the list it
+  /// comes from, on the holdings even when the list was left on Watchlist.
+  @MainActor
+  func testTodayCardOpensTheHoldingsList() throws {
+    let app = try launch(cadence: true)
+    openCadence(app)
+    pickScope("Watchlist", in: app)
+    XCTAssertTrue(showsScope("Watchlist", in: app), "Watchlist was not picked")
+
+    app.tapTab(.today)
+    let card = app.buttons["today.cadence"].firstMatch
+    XCTAssertTrue(card.waitForExistence(timeout: 15), "No Cadence card on Today")
+    XCTAssertTrue(card.label.contains("1 holding in the 4x zone: NVDA"), "Card says: \(card.label)")
+    XCTAssertTrue(card.label.contains("Very low against its own past valuation"), "Card says: \(card.label)")
+    XCTAssertTrue(card.label.contains("Also 1 in 2x"), "Card says: \(card.label)")
+    var swipes = 0
+    while !card.isHittable, swipes < 6 {
+      app.swipeUp()
+      swipes += 1
+    }
+    card.tap()
+
+    XCTAssertTrue(element(app, "cadence.zonesScreen").waitForExistence(timeout: 10), "The card did not open Cadence")
+    XCTAssertTrue(app.wealthSegment("Cadence").isSelected, "Not on the Cadence segment")
+    XCTAssertTrue(showsScope("Holdings", in: app), "The list is not on Holdings")
+    XCTAssertTrue(element(app, "cadence.row.NVDA").waitForExistence(timeout: 10), "NVDA is not on the list")
+
+    app.tapTab(.today)
+    XCTAssertTrue(card.waitForExistence(timeout: 5), "Today lost its card")
+  }
 
   @MainActor
   func testCadenceListOpensStockTab() throws {
@@ -199,5 +243,8 @@ final class CadenceUITests: XCTestCase {
     app.openWealthSegment("Markets")
     XCTAssertTrue(app.wealthSegment("Portfolio").exists)
     XCTAssertTrue(app.wealthSegment("Cadence").waitForNonExistence(timeout: 5), "Cadence shown while off")
+    app.tapTab(.today)
+    XCTAssertTrue(element(app, "today.focusWeek").waitForExistence(timeout: 10), "Today did not load")
+    XCTAssertFalse(app.buttons["today.cadence"].exists, "A Cadence card while Cadence is off")
   }
 }

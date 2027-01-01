@@ -239,6 +239,7 @@ final class TodayAssemblyTests: XCTestCase {
     "TodayHeaderSection(",
     "TodayHeroSection(",
     "TodayFocusSection(",
+    "TodayCadenceCard(",
     "MarketBriefCard(",
     "HubRowsCard(rows: TodayHubModel.rows",
     "TodayThisMonthSection(",

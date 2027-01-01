@@ -1,4 +1,5 @@
 import Observation
+import StockPlanShared
 import SwiftUI
 
 /// The three parts of the Wealth tab, in order.
@@ -38,6 +39,8 @@ final class WealthNavigation {
 
   var segment: WealthSegment = .portfolio
   var path = NavigationPath()
+  /// Holdings or Watchlist on the Cadence segment.
+  var cadenceScope: CadenceListScope = .holdings
 
   /// Lands on a segment's own screen, with nothing above it.
   func show(_ segment: WealthSegment) {
