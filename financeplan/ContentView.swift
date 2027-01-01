@@ -170,7 +170,7 @@ public struct ContentView: View {
       if FacebookConnect.handle(url) { return }
       pushNotificationsCoordinator.handleDeepLink(url)
     }
-    .onReceive(pushNotificationsCoordinator.$pendingNotificationRoute.compactMap(\.self)) { _ in
+    .onReceive(pushNotificationsCoordinator.routeArrivals) { _ in
       deliverPendingPushNotificationRouteIfPossible()
     }
     .onChange(of: isAuthenticated) { _, _ in
