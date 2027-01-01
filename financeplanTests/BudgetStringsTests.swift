@@ -19,8 +19,11 @@ final class BudgetStringsTests: XCTestCase {
 
     let expenses = app.appendingPathComponent("Features/Expenses")
     let budget = expenses.appendingPathComponent("Budget")
-    let files = try FileManager.default.contentsOfDirectory(at: budget, includingPropertiesForKeys: nil)
-      .filter { $0.pathExtension == "swift" } + [expenses.appendingPathComponent("ExpenseRow.swift")]
+    let reports = app.appendingPathComponent("Features/Reports/Spending")
+    let files = try [budget, reports].flatMap {
+      try FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)
+    }
+    .filter { $0.pathExtension == "swift" } + [expenses.appendingPathComponent("ExpenseRow.swift")]
     var keys: Set<String> = [
       // The menu, and texts the scanner does not recognise.
       "Scan receipt", "Scan several receipts", "Plan a purchase", "Recurring", "Plan next month",

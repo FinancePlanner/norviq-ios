@@ -17,6 +17,46 @@ struct BudgetPlanRow: Identifiable, Equatable {
     return spent - planned
   }
 
+  /// The planned items in their order, then the rest of the spending by
+  /// category. Each expense counts once, so the rows add up to what was spent.
+  static func rows(
+    items: [BudgetPlanItem], activities: [BudgetActivity], names: SpendingCategoryNames
+  ) -> [BudgetPlanRow] {
+    let cover = BudgetPlanCover(items: items, activities: activities)
+    var spent: [UUID: Double] = [:]
+    for activity in activities {
+      let sharing = cover.items(for: activity)
+      let planned = sharing.reduce(0) { $0 + $1.myPlannedAmount }
+      for item in sharing {
+        let part = planned > 0 ? item.myPlannedAmount / planned : 1 / Double(sharing.count)
+        spent[item.id, default: 0] += sharing.count > 1 ? activity.myAmount * part : activity.myAmount
+      }
+    }
+
+    let planned = items.map { item in
+      BudgetPlanRow(
+        id: "item:\(item.id)", itemID: item.id, title: item.title, spent: spent[item.id] ?? 0,
+        planned: item.myPlannedAmount)
+    }
+    let unplanned = activities.filter { cover.items(for: $0).isEmpty }
+    let rest = names.chips(for: unplanned).map { category in
+      BudgetPlanRow(
+        id: "category:\(category.key)", itemID: nil, title: category.title,
+        spent: unplanned.filter { names.key(for: $0) == category.key }.reduce(0) { $0 + $1.myAmount },
+        planned: nil)
+    }
+    return planned + rest
+  }
+}
+
+/// Which planned items an expense counts for.
+///
+/// This is the server's rule (`calculate` in its budgeting package), because
+/// its alerts, the reallocation plan and the months within plan use it: an item
+/// with linked expenses counts only those, any other what has its category, or
+/// its name. Items that match the same spending share it by what they plan, or
+/// equally when they plan nothing.
+struct BudgetPlanCover {
   /// What an expense without a link is matched by: its category, or its name
   /// when it has none.
   private enum Match: Hashable {
@@ -27,58 +67,21 @@ struct BudgetPlanRow: Identifiable, Equatable {
     }
   }
 
-  /// The planned items in their order, then the rest of the spending by
-  /// category. Each expense counts once, so the rows add up to what was spent.
-  ///
-  /// Which item an expense counts for is the server's rule (`calculate` in its
-  /// budgeting package), because its alerts, the reallocation plan and the
-  /// months within plan use it: an item with linked expenses counts only those,
-  /// any other what has its category, or its name. Items that match the same
-  /// spending share it by what they plan, or equally when they plan nothing.
-  static func rows(
-    items: [BudgetPlanItem], activities: [BudgetActivity], names: SpendingCategoryNames
-  ) -> [BudgetPlanRow] {
-    var linked: [UUID: Double] = [:]
-    var matched: [Match: Double] = [:]
-    for activity in activities {
-      if let itemID = activity.linkedPlanItemID {
-        linked[itemID, default: 0] += activity.myAmount
-      } else {
-        matched[Match(categoryID: activity.categoryId, title: activity.title), default: 0] += activity.myAmount
-      }
-    }
-    let sharing = Dictionary(grouping: items.filter { linked[$0.id] == nil }) {
+  private let byID: [UUID: BudgetPlanItem]
+  private let byMatch: [Match: [BudgetPlanItem]]
+
+  init(items: [BudgetPlanItem], activities: [BudgetActivity]) {
+    let linked = Set(activities.compactMap(\.linkedPlanItemID))
+    byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    byMatch = Dictionary(grouping: items.filter { !linked.contains($0.id) }) {
       Match(categoryID: $0.categoryId, title: $0.title)
     }
+  }
 
-    func spent(on item: BudgetPlanItem) -> Double {
-      if let linked = linked[item.id] { return linked }
-      let match = Match(categoryID: item.categoryId, title: item.title)
-      let spent = matched[match] ?? 0
-      let others = sharing[match] ?? []
-      guard others.count > 1 else { return spent }
-      let planned = others.reduce(0) { $0 + $1.myPlannedAmount }
-      return planned > 0 ? spent * item.myPlannedAmount / planned : spent / Double(others.count)
-    }
-
-    let itemIDs = Set(items.map(\.id))
-    let unplanned = activities.filter { activity in
-      // A link to an item that is gone covers nothing.
-      if let itemID = activity.linkedPlanItemID { return !itemIDs.contains(itemID) }
-      return sharing[Match(categoryID: activity.categoryId, title: activity.title)] == nil
-    }
-
-    let planned = items.map { item in
-      BudgetPlanRow(
-        id: "item:\(item.id)", itemID: item.id, title: item.title, spent: spent(on: item),
-        planned: item.myPlannedAmount)
-    }
-    let rest = names.chips(for: unplanned).map { category in
-      BudgetPlanRow(
-        id: "category:\(category.key)", itemID: nil, title: category.title,
-        spent: unplanned.filter { names.key(for: $0) == category.key }.reduce(0) { $0 + $1.myAmount },
-        planned: nil)
-    }
-    return planned + rest
+  /// Empty for spending outside the plan. A link to an item that is gone
+  /// covers nothing.
+  func items(for activity: BudgetActivity) -> [BudgetPlanItem] {
+    if let itemID = activity.linkedPlanItemID { return byID[itemID].map { [$0] } ?? [] }
+    return byMatch[Match(categoryID: activity.categoryId, title: activity.title)] ?? []
   }
 }

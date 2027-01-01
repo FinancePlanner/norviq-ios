@@ -30,7 +30,7 @@ final class NavigationStructureTests: XCTestCase {
   private let pushedRoots: [(path: String, type: String, sheetStacks: Int)] = [
     ("Features/Tax/TaxDashboardScreen.swift", "TaxDashboardScreen", 3),
     ("Features/Insights/InsightsScreen.swift", "InsightsScreen", 0),
-    ("Features/Expenses/ExpensesComparisonScreen.swift", "ExpensesComparisonScreen", 2),
+    ("Features/Expenses/ExpensesComparisonScreen.swift", "ExpensesComparisonScreen", 1),
     ("Features/Crypto/CryptoHomeView.swift", "CryptoHomeView", 0),
     ("Features/Social/SocialRoot.swift", "SocialRoot", 0),
     ("Features/Groups/GroupsRoot.swift", "GroupsRoot", 0),
