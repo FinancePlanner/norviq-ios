@@ -39,10 +39,7 @@ struct WealthRoot: View {
           selection: Binding(get: { segment }, set: { navigation.segment = $0 })
         )
       }
-      .navigationTitle(Text(AppTab.wealth.title))
-      .vigilInlineNavigationBar()
-      .toolbar(removing: .title)
-      .toolbar { WealthTitleItem() }
+      .tabTitle(AppTab.wealth.title)
       .navigationDestination(for: WealthRoute.self) { route in
         switch route {
         case .onePage:
@@ -121,29 +118,6 @@ struct WealthRoot: View {
   }
 }
 
-/// The tab's name at the leading edge, in the display face. The bar's own
-/// title is off, but still names the back button of what is pushed.
-private struct WealthTitleItem: ToolbarContent {
-  var body: some ToolbarContent {
-    if #available(iOS 26.0, *) {
-      item.sharedBackgroundVisibility(.hidden)
-    } else {
-      item
-    }
-  }
-
-  private var item: some ToolbarContent {
-    ToolbarItem(placement: .topBarLeading) {
-      Text(AppTab.wealth.title)
-        .typography(.displayTitle)
-        .fixedSize()
-        .foregroundStyle(AppTheme.Colors.foreground)
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityIdentifier("wealth.title")
-    }
-  }
-}
-
 /// Wealth's switch, held under the bar so it is always in reach. A menu at
 /// the accessibility text sizes, where three labels don't fit side by side.
 private struct WealthSegmentPicker: View {
@@ -154,11 +128,13 @@ private struct WealthSegmentPicker: View {
   var body: some View {
     Group {
       if dynamicTypeSize.isAccessibilitySize {
-        picker.pickerStyle(.menu)
+        HeadingMenu(name: "Wealth", current: selection.title, selection: $selection) { options }
       } else {
-        picker.pickerStyle(.segmented)
+        Picker("Wealth", selection: $selection) { options }
+          .pickerStyle(.segmented)
       }
     }
+    .accessibilityIdentifier("wealth.segment")
     .frame(maxWidth: 480)
     .frame(maxWidth: .infinity, alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .center)
     .padding(.horizontal, 16)
@@ -167,13 +143,10 @@ private struct WealthSegmentPicker: View {
     .background(AppTheme.Colors.pageBackground)
   }
 
-  private var picker: some View {
-    Picker("Wealth", selection: $selection) {
-      ForEach(segments) { segment in
-        segment.title.tag(segment)
-      }
+  private var options: some View {
+    ForEach(segments) { segment in
+      segment.title.tag(segment)
     }
-    .accessibilityIdentifier("wealth.segment")
   }
 }
 

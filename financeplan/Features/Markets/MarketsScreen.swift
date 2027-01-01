@@ -4,8 +4,8 @@ import SwiftUI
 /// top gainers/losers, and market headlines. Wealth's Markets segment; the
 /// models live in `WealthRoot`, so a segment change keeps what is loaded.
 struct MarketsScreen: View {
-  @Environment(\.colorScheme) private var scheme
   @Environment(\.scenePhase) private var scenePhase
+  @Environment(WealthNavigation.self) private var wealth: WealthNavigation?
   let viewModel: MarketsViewModel
   let newsViewModel: MacroViewModel
   let moodViewModel: MarketMoodViewModel
@@ -14,31 +14,20 @@ struct MarketsScreen: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 20) {
+        if let indices = viewModel.overview?.indices, !indices.isEmpty {
+          MarketsIndexSection(indices: indices)
+        }
+
         if let mood = moodViewModel.mood {
           MarketMoodCard(mood: mood)
         }
 
-        NavigationLink(value: AppDestination.retailSentiment) {
-          linkRow("News sentiment", systemImage: "newspaper")
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("markets.retailSentimentLink")
-
-        NavigationLink(value: AppDestination.compareCompanies) {
-          linkRow("Compare companies", systemImage: "square.split.2x1")
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("markets.compareCompaniesLink")
-
         if let overview = viewModel.overview {
-          if !overview.indices.isEmpty {
-            indexStrip(overview.indices)
-          }
           if !overview.heatmap.isEmpty {
             MarketsHeatmapCard(tiles: overview.heatmap)
           }
           if !overview.gainers.isEmpty || !overview.losers.isEmpty {
-            MarketsMoversCard(
+            MarketsMoversSection(
               gainers: overview.gainers,
               losers: overview.losers,
               // The image is drawn from the heat map's prices.
@@ -46,21 +35,29 @@ struct MarketsScreen: View {
             )
           }
           if !newsViewModel.news.isEmpty {
-            MacroNewsCard(news: newsViewModel.news)
+            MacroNewsSection(news: newsViewModel.news)
           }
-          Text("As of \(overview.asOf)")
-            .font(.caption2)
-            .foregroundStyle(.tertiary)
         } else if viewModel.isLoading {
           ProgressView("Loading markets…")
             .frame(maxWidth: .infinity)
-            .padding(.top, 80)
+            .padding(.vertical, 80)
         } else {
           ContentUnavailableView(
             "Markets are warming up",
             systemImage: "square.grid.3x3",
-            description: Text(viewModel.errorMessage ?? "Market data is temporarily unavailable. Pull to refresh.")
+            description: Text("Market data is temporarily unavailable. Pull to refresh.")
           )
+        }
+
+        // Outside the figures' branch: these open with or without them.
+        HubRowsCard(rows: MarketsHubModel.rows, userIsPro: true) { row in
+          if case let .push(destination) = row.action { wealth?.path.append(destination) }
+        }
+
+        if let overview = viewModel.overview {
+          Text("As of \(overview.asOf)")
+            .font(.caption2)
+            .foregroundStyle(AppTheme.Colors.secondaryText)
         }
       }
       .padding()
@@ -90,46 +87,78 @@ struct MarketsScreen: View {
       }
     }
   }
+}
 
-  private func linkRow(_ title: LocalizedStringKey, systemImage: String) -> some View {
-    HStack {
-      Label(title, systemImage: systemImage)
-        .font(.subheadline.weight(.semibold))
-      Spacer()
-      Image(systemName: "chevron.right")
-        .font(.caption)
-        .foregroundStyle(.tertiary)
-    }
-    .padding()
-    .background(.thinMaterial, in: .rect(cornerRadius: AppTheme.Radius.control))
-  }
+/// The indices as plain rows: name, level, today's change.
+private struct MarketsIndexSection: View {
+  let indices: [MarketIndexQuote]
 
-  private func indexStrip(_ indices: [MarketIndexQuote]) -> some View {
-    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-      ForEach(indices) { index in
-        VStack(alignment: .leading, spacing: 4) {
-          Text(index.isProxy ? "\(index.label) (\(index.symbol))" : index.label)
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-          Text(index.price, format: .number.precision(.fractionLength(2)))
-            .font(.headline.monospacedDigit())
-          Text(verbatim: MoneyFormatter.percentPointsSigned(index.changePct, fractionDigits: 2))
-            .font(.subheadline.weight(.semibold).monospacedDigit())
-            .foregroundStyle(MarketsPalette.change(index.changePct))
+  var body: some View {
+    PageSection(title: "Indices") {
+      VStack(spacing: 0) {
+        ForEach(indices) { index in
+          if index.id != indices.first?.id { Divider() }
+          MarketsIndexRow(index: index)
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.thinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
       }
     }
   }
 }
 
+private struct MarketsIndexRow: View {
+  let index: MarketIndexQuote
+  @ScaledMetric(relativeTo: .subheadline) private var changeWidth: CGFloat = 72
+
+  var body: some View {
+    // Under each other where the text is too large for one line.
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: AppTheme.Spacing.sm) {
+        name.lineLimit(1)
+        Spacer(minLength: AppTheme.Spacing.sm)
+        price
+        change.frame(minWidth: changeWidth, alignment: .trailing)
+      }
+      VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
+        name
+        HStack(spacing: AppTheme.Spacing.md) {
+          price
+          change
+        }
+      }
+      .padding(.vertical, AppTheme.Spacing.sm)
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .frame(minHeight: 44)
+    .accessibilityElement(children: .combine)
+  }
+
+  private var name: some View {
+    Text(verbatim: index.isProxy ? "\(index.label) (\(index.symbol))" : index.label)
+      .font(.body)
+      .foregroundStyle(AppTheme.Colors.foreground)
+  }
+
+  private var price: some View {
+    Text(index.price, format: .number.precision(.fractionLength(2)))
+      .font(.body.monospacedDigit())
+      .foregroundStyle(AppTheme.Colors.foreground)
+      .lineLimit(1)
+  }
+
+  private var change: some View {
+    Text(verbatim: MoneyFormatter.percentPointsSigned(index.changePct, fractionDigits: 2))
+      .font(.subheadline.weight(.semibold).monospacedDigit())
+      .foregroundStyle(MarketsPalette.change(index.changePct))
+      .lineLimit(1)
+  }
+}
+
 enum MarketsPalette {
-  static let gain = Color(red: 0.03, green: 0.60, blue: 0.51)
-  static let loss = Color(red: 0.95, green: 0.21, blue: 0.27)
+  /// The ends of a heat map's ramp. White text sits on them, and the app's
+  /// gain and loss are light enough in dark mode to lose it, so both
+  /// appearances use the light-mode value.
+  static let gain = lightValue(AppTheme.Colors.gain)
+  static let loss = lightValue(AppTheme.Colors.loss)
   static let neutral = Color(red: 0.25, green: 0.27, blue: 0.33)
 
   /// The color of a change printed with two decimals. One that prints as
@@ -137,7 +166,11 @@ enum MarketsPalette {
   static func change(_ changePct: Double) -> Color {
     let shown = MoneyFormatter.roundedPoints(changePct, fractionDigits: 2)
     if shown == 0 { return .secondary }
-    return shown > 0 ? gain : loss
+    return shown > 0 ? AppTheme.Colors.gain : AppTheme.Colors.loss
+  }
+
+  private static func lightValue(_ color: Color) -> Color {
+    Color(UIColor(color).resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)))
   }
 
   /// Finviz-style red→neutral→green ramp clamped at ±3%.
@@ -162,186 +195,5 @@ extension Color {
       green: fg + (tg - fg) * f,
       blue: fb + (tb - fb) * f
     )
-  }
-}
-
-// MARK: - Card header
-
-/// Title, detail and share button in one row. Where that would break the title
-/// (long translations, large text), the detail goes below.
-private struct MarketsCardHeader<Detail: View>: View {
-  let title: LocalizedStringResource
-  let share: MarketShareCard?
-  @ViewBuilder let detail: Detail
-
-  var body: some View {
-    ViewThatFits(in: .horizontal) {
-      HStack {
-        titleText.fixedSize()
-        Spacer()
-        detail.fixedSize(horizontal: true, vertical: false)
-        shareButton
-      }
-      VStack(alignment: .leading, spacing: 8) {
-        HStack {
-          titleText
-          Spacer()
-          shareButton
-        }
-        detail
-      }
-    }
-  }
-
-  private var titleText: some View {
-    Text(title).font(.headline)
-  }
-
-  @ViewBuilder private var shareButton: some View {
-    if let share {
-      MarketShareButton(card: share, title: title)
-    }
-  }
-}
-
-// MARK: - Heat-map card
-
-struct MarketsHeatmapCard: View {
-  let tiles: [MarketHeatmapTile]
-  @State private var selected: MarketHeatmapTile?
-
-  private var sortedTiles: [MarketHeatmapTile] {
-    tiles.sorted { $0.marketCap > $1.marketCap }
-  }
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      MarketsCardHeader(title: "Heat-map", share: .heatmap) {
-        Text("size = cap · color = today")
-          .font(.caption2)
-          .foregroundStyle(.secondary)
-      }
-
-      GeometryReader { proxy in
-        let items = sortedTiles
-        let frames = SquarifiedTreemap.frames(
-          weights: items.map(\.marketCap),
-          in: CGRect(origin: .zero, size: proxy.size)
-        )
-        ZStack(alignment: .topLeading) {
-          ForEach(Array(items.enumerated()), id: \.element.id) { index, tile in
-            let frame = frames[index]
-            MarketsHeatTile(tile: tile, frame: frame)
-              .onTapGesture { selected = tile }
-          }
-        }
-      }
-      .frame(height: 380)
-      .clipShape(RoundedRectangle(cornerRadius: 12))
-
-      if let selected {
-        HStack(spacing: 6) {
-          Text(selected.symbol).font(.caption.weight(.bold).monospaced())
-          Text(selected.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-          Spacer()
-          Text(verbatim: MoneyFormatter.percentPointsSigned(selected.changePct, fractionDigits: 2))
-            .font(.caption.weight(.semibold).monospacedDigit())
-            .foregroundStyle(MarketsPalette.change(selected.changePct))
-          Text("· \(selected.sector)")
-            .font(.caption2)
-            .foregroundStyle(.secondary)
-        }
-        .transition(.opacity)
-      }
-    }
-    .padding()
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(.thinMaterial)
-    .clipShape(RoundedRectangle(cornerRadius: 16))
-    .appAnimation(AppMotion.state, value: selected)
-  }
-}
-
-private struct MarketsHeatTile: View {
-  let tile: MarketHeatmapTile
-  let frame: CGRect
-
-  var body: some View {
-    RoundedRectangle(cornerRadius: 2)
-      .fill(MarketsPalette.heat(tile.changePct))
-      .overlay {
-        if frame.width > 34, frame.height > 24 {
-          VStack(spacing: 1) {
-            Text(tile.symbol)
-              .font(.system(size: min(13, max(8, frame.width / 5)), weight: .bold))
-            if frame.height > 40 {
-              Text(verbatim: MoneyFormatter.percentPointsSigned(tile.changePct))
-                .font(.system(size: min(10, max(7, frame.width / 7)), weight: .semibold))
-                .opacity(0.9)
-            }
-          }
-          .foregroundStyle(.white)
-          .minimumScaleFactor(0.6)
-          .lineLimit(1)
-          .padding(1)
-        }
-      }
-      .frame(width: max(frame.width - 1, 1), height: max(frame.height - 1, 1))
-      .position(x: frame.midX, y: frame.midY)
-      .accessibilityLabel(Text(verbatim: "\(tile.symbol), \(MoneyFormatter.percentPointsSigned(tile.changePct, fractionDigits: 2))"))
-  }
-}
-
-// MARK: - Movers card
-
-struct MarketsMoversCard: View {
-  let gainers: [MarketMover]
-  let losers: [MarketMover]
-  let canShare: Bool
-  @State private var showingGainers = true
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      MarketsCardHeader(title: "Movers", share: canShare ? .movers : nil) {
-        Picker("Movers", selection: $showingGainers) {
-          Text("Gainers").tag(true)
-          Text("Losers").tag(false)
-        }
-        .pickerStyle(.segmented)
-        .frame(width: 180)
-      }
-
-      ForEach((showingGainers ? gainers : losers).prefix(8)) { mover in
-        HStack(spacing: 10) {
-          Text(mover.symbol)
-            .font(.subheadline.weight(.bold).monospaced())
-            .frame(width: 64, alignment: .leading)
-          Text(mover.name)
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-          Spacer()
-          VStack(alignment: .trailing, spacing: 1) {
-            Text(mover.price, format: .number.precision(.fractionLength(2)))
-              .font(.subheadline.monospacedDigit())
-            Text(verbatim: MoneyFormatter.percentPointsSigned(mover.changePct, fractionDigits: 2))
-              .font(.caption.weight(.semibold).monospacedDigit())
-              .foregroundStyle(MarketsPalette.change(mover.changePct))
-          }
-        }
-        .padding(.vertical, 3)
-      }
-
-      if canShare {
-        Text("The shared image shows the biggest moves among the 150 largest US companies.")
-          .font(.caption2)
-          .foregroundStyle(.secondary)
-          .fixedSize(horizontal: false, vertical: true)
-      }
-    }
-    .padding()
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(.thinMaterial)
-    .clipShape(RoundedRectangle(cornerRadius: 16))
   }
 }

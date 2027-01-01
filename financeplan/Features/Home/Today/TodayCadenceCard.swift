@@ -66,10 +66,7 @@ struct TodayCadenceCard: View {
           .multilineTextAlignment(.leading)
           .fixedSize(horizontal: false, vertical: true)
           Spacer(minLength: 0)
-          Image(systemName: "chevron.right")
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(AppTheme.Colors.tertiaryText)
-            .accessibilityHidden(true)
+          RowChevron()
         }
       }
       .contentShape(.rect)

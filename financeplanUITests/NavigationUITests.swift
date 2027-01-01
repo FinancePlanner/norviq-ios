@@ -42,10 +42,8 @@ final class NavigationUITests: XCTestCase {
   func testMarketsRowsOpenAndReturnToTheSegment() {
     let app = launch(billingTier: "free")
     app.openWealthSegment("Markets")
-    for id in ["markets.retailSentimentLink", "markets.compareCompaniesLink"] {
-      let row = app.buttons[id].firstMatch
-      XCTAssertTrue(row.waitForExistence(timeout: 10), "No \(id)")
-      row.tap()
+    for id in ["newsSentiment", "compareCompanies"] {
+      openRow(id, in: app)
       XCTAssertTrue(app.wealthSegment("Markets").waitForNonExistence(timeout: 5), "\(id) opened nothing")
       app.navigationBars.buttons.element(boundBy: 0).tap()
       XCTAssertTrue(app.wealthSegment("Markets").waitForExistence(timeout: 5), "Did not return from \(id)")
@@ -161,13 +159,13 @@ final class NavigationUITests: XCTestCase {
   func testTheMoodLinkLandsOnWealthsMarkets() throws {
     let app = launch(billingTier: "free")
     app.openWealthSegment("Markets")
-    app.buttons["markets.compareCompaniesLink"].firstMatch.tap()
+    openRow("compareCompanies", in: app)
     XCTAssertTrue(app.wealthSegment("Markets").waitForNonExistence(timeout: 5), "Compare did not open")
     app.tapTab(.plan)
 
     app.open(try XCTUnwrap(URL(string: "financeplan://market/mood")))
 
-    XCTAssertTrue(app.buttons["markets.compareCompaniesLink"].waitForExistence(timeout: 15), "Markets did not open")
+    XCTAssertTrue(app.wealthSegment("Markets").waitForExistence(timeout: 15), "Compare is still open")
     XCTAssertTrue(app.tabButton(.wealth).isSelected, "Not on Wealth")
     XCTAssertTrue(app.wealthSegment("Markets").isSelected, "Not on Markets")
   }

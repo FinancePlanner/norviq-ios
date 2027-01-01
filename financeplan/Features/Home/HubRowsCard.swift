@@ -6,6 +6,7 @@ struct HubRowsCard: View {
   let rows: [HubRow]
   let userIsPro: Bool
   let onTap: (HubRow) -> Void
+  @ScaledMetric(relativeTo: .body) private var iconWidth = HubRowButton.iconWidth
 
   var body: some View {
     GlassCard(padding: 0) {
@@ -13,7 +14,7 @@ struct HubRowsCard: View {
         ForEach(rows) { row in
           if row.id != rows.first?.id {
             // Under the title, past the icon column.
-            Divider().padding(.leading, AppTheme.Spacing.lg + 28 + AppTheme.Spacing.md)
+            Divider().padding(.leading, AppTheme.Spacing.lg + iconWidth + AppTheme.Spacing.md)
           }
           HubRowButton(row: row, isLocked: row.tap(userIsPro: userIsPro) == .paywall) { onTap(row) }
             .buttonStyle(.plain)

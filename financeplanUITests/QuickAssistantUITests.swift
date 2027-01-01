@@ -122,6 +122,33 @@ final class QuickAssistantUITests: XCTestCase {
         }
     }
 
+    /// The last row of a list and of a plain page comes clear of Q once it is
+    /// scrolled to the end, on every version.
+    @MainActor
+    func testTheLastRowComesClearOfQ() {
+        let app = launch(billingTier: "free")
+        app.tapTab(.more)
+        assertClearOfQ("settings", in: app)
+        app.openWealthSegment("Markets")
+        assertClearOfQ("compareCompanies", in: app)
+    }
+
+    @MainActor
+    private func assertClearOfQ(
+        _ id: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let row = app.buttons["hub.row.\(id)"]
+        // Further than needed: the page must be at its very end.
+        for _ in 0..<4 { app.swipeUp() }
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "No \(id) row", file: file, line: line)
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        picture.name = "last-row-\(id)"
+        picture.lifetime = .keepAlways
+        add(picture)
+        guard let q = qPlacement(in: app).q else { return XCTFail("No Q", file: file, line: line) }
+        XCTAssertLessThanOrEqual(row.frame.maxY, q.minY, "Q covers the \(id) row", file: file, line: line)
+    }
+
     /// Q's frame and the tab bar's, read from one snapshot of the whole app.
     ///
     /// Right after a tab switch on the iOS 26 simulator, the element query

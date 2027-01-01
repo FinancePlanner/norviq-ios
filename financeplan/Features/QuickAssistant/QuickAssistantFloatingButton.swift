@@ -6,10 +6,14 @@ import SwiftUI
 struct QuickAssistantFloatingButton: View {
     let actions: QEntryActions
 
+    private static let side: CGFloat = 64
+    /// What it takes at the bottom of the screen.
+    static let height = side + AppTheme.Spacing.sm
+
     var body: some View {
         QEntryButton(actions: actions) {
             QuickAssistantMascotStar()
-                .frame(width: 64, height: 64)
+                .frame(width: Self.side, height: Self.side)
                 .shadow(color: .black.opacity(0.25), radius: 6, y: 3)
         }
         .padding(.trailing, AppTheme.Spacing.md)

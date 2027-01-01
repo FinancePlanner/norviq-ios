@@ -120,17 +120,28 @@ private struct QEntryPointModifier: ViewModifier {
         if #available(iOS 26, *) {
             content
         } else {
-            content.overlay {
-                // Animates the button alone: on the tab root, a push that hides
-                // it would run inside this animation too.
-                ZStack {
-                    if let actions, coordinator.showsQEntry {
-                        QuickAssistantFloatingButton(actions: actions)
-                            .transition(.opacity)
+            content
+                // Room for the button under the last row. Content still
+                // scrolls behind it.
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if actions != nil, coordinator.showsQEntry {
+                        Color.clear
+                            .frame(height: QuickAssistantFloatingButton.height)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
                     }
                 }
-                .appAnimation(AppMotion.structural, value: coordinator.showsQEntry)
-            }
+                .overlay {
+                    // Animates the button alone: on the tab root, a push that hides
+                    // it would run inside this animation too.
+                    ZStack {
+                        if let actions, coordinator.showsQEntry {
+                            QuickAssistantFloatingButton(actions: actions)
+                                .transition(.opacity)
+                        }
+                    }
+                    .appAnimation(AppMotion.structural, value: coordinator.showsQEntry)
+                }
         }
     }
 }

@@ -161,11 +161,21 @@ nonisolated enum WealthHubModel {
       action: .push(.rebalancingRules)),
     HubRow(id: "terminalSizing", title: "Terminal sizing", systemImage: "scope", action: .push(.terminalSizing)),
     HubRow(id: "earnings", title: "Earnings Calendar", systemImage: "calendar", action: .present(.earnings)),
-    HubRow(id: "thesisWatch", title: "Thesis Watch", systemImage: "newspaper", action: .present(.thesisWatch)),
+    HubRow(id: "thesisWatch", title: "Thesis Watch", systemImage: "eye", action: .present(.thesisWatch)),
     HubRow(
       id: "sectorGains", title: "Sector Gains", systemImage: "chart.pie", isPro: true,
       action: .present(.sectorGains)),
     HubRow(id: "crypto", title: "Crypto", systemImage: "bitcoinsign.circle", action: .push(.crypto))
+  ]
+}
+
+/// What Markets links to under its own figures.
+nonisolated enum MarketsHubModel {
+  static let rows: [HubRow] = [
+    HubRow(id: "newsSentiment", title: "News sentiment", systemImage: "newspaper", action: .push(.retailSentiment)),
+    HubRow(
+      id: "compareCompanies", title: "Compare companies", systemImage: "square.split.2x1",
+      action: .push(.compareCompanies))
   ]
 }
 
