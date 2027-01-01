@@ -18,7 +18,7 @@ struct RetireScreen: View {
     ScrollView {
       VStack(alignment: .leading, spacing: AppTheme.Spacing.lg) {
         VigilPageHeader(
-          watch: .wealthPlan,
+          watch: .plan,
           title: "Retirement",
           subtitle: "What your life costs, and the shortest way to afford it."
         )

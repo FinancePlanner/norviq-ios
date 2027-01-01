@@ -2,23 +2,12 @@ import SwiftUI
 import Factory
 import StockPlanShared
 
-/// Toolbar destinations reached from the Portfolio segment. Value-based links
-/// keep the destination screens (ScenarioPlanningScreen is ~850 lines) from
-/// being constructed on every WealthRoot body pass, and put every screen on
-/// the tab's path, so a push or link can clear what is open.
-enum PortfolioRootRoute: Hashable {
-  case workspace
+/// Screens only Wealth opens; they read its own models. Value-based, like
+/// every link on the tab, so a push or link can clear what is open.
+enum WealthRoute: Hashable {
   case onePage
-  case grow
-  case retire
-  case simulator
-  case scenarioPlanning
-  case netWorthForecast
-  case smartScreens
-  case rebalancingRules
-  case notifications
-  case terminalPositions
-  case crypto
+  /// One stock's Cadence tab, opened from the zones list.
+  case cadenceStock(symbol: String, isHeld: Bool)
 }
 
 /// The Wealth tab: Portfolio, Cadence and Markets behind one switch. Only the
@@ -55,39 +44,12 @@ struct WealthRoot: View {
       .vigilInlineNavigationBar()
       .toolbar(removing: .title)
       .toolbar { WealthTitleItem() }
-      .navigationDestination(for: PortfolioRootRoute.self) { route in
+      .navigationDestination(for: WealthRoute.self) { route in
         switch route {
-        case .workspace:
-          PortfolioWorkspaceScreen()
         case .onePage:
           PortfolioOnePageScreen(viewModel: portfolioViewModel)
-        // Planning is ungated for the same reason the simulator is: it works
-        // with no holdings, and "am I on track" is the question people arrive
-        // with.
-        case .grow:
-          GrowScreen()
-        case .retire:
-          RetireScreen()
-        // Deliberately not behind ProGateView: the simulator is the one
-        // surface someone with no holdings can use.
-        case .simulator:
-          PortfolioSimulatorScreen()
-        case .scenarioPlanning:
-          ProGateView(billingManager: billingManager) { ScenarioPlanningScreen() }
-        case .netWorthForecast:
-          ProGateView(billingManager: billingManager) { NetWorthForecastScreen() }
-        case .smartScreens:
-          ProGateView(billingManager: billingManager) { SmartScreeningScreen() }
-        case .rebalancingRules:
-          ProGateView(billingManager: billingManager) { RebalancingRulesScreen() }
-        case .notifications:
-          NotificationInboxScreen()
-        // Free, like Grow and Retire: only the AI suggestions inside are Pro.
-        case .terminalPositions:
-          TerminalPositionsScreen()
-        // Gated inside: a free user gets its own Pro gate.
-        case .crypto:
-          CryptoHomeView()
+        case let .cadenceStock(symbol, isHeld):
+          CadenceStockScreen(symbol: symbol, isHeld: isHeld)
         }
       }
       .navigationDestination(for: PortfolioStockRoute.self) { route in
@@ -101,7 +63,6 @@ struct WealthRoot: View {
           $0, path: $navigation.path, pendingInviteCode: .constant(nil), pendingSocialSection: .constant(nil))
       }
       .pilotDestinations()
-      .toolsDestinations()
       .navigationDestination(for: AutomationNavigationDestination.self) { destination in
         if destination.requiresPro {
           ProGateView(billingManager: billingManager) { AutomationDestinationView(destination: destination) }
@@ -138,38 +99,26 @@ struct WealthRoot: View {
     }
   }
 
-  /// One menu beside the title: more buttons than this and iOS moves the +
-  /// into an overflow menu, the more so in Portuguese.
+  /// One menu beside the +: with more buttons than this, iOS moves the + into
+  /// an overflow menu, the more so in Portuguese.
   @ToolbarContentBuilder private var portfolioToolbar: some ToolbarContent {
     ToolbarItem(placement: .topBarTrailing) {
       Menu("More options", systemImage: "ellipsis") {
-        menuLink("Manage portfolios", systemImage: "rectangle.stack", to: .workspace)
-        Section("Planning") {
-          NavigationLink(value: ToolsRoute.hub) {
-            Label("All tools", systemImage: "wrench.and.screwdriver")
-          }
-          menuLink("Simulator", systemImage: "slider.horizontal.below.square.filled.and.square", to: .simulator)
-          menuLink("Scenarios", systemImage: "arrow.triangle.branch", to: .scenarioPlanning)
-          menuLink("Grow", systemImage: "chart.line.uptrend.xyaxis", to: .grow)
-          menuLink("Retirement", systemImage: "beach.umbrella", to: .retire)
-          menuLink("Terminal sizing", systemImage: "scope", to: .terminalPositions)
-          menuLink("Crypto", systemImage: "bitcoinsign.circle", to: .crypto)
+        NavigationLink(value: WealthRoute.onePage) {
+          Label("One-page view", systemImage: "list.bullet.rectangle")
         }
-        Section("Automation") {
-          menuLink("Net worth forecast", systemImage: "chart.xyaxis.line", to: .netWorthForecast)
-          menuLink("Smart screens", systemImage: "line.3.horizontal.decrease.circle", to: .smartScreens)
-          menuLink("Rebalancing rules", systemImage: "scale.3d", to: .rebalancingRules)
-          menuLink("Notifications", systemImage: "bell", to: .notifications)
+        // A Pro one opens its own gate: a paywall sheet can't come from a menu
+        // that is closing.
+        ForEach(WealthMenuModel.rows) { row in
+          if case let .push(destination) = row.action {
+            NavigationLink(value: destination) {
+              Label { Text(row.title) } icon: { Image(systemName: row.systemImage) }
+            }
+          }
         }
       }
       .accessibilityIdentifier("wealth.moreMenu")
     }
-  }
-
-  private func menuLink(
-    _ title: LocalizedStringKey, systemImage: String, to route: PortfolioRootRoute
-  ) -> some View {
-    NavigationLink(value: route) { Label(title, systemImage: systemImage) }
   }
 }
 

@@ -35,6 +35,7 @@ struct DashboardRoot: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @InjectedObservable(\Container.marketBriefRouter) private var marketBriefRouter
   @InjectedObservable(\Container.socialStore) private var socialStore
+  @InjectedObservable(\Container.billingManager) private var billingManager
 
   private let dashboardService: any DashboardServicing = Container.shared.dashboardService()
 
@@ -91,7 +92,6 @@ struct DashboardRoot: View {
       .collapsedDisplayTitle(greetingText)
       .navigationBarTitleDisplayMode(.large)
       .qScope(.home)
-      .toolsDestinations()
       // Friends and Groups live in More, so Today has no invite or section to hand on.
       .navigationDestination(for: AppDestination.self) {
         destinationView($0, path: $path, pendingInviteCode: .constant(nil), pendingSocialSection: .constant(nil))
@@ -229,6 +229,10 @@ struct DashboardRoot: View {
 
         // Outside every condition but search: a brief push must land on a card.
         MarketBriefCard(viewModel: marketBriefViewModel)
+
+        HubRowsCard(rows: TodayHubModel.rows, userIsPro: billingManager.isPro) { row in
+          if case let .push(destination) = row.action { path.append(destination) }
+        }
 
         if let state = loader?.state {
           TodayThisMonthSection(

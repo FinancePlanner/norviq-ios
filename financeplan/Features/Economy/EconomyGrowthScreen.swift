@@ -36,7 +36,7 @@ struct EconomyGrowthScreen: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 16) {
         VigilPageHeader(
-          watch: .intelligence,
+          watch: .today,
           title: "Growth & Jobs"
         )
 

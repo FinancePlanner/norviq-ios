@@ -205,15 +205,6 @@ struct HomeScreen: View {
     Container.shared.marketBriefRouter().open(ref)
   }
 
-  /// A More row that lives on another tab.
-  private func openFromHub(_ request: NavigationRequest) {
-    if request == .marketBrief {
-      openMarketBrief(nil)
-    } else {
-      navigate(to: request)
-    }
-  }
-
   /// A Today focus item or This month row. Rebalancing opens on the alert's
   /// portfolio, as an automation push does.
   private func openFromToday(_ request: NavigationRequest) {
@@ -396,8 +387,7 @@ struct HomeScreen: View {
       MoreHubScreen(
         path: $morePath,
         pendingInviteCode: $pendingInviteCode,
-        pendingSocialSection: $pendingSocialSection,
-        onSelectTab: { _, request in openFromHub(request) }
+        pendingSocialSection: $pendingSocialSection
       )
     }
   }

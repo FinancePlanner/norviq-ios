@@ -35,8 +35,6 @@ struct PlanHubScreen: View {
       .navigationDestination(for: AppDestination.self) {
         destinationView($0, path: $path, pendingInviteCode: .constant(nil), pendingSocialSection: .constant(nil))
       }
-      // Tools links to its tools by `ToolsRoute`.
-      .toolsDestinations()
       .sheet(isPresented: $isPaywallPresented) {
         PaywallView(billingManager: billingManager)
       }
@@ -52,8 +50,8 @@ struct PlanHubScreen: View {
       isPaywallPresented = true
     case let .perform(.push(destination)):
       path.append(destination)
-    case .perform(.selectTab):
-      assertionFailure("No Plan row leaves the tab")
+    case .perform(.present):
+      assertionFailure("No Plan row opens a sheet")
     }
   }
 }

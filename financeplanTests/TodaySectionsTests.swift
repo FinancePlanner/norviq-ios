@@ -240,11 +240,12 @@ final class TodayAssemblyTests: XCTestCase {
     "TodayHeroSection(",
     "TodayFocusSection(",
     "MarketBriefCard(",
+    "HubRowsCard(rows: TodayHubModel.rows",
     "TodayThisMonthSection(",
     "UnifiedActivityFeed(limit: 5"
   ]
 
-  func testTodayRendersSixSectionsInOrder() throws {
+  func testTodayRendersItsSectionsInOrder() throws {
     let src = try dashboard()
     var previous = src.startIndex
     for marker in Self.sectionsInOrder {
