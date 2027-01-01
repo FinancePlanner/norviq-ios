@@ -57,6 +57,13 @@ struct BudgetPaceTests {
     #expect(pace.fraction == nil)
   }
 
+  @Test("A month is past, current or to come")
+  func when() {
+    #expect(pace(month: "2026-11-01", today: "2026-12-12").when == .past)
+    #expect(pace(month: "2026-12-01", today: "2026-12-31").when == .current)
+    #expect(pace(month: "2027-01-01", today: "2026-12-12").when == .future)
+  }
+
   @Test("February has 29 days in a leap year")
   func leapYear() {
     #expect(pace(month: "2028-02-01", today: "2028-02-29").daysInMonth == 29)

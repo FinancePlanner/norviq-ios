@@ -3,6 +3,9 @@ import Foundation
 /// Where today falls in a budget month, and what is left per day of it.
 /// A month other than the current one has a length, but no today.
 nonisolated struct BudgetPace: Equatable, Sendable {
+  enum When: Equatable, Sendable { case past, current, future }
+
+  let when: When
   let day: Int?
   let daysInMonth: Int
   /// Today counts as one of them.
@@ -13,10 +16,12 @@ nonisolated struct BudgetPace: Equatable, Sendable {
     if calendar.isDate(monthStart, equalTo: today, toGranularity: .month) {
       let day = calendar.component(.day, from: today)
       self.day = day
+      when = .current
       daysLeft = daysInMonth - day + 1
     } else {
       day = nil
       daysLeft = nil
+      when = monthStart < today ? .past : .future
     }
   }
 
