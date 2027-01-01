@@ -11,6 +11,7 @@ struct DcaCapacityCard: View {
   @Environment(\.colorScheme) private var scheme
   @State private var viewModel = DcaCapacityViewModel()
   @InjectedObservable(\Container.cadenceStore) private var cadenceStore
+  @Environment(WealthNavigation.self) private var wealth: WealthNavigation?
 
   var body: some View {
     Group {
@@ -63,7 +64,9 @@ struct DcaCapacityCard: View {
 
         // Where each holding sits now: the other half of "how much this month".
         if cadenceStore.isAvailable {
-          NavigationLink(value: ToolsRoute.cadence) {
+          Button {
+            wealth?.show(.cadence)
+          } label: {
             Label("See Cadence zones", systemImage: "metronome")
               .font(.subheadline.weight(.semibold))
           }

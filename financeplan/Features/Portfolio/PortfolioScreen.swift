@@ -17,24 +17,21 @@ struct PortfolioScreen: View {
   @Environment(\.modelContext) private var modelContext
   @Environment(\.scenePhase) private var scenePhase
   @Environment(PortfolioViewModel.self) private var viewModel
+  @Environment(WealthNavigation.self) private var navigation
   @Environment(GuidedStartCoordinator.self) private var guided: GuidedStartCoordinator?
   @InjectedObservable(\Container.billingManager) private var billingManager
   @Binding var pendingOpenSymbol: String?
   @Binding var pendingThesisWatchOpen: Bool
+  @Binding var options: ListOptions
 
   @Query(sort: \SDPortfolioStock.symbol) private var stocks: [SDPortfolioStock]
 
   @State private var isAddPositionPresented = false
-  @State private var isOnePagePresented = false
   @State private var isBrokerImportPresented = false
   @State private var destructiveFeedbackTrigger = 0
-  @State private var selectedTimeRange: TimeRange = .month
-  @State private var selectedAssetFilter: AssetFilter = .all
-  @State private var selectedHoldingsSort: HoldingsSort = .name
   /// Rebuilt only when its inputs change, so a quote refresh does not
   /// reset a chart selection mid-drag.
   @State private var cachedHeroModel: PortfolioHeroModel?
-  @State private var pushNavigationRoute: PushNavigationRoute?
   @State private var pushFallbackToast: ToastData?
   @State private var refreshErrorToast: ToastData?
   @State private var targetAlertStock: TargetAlertDraftStock?
@@ -70,11 +67,17 @@ struct PortfolioScreen: View {
     var id: String { rawValue }
   }
 
-  private struct PushNavigationRoute: Identifiable, Hashable {
-    let id = UUID()
-    let stockID: String
-    let symbol: String
+  /// What the user chose here. `WealthRoot` keeps it, so it outlasts a change
+  /// of segment.
+  struct ListOptions: Equatable {
+    var timeRange: TimeRange = .month
+    var assetFilter: AssetFilter = .all
+    var holdingsSort: HoldingsSort = .name
   }
+
+  private var selectedTimeRange: TimeRange { options.timeRange }
+  private var selectedAssetFilter: AssetFilter { options.assetFilter }
+  private var selectedHoldingsSort: HoldingsSort { options.holdingsSort }
 
   private struct TargetAlertDraftStock: Identifiable, Hashable {
     let id: String
@@ -319,19 +322,17 @@ struct PortfolioScreen: View {
     .onReceive(NotificationCenter.default.publisher(for: .portfolioDataDidChange)) { notification in
       Task { await viewModel.handlePortfolioDataChange(notification) }
     }
-    .onChange(of: pendingOpenSymbol) { _, _ in
+    // Initial: a push can mount this segment under an open page.
+    .onChange(of: pendingOpenSymbol, initial: true) { _, _ in
       consumePendingOpenSymbolIfNeeded()
     }
-    .onChange(of: pendingThesisWatchOpen) { _, _ in
+    .onChange(of: pendingThesisWatchOpen, initial: true) { _, _ in
       consumePendingThesisWatchOpenIfNeeded()
     }
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
         portfolioActionsMenu
       }
-    }
-    .navigationDestination(isPresented: $isOnePagePresented) {
-      PortfolioOnePageScreen(viewModel: viewModel)
     }
     .sheet(isPresented: isEditSheetPresented) {
       editSheetContent
@@ -373,9 +374,6 @@ struct PortfolioScreen: View {
       NavigationStack {
         MarketNewsScreen()
       }
-    }
-    .navigationDestination(item: $pushNavigationRoute) { route in
-      StockDetailScreen(stockId: route.stockID, initialSymbol: route.symbol)
     }
     .toastOverlay($pushFallbackToast)
     .toastOverlay($refreshErrorToast)
@@ -452,11 +450,6 @@ struct PortfolioScreen: View {
       // last-row `onAppear` sentinel in PortfolioPositionsSection relies on
       // this to fire once per page instead of once per body pass.
       LazyVStack(spacing: 16) {
-        VigilPageHeader(
-          watch: .wealth,
-          title: "Portfolio"
-        )
-
         PortfolioHeroCard(
           heroLabel: heroLabel,
           heroSubtitle: heroSubtitle,
@@ -477,7 +470,7 @@ struct PortfolioScreen: View {
           onSelectFilter: selectAssetFilter
         )
 
-        Picker("Sort", selection: $selectedHoldingsSort) {
+        Picker("Sort", selection: $options.holdingsSort) {
           ForEach(HoldingsSort.allCases) { sort in
             Text(sort.rawValue).tag(sort)
           }
@@ -653,9 +646,7 @@ struct PortfolioScreen: View {
       }
       .accessibilityIdentifier("portfolio.importFromBroker")
 
-      Button {
-        isOnePagePresented = true
-      } label: {
+      NavigationLink(value: PortfolioRootRoute.onePage) {
         Label("One-page view", systemImage: "list.bullet.rectangle")
       }
     } label: {
@@ -804,13 +795,13 @@ struct PortfolioScreen: View {
 
   private func selectTimeRange(_ range: TimeRange) {
     withAnimation(AppMotion.state) {
-      selectedTimeRange = range
+      options.timeRange = range
     }
   }
 
   private func selectAssetFilter(_ filter: AssetFilter) {
     withAnimation(AppMotion.state) {
-      selectedAssetFilter = filter
+      options.assetFilter = filter
     }
   }
 
@@ -858,12 +849,13 @@ struct PortfolioScreen: View {
 
     guard let stock = scopedStocks.first(where: { $0.symbol.uppercased() == normalizedSymbol }) else {
       Self.pushLogger.warning("push.analytics routed_failure destination=stock_detail reason=symbol_not_found symbol=\(normalizedSymbol, privacy: .public)")
+      navigation.show(.portfolio)
       showPushFallbackMessage("No holding found for \(normalizedSymbol). Open Portfolio to review positions.")
       return
     }
 
     Self.pushLogger.info("push.analytics routed_success destination=stock_detail symbol=\(stock.symbol, privacy: .public) stock_id=\(stock.id, privacy: .public)")
-    pushNavigationRoute = PushNavigationRoute(stockID: stock.id, symbol: stock.symbol)
+    navigation.open(PortfolioStockRoute(stockID: stock.id, symbol: stock.symbol))
   }
 
   private func showPushFallbackMessage(_ message: String) {

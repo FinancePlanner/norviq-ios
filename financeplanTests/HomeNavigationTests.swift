@@ -82,10 +82,14 @@ final class HomeNavigationTests: XCTestCase {
         return nil
       })
 
-    // Wealth's Planning menu opens Crypto.
-    let wealth = try code("Features/Portfolio/PortfolioRoot.swift")
-    let cryptoLink = wealth.contains("NavigationLink(value: PortfolioRootRoute.crypto)")
+    // Wealth's menu opens Crypto.
+    let wealth = try code("Features/Portfolio/WealthRoot.swift")
+    let cryptoLink = wealth.contains("to: .crypto)")
     if cryptoLink, wealth.contains("case .crypto:\n          CryptoHomeView()") { reachable.insert(.crypto) }
+    // Wealth's Markets segment opens these two.
+    let markets = try code("Features/Markets/MarketsScreen.swift")
+    if markets.contains("NavigationLink(value: AppDestination.compareCompanies)") { reachable.insert(.compareCompanies) }
+    if markets.contains("NavigationLink(value: AppDestination.retailSentiment)") { reachable.insert(.retailSentiment) }
     // Today's bell opens the inbox; its avatar opens Settings.
     let today = try code("Features/Home/DashboardRoot.swift")
     if today.contains("path.append(AppDestination.notifications)") { reachable.insert(.notifications) }
@@ -159,7 +163,7 @@ final class HomeNavigationTests: XCTestCase {
   @MainActor
   func testWealthHasNoGearAndToolsUseThePlanNames() async throws {
     await Task.yield()
-    let src = try code("Features/Portfolio/PortfolioRoot.swift")
+    let src = try code("Features/Portfolio/WealthRoot.swift")
     XCTAssertFalse(src.contains("isSettingsPresented"))
     XCTAssertFalse(src.contains("gearshape"))
     for old in ["\"Portfolio simulator\"", "\"Retire\"", "\"Terminal position sizing\""] {
@@ -180,8 +184,8 @@ final class HomeNavigationTests: XCTestCase {
     XCTAssertTrue(src.contains("title: \"Budget\","), "the page header names the screen too")
   }
 
-  /// Markets and Economy are pushed onto More's stack; a stack of their own
-  /// draws a second bar.
+  /// Markets sits in Wealth's stack and Economy is pushed onto More's; a stack
+  /// of their own draws a second bar.
   func testMarketsAndEconomyDoNotWrapAStack() async throws {
     await Task.yield()
     XCTAssertFalse(try code("Features/Markets/MarketsScreen.swift").contains("NavigationStack {"))

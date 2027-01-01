@@ -36,4 +36,47 @@ final class NavigationUITests: XCTestCase {
     XCTAssertFalse(insights.exists, "Insights opened after the paywall closed")
     XCTAssertTrue(app.tabButton(.more).isSelected, "More is no longer the selected tab")
   }
+
+  /// Markets is a segment of Wealth. Its two rows open and come back to it.
+  @MainActor
+  func testMarketsRowsOpenAndReturnToTheSegment() {
+    let app = launch(billingTier: "free")
+    app.openWealthSegment("Markets")
+    for id in ["markets.retailSentimentLink", "markets.compareCompaniesLink"] {
+      let row = app.buttons[id].firstMatch
+      XCTAssertTrue(row.waitForExistence(timeout: 10), "No \(id)")
+      row.tap()
+      XCTAssertTrue(app.wealthSegment("Markets").waitForNonExistence(timeout: 5), "\(id) opened nothing")
+      app.navigationBars.buttons.element(boundBy: 0).tap()
+      XCTAssertTrue(app.wealthSegment("Markets").waitForExistence(timeout: 5), "Did not return from \(id)")
+      XCTAssertTrue(app.wealthSegment("Markets").isSelected, "Left the Markets segment")
+    }
+  }
+
+  /// Portfolio's + stays in the bar, not in iOS's own overflow menu.
+  @MainActor
+  func testPortfolioKeepsItsAddButton() {
+    let app = launch(billingTier: "free")
+    app.openWealthSegment("Portfolio")
+    XCTAssertTrue(app.buttons["portfolio.actionsMenu"].waitForExistence(timeout: 10), "No + on Portfolio")
+    XCTAssertTrue(app.buttons["wealth.moreMenu"].exists, "No menu on Portfolio")
+    XCTAssertFalse(app.buttons["OverflowBarButtonItem"].exists, "The bar overflows")
+  }
+
+  /// The old mood link still works: it lands on Wealth's Markets segment and
+  /// closes what was open above it.
+  @MainActor
+  func testTheMoodLinkLandsOnWealthsMarkets() throws {
+    let app = launch(billingTier: "free")
+    app.openWealthSegment("Markets")
+    app.buttons["markets.compareCompaniesLink"].firstMatch.tap()
+    XCTAssertTrue(app.wealthSegment("Markets").waitForNonExistence(timeout: 5), "Compare did not open")
+    app.tapTab(.plan)
+
+    app.open(try XCTUnwrap(URL(string: "financeplan://market/mood")))
+
+    XCTAssertTrue(app.buttons["markets.compareCompaniesLink"].waitForExistence(timeout: 15), "Markets did not open")
+    XCTAssertTrue(app.tabButton(.wealth).isSelected, "Not on Wealth")
+    XCTAssertTrue(app.wealthSegment("Markets").isSelected, "Not on Markets")
+  }
 }

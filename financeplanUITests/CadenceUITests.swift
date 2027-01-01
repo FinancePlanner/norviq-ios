@@ -1,9 +1,9 @@
 import XCTest
 
 /// Cadence end to end against the test's own stub (`StubAPIServer`) on the
-/// `local` environment. With the status route stubbed, Tools lists Cadence and
-/// the list opens a stock's tab; without it the server 404s and Cadence stays
-/// hidden. Only one stub can hold the port, so these tests run serially.
+/// `local` environment. With the status route stubbed, Wealth has a Cadence
+/// segment and its list opens a stock's tab; without it the server 404s and
+/// the segment stays hidden. Only one stub can hold the port, so these tests run serially.
 final class CadenceUITests: XCTestCase {
   private static let userID = "cadence-ui-test"
   private var stubAPI: StubAPIServer?
@@ -89,28 +89,9 @@ final class CadenceUITests: XCTestCase {
   }
 
   @MainActor
-  private func openTools(_ app: XCUIApplication) {
-    let tools = element(app, "hub.row.tools")
-    // A tab tap while the first screen is still loading can be lost: tap Plan
-    // again if its Tools row never shows up.
-    for _ in 0..<2 where !tools.exists {
-      app.tapTab(.plan)
-      var swipes = 0
-      while !tools.waitForExistence(timeout: 2), swipes < 6 {
-        app.swipeUp()
-        swipes += 1
-      }
-    }
-    XCTAssertTrue(tools.exists, "No Tools row in Plan")
-    // A tap while the list is still settling from the swipe can be lost:
-    // wait until the row is hittable, and tap once more if Tools didn't open.
-    let opened = element(app, "tools.row.grow")
-    for _ in 0..<2 where !opened.exists {
-      _ = tools.waitForHittable(timeout: 5)
-      tools.tap()
-      _ = opened.waitForExistence(timeout: 8)
-    }
-    XCTAssertTrue(opened.exists, "Tools did not open")
+  private func openCadence(_ app: XCUIApplication) {
+    app.openWealthSegment("Cadence")
+    XCTAssertTrue(element(app, "cadence.zonesScreen").waitForExistence(timeout: 10), "Cadence did not open")
   }
 
   // MARK: - Tests
@@ -118,11 +99,7 @@ final class CadenceUITests: XCTestCase {
   @MainActor
   func testCadenceListOpensStockTab() throws {
     let app = try launch(cadence: true)
-    openTools(app)
-
-    let cadence = element(app, "tools.row.cadence")
-    XCTAssertTrue(cadence.waitForExistence(timeout: 10), "Tools does not list Cadence")
-    cadence.tap()
+    openCadence(app)
 
     // 4x first: the golden section sits above 2x.
     XCTAssertTrue(element(app, "cadence.section.x4").waitForExistence(timeout: 10), "No 4x section")
@@ -168,10 +145,7 @@ final class CadenceUITests: XCTestCase {
   @MainActor
   func testSharesSeveralStocks() throws {
     let app = try launch(cadence: true)
-    openTools(app)
-    let cadence = element(app, "tools.row.cadence")
-    XCTAssertTrue(cadence.waitForExistence(timeout: 10), "Tools does not list Cadence")
-    cadence.tap()
+    openCadence(app)
 
     let start = element(app, "cadence.pick.start")
     XCTAssertTrue(start.waitForExistence(timeout: 10), "No way to share several stocks")
@@ -197,37 +171,33 @@ final class CadenceUITests: XCTestCase {
     XCTAssertTrue(element(app, "cadence.pick.count").waitForExistence(timeout: 5), "The picks were lost")
   }
 
-  /// Wealth's Planning menu lists Cadence while it is on, and opens the list.
+  /// Back from a stock returns to the Cadence segment, and the segment
+  /// changes both ways.
   @MainActor
-  func testPlanningMenuOpensCadence() throws {
+  func testBackFromAStockReturnsToTheCadenceSegment() throws {
     let app = try launch(cadence: true)
-    app.tapTab(.wealth)
-    let planning = app.buttons["Open planning"].firstMatch
-    XCTAssertTrue(planning.waitForExistence(timeout: 15), "No Planning menu on Wealth")
-    _ = planning.waitForHittable(timeout: 5)
-    planning.tap()
-    let cadence = app.buttons["Cadence"].firstMatch
-    XCTAssertTrue(cadence.waitForExistence(timeout: 5), "Planning menu does not list Cadence")
-    cadence.tap()
-    XCTAssertTrue(element(app, "cadence.zonesScreen").waitForExistence(timeout: 10), "Cadence list did not open")
-    XCTAssertTrue(element(app, "cadence.row.AMZN").waitForExistence(timeout: 10), "No AMZN row")
+    openCadence(app)
+    let amzn = element(app, "cadence.row.AMZN")
+    XCTAssertTrue(amzn.waitForExistence(timeout: 10), "No AMZN row")
+    amzn.tap()
+    XCTAssertTrue(element(app, "cadence.headline").waitForExistence(timeout: 10), "AMZN did not open")
+
+    app.navigationBars.buttons.element(boundBy: 0).tap()
+    XCTAssertTrue(amzn.waitForExistence(timeout: 5), "Back did not return to Cadence")
+    XCTAssertTrue(app.wealthSegment("Cadence").isSelected, "Another segment is selected")
+
+    app.wealthSegment("Portfolio").tap()
+    XCTAssertTrue(app.buttons["portfolio.actionsMenu"].waitForExistence(timeout: 10), "Portfolio did not open")
+    XCTAssertFalse(element(app, "cadence.zonesScreen").exists, "Cadence is still on screen")
   }
 
   /// The server answers 404 on every Cadence route: the feature is off for
-  /// this account, so Tools must not list it.
+  /// this account, so Wealth has two segments.
   @MainActor
   func testCadenceHiddenWhenTheServerSaysOff() throws {
     let app = try launch(cadence: false)
-    openTools(app)
-    XCTAssertFalse(element(app, "tools.row.cadence").waitForExistence(timeout: 3), "Cadence listed while off")
-  }
-}
-
-private extension XCUIElement {
-  /// Waits until the element can take a tap (on screen and not covered).
-  func waitForHittable(timeout: TimeInterval) -> Bool {
-    let hittable = NSPredicate(format: "isHittable == true")
-    let expectation = XCTNSPredicateExpectation(predicate: hittable, object: self)
-    return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
+    app.openWealthSegment("Markets")
+    XCTAssertTrue(app.wealthSegment("Portfolio").exists)
+    XCTAssertTrue(app.wealthSegment("Cadence").waitForNonExistence(timeout: 5), "Cadence shown while off")
   }
 }

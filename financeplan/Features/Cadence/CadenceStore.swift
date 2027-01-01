@@ -46,15 +46,19 @@ final class CadenceStore {
 
   private let service: any CadenceServicing
   private let now: () -> Date
+  private let defaults: UserDefaults
+  private static let wasAvailableKey = "cadence.wasAvailable"
   private var details: [String: (value: CadenceStockDetailDTO, fetched: Date)] = [:]
   private var lists: [CadenceListScope: (value: [CadenceListItemDTO], fetched: Date)] = [:]
 
   init(
     service: any CadenceServicing = Container.shared.cadenceService(),
-    now: @escaping () -> Date = Date.init
+    now: @escaping () -> Date = Date.init,
+    defaults: UserDefaults = .standard
   ) {
     self.service = service
     self.now = now
+    self.defaults = defaults
   }
 
   private func isFresh(_ fetched: Date) -> Bool {
@@ -62,6 +66,17 @@ final class CadenceStore {
   }
 
   var isAvailable: Bool { availability == .available }
+
+  /// Whether Wealth shows its Cadence segment. Until the probe answers, or
+  /// when it fails, the last answer for this account stands, so the segment
+  /// doesn't pop in at every launch.
+  var showsSegment: Bool {
+    switch availability {
+    case .available: true
+    case .unavailable: false
+    case .unknown: defaults.bool(forKey: Self.wasAvailableKey)
+    }
+  }
 
   /// The probe in flight, shared by every caller. Unstructured on purpose: a
   /// screen that goes away cancels its own wait, not the probe others await.
@@ -91,6 +106,7 @@ final class CadenceStore {
       // previous account.
       if Task.isCancelled { return }
       availability = .available
+      defaults.set(true, forKey: Self.wasAvailableKey)
       probedAt = now()
       errorMessage = nil
     } catch {
@@ -154,6 +170,7 @@ final class CadenceStore {
   /// point hides, and the cached zones go.
   private func turnOff() {
     availability = .unavailable
+    defaults.removeObject(forKey: Self.wasAvailableKey)
     probedAt = now()
     details = [:]
     lists = [:]
@@ -165,6 +182,7 @@ final class CadenceStore {
     loadTask = nil
     loadTaskID = nil
     availability = .unknown
+    defaults.removeObject(forKey: Self.wasAvailableKey)
     probedAt = nil
     epoch += 1
     errorMessage = nil

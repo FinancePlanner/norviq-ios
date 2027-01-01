@@ -17,8 +17,6 @@ func destinationView(
   pendingSocialSection: Binding<String?>
 ) -> some View {
   switch destination {
-  case .markets:
-    MarketsScreen()
   case .economy:
     EconomyHubScreen()
   // The row opens the paywall for free users; the gate covers deep links,
@@ -59,6 +57,10 @@ func destinationView(
     TerminalPositionsScreen()
   case .crypto:
     CryptoHomeView()
+  case .compareCompanies:
+    CompareCompaniesScreen()
+  case .retailSentiment:
+    MarketSentimentScreen()
   case .notifications:
     NotificationInboxScreen()
   }
