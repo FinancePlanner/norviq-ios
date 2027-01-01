@@ -62,6 +62,15 @@ final class ManualImportViewModelTests: XCTestCase {
         XCTAssertEqual(capturedRequests.first?.category, .stock)
     }
 
+    func testPositionCountReadsRightInPortuguese() throws {
+        let path = try XCTUnwrap(Bundle.main.path(forResource: "pt-PT", ofType: "lproj"))
+        let bundle = try XCTUnwrap(Bundle(path: path))
+        let locale = Locale(identifier: "pt-PT")
+
+        XCTAssertEqual(String(localized: "\(1) positions ready", bundle: bundle, locale: locale), "1 posição pronta")
+        XCTAssertEqual(String(localized: "\(3) positions ready", bundle: bundle, locale: locale), "3 posições prontas")
+    }
+
     func testExpenseBudgetSetupViewModel_UsesInjectedServiceAndSkipsInvalidExpenses() async throws {
         let service = ExpenseBudgetSetupServiceMock()
         let vm = ExpenseBudgetSetupViewModel(expensesService: service)
