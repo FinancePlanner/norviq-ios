@@ -490,10 +490,14 @@ final class StockDetailsViewModelTests: XCTestCase {
     )
   }
 
+  /// A fixed day: on 1 January there is no return for the year yet, and near
+  /// 1 April and 1 July the start of the year is also the start of 3M or 6M.
+  private let chartDay = Date(timeIntervalSince1970: 1_795_176_000) // 2026-11-20 12:00 UTC
+
   private func makeOneYearFallbackSeries(symbol: String) -> financeplan.PriceChartSeries {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = TimeZone(secondsFromGMT: 0)!
-    let now = Date()
+    let now = chartDay
     let formatter = DateFormatter()
     formatter.calendar = calendar
     formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -1414,7 +1418,8 @@ final class StockDetailsViewModelTests: XCTestCase {
   func testLoad_DerivesPeriodReturnsFromOneYearChartWhenReturnsEndpointFails() async throws {
     let service = StockServiceMock()
     let marketDataService = MarketDataServiceMock()
-    let viewModel = StockDetailsViewModel(service: service, marketDataService: marketDataService)
+    let viewModel = StockDetailsViewModel(
+      service: service, marketDataService: marketDataService, now: { self.chartDay })
 
     service.fetchStockDetailsResult = .success(makeDetails(symbol: "AMD"))
     marketDataService.fetchPeriodReturnsResult = .failure(MockError.notConfigured)
@@ -1435,7 +1440,8 @@ final class StockDetailsViewModelTests: XCTestCase {
   func testLoad_DerivesPeriodReturnsWhenEndpointReturnsEmptyWindows() async throws {
     let service = StockServiceMock()
     let marketDataService = MarketDataServiceMock()
-    let viewModel = StockDetailsViewModel(service: service, marketDataService: marketDataService)
+    let viewModel = StockDetailsViewModel(
+      service: service, marketDataService: marketDataService, now: { self.chartDay })
 
     service.fetchStockDetailsResult = .success(makeDetails(symbol: "AMD"))
     marketDataService.fetchPeriodReturnsResult = .success(
