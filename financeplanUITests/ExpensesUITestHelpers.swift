@@ -127,8 +127,8 @@ extension XCUIApplication {
     XCTAssertLessThanOrEqual(element.frame.maxY, bars.frame.minY, "Still behind the bars", file: file, line: line)
   }
 
-  /// The button floats above the number pad from iOS 26, so it could cover the
-  /// number being typed.
+  /// The button sits just above the keys, where it could cover the number being
+  /// typed.
   func assertHideKeyboardButtonIsClear(of field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
     let button = buttons["form.hideKeyboardButton"].firstMatch
     XCTAssertTrue(button.waitForExistence(timeout: 5), "No button to hide the keyboard", file: file, line: line)

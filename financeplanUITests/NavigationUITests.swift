@@ -182,16 +182,21 @@ final class NavigationUITests: XCTestCase {
 
     let field = app.textFields["Monthly contribution"]
     XCTAssertTrue(field.waitForExistence(timeout: 10), "Grow did not open")
-    // Low on the page, so that the keyboard comes up over it and the page has
-    // to move it: that is where the floating button could cover the number.
-    app.scrollToJustAboveTheBars(field)
-    let bottomBeforeTyping = field.frame.maxY
-    field.tap()
-    let keyboard = app.keyboards.firstMatch
-    XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "No software keyboard")
-    app.assertHideKeyboardButtonIsClear(of: field)
-    XCTAssertGreaterThan(bottomBeforeTyping, keyboard.frame.minY, "The field was too high for this test")
-    XCTAssertEqual(app.buttons.matching(identifier: "form.hideKeyboardButton").count, 1)
-    app.dismissKeyboardIfPresent()
+    // Three times: a keyboard toolbar kept clear of the field twice on iOS 27,
+    // and covered it from the third time on.
+    for _ in 1...3 {
+      // Low on the page, so that the keyboard comes up over it and the page has
+      // to move it: that is where the button could cover the number.
+      app.swipeDown()
+      app.scrollToJustAboveTheBars(field)
+      let bottomBeforeTyping = field.frame.maxY
+      field.tap()
+      let keyboard = app.keyboards.firstMatch
+      XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "No software keyboard")
+      app.assertHideKeyboardButtonIsClear(of: field)
+      XCTAssertGreaterThan(bottomBeforeTyping, keyboard.frame.minY, "The field was too high for this test")
+      XCTAssertEqual(app.buttons.matching(identifier: "form.hideKeyboardButton").count, 1)
+      app.dismissKeyboardIfPresent()
+    }
   }
 }
