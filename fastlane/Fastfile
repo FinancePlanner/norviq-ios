@@ -8,6 +8,14 @@ BETA_DEV_SCHEME = "Norviqa TestFlight Dev" # Beta → facorreia.financeplan.beta
 BUNDLE_ID = "facorreia.financeplan"
 BETA_BUNDLE_ID = "facorreia.financeplan.beta"
 
+# A version in one of these states is with Apple, or approved and not out yet. deliver counts
+# WAITING_FOR_REVIEW as a version it may edit: it gives that version the new number and text, and
+# only then finds that its build cannot change.
+WITH_APPLE = %w[
+  READY_FOR_REVIEW WAITING_FOR_REVIEW IN_REVIEW ACCEPTED WAITING_FOR_EXPORT_COMPLIANCE
+  PENDING_APPLE_RELEASE PENDING_DEVELOPER_RELEASE PROCESSING_FOR_DISTRIBUTION
+].freeze
+
 platform :ios do
   desc "Run the full unit test suite"
   lane :test do
@@ -178,6 +186,8 @@ platform :ios do
   lane :metadata do |options|
     api_key = asc_api_key
     version = options[:version] || marketing_version
+    # Another version with Apple would be renamed to this one.
+    ensure_nothing_with_apple(api_key: api_key, except: version)
 
     # Log what is about to be replaced (all of it public listing text), so an
     # edit made by hand in App Store Connect can be put back.
@@ -267,6 +277,7 @@ platform :ios do
   desc "Release to the App Store (phased). Usage: fastlane release [version:1.1]"
   lane :release do |options|
     api_key = asc_api_key
+    ensure_nothing_with_apple(api_key: api_key)
     setup_ci if is_ci
     match(type: "appstore", readonly: is_ci, api_key: api_key)
     prepare_signing(bundle_id: BUNDLE_ID, config: "Release")
@@ -302,6 +313,7 @@ platform :ios do
   desc "Hotfix release: no phased rollout"
   lane :hotfix do |options|
     api_key = asc_api_key
+    ensure_nothing_with_apple(api_key: api_key)
     setup_ci if is_ci
     match(type: "appstore", readonly: is_ci, api_key: api_key)
     prepare_signing(bundle_id: BUNDLE_ID, config: "Release")
@@ -340,6 +352,25 @@ platform :ios do
     version = project.scan(/MARKETING_VERSION = ([\d.]+);/).flatten.max_by { |v| Gem::Version.new(v) }
     UI.user_error!("No marketing version found") unless version
     version
+  end
+
+  # Stops a store lane before anything is built or changed while a version is still with Apple.
+  # `except` names a version that may be: the metadata lane edits that one's own text.
+  private_lane :ensure_nothing_with_apple do |options|
+    Spaceship::ConnectAPI.token = Spaceship::ConnectAPI::Token.from(hash: options[:api_key])
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    UI.user_error!("Could not find #{BUNDLE_ID} on App Store Connect") unless app
+
+    filter = { platform: Spaceship::ConnectAPI::Platform::IOS, appVersionState: WITH_APPLE.join(",") }
+    busy = app.get_app_store_versions(filter: filter).reject { |version| version.version_string == options[:except] }.map do |version|
+      "Version #{version.version_string} is #{version.app_version_state}"
+    end
+    next UI.success("No version is with Apple") if busy.empty?
+
+    UI.user_error!(
+      "#{busy.join("; ")}. Nothing was built or changed. Wait until it is on the App Store, " \
+      "or remove it from review in App Store Connect, then run this again."
+    )
   end
 
   private_lane :asc_api_key do
