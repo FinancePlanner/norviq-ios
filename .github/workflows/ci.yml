@@ -333,6 +333,7 @@ jobs:
             -only-testing:financeplanUITests/ExpensesSmokeTests/testSpendingLogEditsAndDeletesAnExpense \
             -only-testing:financeplanUITests/ExpensesSmokeTests/testAFreeAccountCanOpenTheReceiptScanner \
             -only-testing:financeplanUITests/ExpensesSmokeTests/testAMonthWithoutABudgetOffersToSetOne \
+            -only-testing:financeplanUITests/ExpensesSmokeTests/testAPlannedItemCanBeDeletedFromItsForm \
             -only-testing:financeplanUITests/ExpensesSmokeTests/testSaveStaysAboveTheNumberPadInRecordSpend \
             -parallel-testing-enabled NO \
             -quiet

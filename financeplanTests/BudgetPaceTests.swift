@@ -22,6 +22,12 @@ struct BudgetPaceTests {
 
   private let normal = BudgetStanding(budget: 2000, planned: 0, spent: 706)
 
+  @Test("A phone set to another calendar still counts Gregorian days")
+  func gregorian() {
+    // Not only the identifier: the test phone's own calendar is Gregorian too.
+    #expect(BudgetPace.calendar == Calendar(identifier: .gregorian))
+  }
+
   @Test("Mid-month counts today among the days left")
   func midMonth() {
     let pace = pace(month: "2026-12-01", today: "2026-12-12")

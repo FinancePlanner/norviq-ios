@@ -56,7 +56,23 @@ struct SpendingFilterTests {
     #expect(names.key(for: spend("Cinema")) != names.key(for: spend("Rent", nil, .fundamentals)))
   }
 
-  @Test("Another month keeps the category only when it has it")
+  @Test("Another month starts without the search, and keeps a category it has")
+  func anotherMonthClearsTheSearch() {
+    var filter = SpendingFilter(search: "xyz", categoryKey: "food")
+    filter.startMonth(with: [spend("Lidl", "food")], names: names)
+    #expect(filter == SpendingFilter(search: "", categoryKey: "food"))
+    filter.startMonth(with: [spend("Metro", "bus")], names: names)
+    #expect(filter == SpendingFilter())
+  }
+
+  @Test("A deleted category no longer filters")
+  func deletedCategory() {
+    var filter = SpendingFilter(categoryKey: "food")
+    filter.keepCategory(presentIn: [spend("Lidl", "food")], names: SpendingCategoryNames([]))
+    #expect(filter.categoryKey == nil)
+  }
+
+  @Test("A change in the month keeps the category only when it has it")
   func anotherMonth() {
     var filter = SpendingFilter(search: "li", categoryKey: "food")
     filter.keepCategory(presentIn: [spend("Lidl", "food")], names: names)

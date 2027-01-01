@@ -85,7 +85,7 @@ struct BudgetHero: View {
   }
 
   private var spentText: some View {
-    Text("\("\(standing.spentPercent ?? 0)%") of \(money(standing.budget)) spent")
+    Text("\("\(Self.spentPercent(standing))%") of \(money(standing.budget)) spent")
   }
 
   @ViewBuilder private var dayText: some View {
@@ -130,6 +130,11 @@ struct BudgetHero: View {
 
   private func money(_ value: Double) -> String {
     MoneyFormatter.string(value, currencyCode: currencyCode)
+  }
+
+  /// Refunds can be more than the spending; nothing of the budget is spent then.
+  static func spentPercent(_ standing: BudgetStanding) -> Int {
+    max(0, standing.spentPercent ?? 0)
   }
 
   static func label(_ standing: BudgetStanding, when: BudgetPace.When, monthName: String) -> String {

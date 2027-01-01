@@ -11,7 +11,10 @@ nonisolated struct BudgetPace: Equatable, Sendable {
   /// Today counts as one of them.
   let daysLeft: Int?
 
-  init(monthStart: Date, today: Date, calendar: Calendar) {
+  /// Budget months are Gregorian, whatever calendar the phone shows.
+  static let calendar = Calendar(identifier: .gregorian)
+
+  init(monthStart: Date, today: Date, calendar: Calendar = Self.calendar) {
     daysInMonth = calendar.range(of: .day, in: .month, for: monthStart)?.count ?? 30
     if calendar.isDate(monthStart, equalTo: today, toGranularity: .month) {
       let day = calendar.component(.day, from: today)

@@ -12025,6 +12025,22 @@
         }
       }
     },
+    "Delete planned item" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete planned item"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apagar item planeado"
+          }
+        }
+      }
+    },
     "Delete planned item?" : {
       "localizations" : {
         "en" : {

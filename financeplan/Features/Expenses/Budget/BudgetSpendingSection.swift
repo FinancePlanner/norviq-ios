@@ -51,20 +51,25 @@ struct BudgetSpendingSection: View {
             detail: Self.detail(
               activity, category: names.title(for: activity), currencyCode: viewModel.currencyCode(for: activity)),
             onEdit: { activityToEdit = activity },
-            onDelete: { activityToDelete = activity }
+            onDelete: { activityToDelete = activity },
+            verticalPadding: 8
           )
-          .padding(.vertical, 8)
-          .frame(minHeight: 54)
           Divider()
         }
       }
     }
     .modifier(ExpenseEditing(
       viewModel: viewModel, activityToEdit: $activityToEdit, activityToDelete: $activityToDelete))
-    // Another month, or the last expense of a category deleted.
-    .onChange(of: month) { _, month in
-      filter.keepCategory(presentIn: month, names: names)
+    .onChange(of: viewModel.selectedMonthStart) {
+      filter.startMonth(with: viewModel.selectedMonthActivities, names: self.names)
     }
+    // The last expense of the category, or the category itself, deleted.
+    .onChange(of: month) { keepCategory() }
+    .onChange(of: viewModel.categories) { keepCategory() }
+  }
+
+  private func keepCategory() {
+    filter.keepCategory(presentIn: viewModel.selectedMonthActivities, names: names)
   }
 
   private var searchField: some View {

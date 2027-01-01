@@ -42,8 +42,13 @@ struct SpendingFilter: Equatable {
       || names.title(for: activity).localizedStandardContains(text)
   }
 
-  /// For a change of month: a category the new month does not have would hide
-  /// all of its spending.
+  /// For another month: what was typed for the last one could hide all of its spending.
+  mutating func startMonth(with activities: [BudgetActivity], names: SpendingCategoryNames) {
+    search = ""
+    keepCategory(presentIn: activities, names: names)
+  }
+
+  /// A category the month does not have, or no longer has, would hide all of its spending.
   mutating func keepCategory(presentIn activities: [BudgetActivity], names: SpendingCategoryNames) {
     guard let categoryKey else { return }
     if !activities.contains(where: { names.key(for: $0) == categoryKey }) { self.categoryKey = nil }

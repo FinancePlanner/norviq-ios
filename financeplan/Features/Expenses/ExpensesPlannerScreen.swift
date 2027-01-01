@@ -80,7 +80,7 @@ struct ExpensesPlannerScreen: View {
                 .padding(.leading, -14)
                 BudgetHero(
                   standing: viewModel.selectedMonthStanding,
-                  pace: BudgetPace(monthStart: viewModel.selectedMonthStart, today: .now, calendar: .current),
+                  pace: BudgetPace(monthStart: viewModel.selectedMonthStart, today: .now),
                   monthName: viewModel.selectedMonthStart.formatted(.dateTime.month(.wide)),
                   partnerPart: viewModel.selectedMonthPartnerPart,
                   partnerName: viewModel.partnerDisplayName == "Partner"
@@ -340,6 +340,9 @@ struct ExpensesPlannerScreen: View {
     ) { updatedDraft in
       didSavePresentedPlanItemDraft = true
       viewModel.addOrUpdatePlanItem(updatedDraft)
+    } onDelete: { itemID in
+      destructiveFeedbackTrigger += 1
+      viewModel.removePlanItem(itemID)
     }
   }
 
@@ -872,6 +875,9 @@ private struct PlanItemEditorSheet: View {
   let itemID: UUID?
   let placeholderItemID: UUID?
   let onSave: (BudgetPlanItemDraft) -> Void
+  /// Called after the person has confirmed.
+  let onDelete: (UUID) -> Void
+  @State private var isConfirmingDelete = false
 
   private var filteredCategories: [ExpenseCategoryResponse] {
     availableCategories.filter { $0.pillar == nil || $0.pillar == pillar }
@@ -882,7 +888,8 @@ private struct PlanItemEditorSheet: View {
     availablePillars: [BudgetPillar],
     availableCategories: [ExpenseCategoryResponse] = [],
     currencyCode: String?,
-    onSave: @escaping (BudgetPlanItemDraft) -> Void
+    onSave: @escaping (BudgetPlanItemDraft) -> Void,
+    onDelete: @escaping (UUID) -> Void
   ) {
     _title = State(initialValue: draft.title)
     _plannedAmount = State(
@@ -902,6 +909,7 @@ private struct PlanItemEditorSheet: View {
       : BudgetPillar.sortedForDisplay(availablePillars)
     self.availableCategories = availableCategories
     self.onSave = onSave
+    self.onDelete = onDelete
   }
 
   var body: some View {
@@ -989,6 +997,8 @@ private struct PlanItemEditorSheet: View {
             )
           }
 
+          if let itemID { deleteButton(itemID) }
+
           Spacer(minLength: 80)
         }
         .padding(.horizontal, 20)
@@ -1026,6 +1036,25 @@ private struct PlanItemEditorSheet: View {
     .presentationDragIndicator(.visible)
     .appSensoryFeedback(success: successFeedbackTrigger)
     .onChange(of: pillar) { _, _ in categoryId = nil }
+  }
+
+  private func deleteButton(_ itemID: UUID) -> some View {
+    Button(role: .destructive) { isConfirmingDelete = true } label: {
+      Text("Delete planned item")
+        .typography(.small, weight: .semibold)
+        .foregroundStyle(AppTheme.Colors.danger)
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("expenses.planItemDeleteButton")
+    // On the button, because iOS 26 shows the dialog as a bubble pointing at its view.
+    .confirmationDialog("Delete planned item?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
+      Button("Delete", role: .destructive) {
+        onDelete(itemID)
+        dismiss()
+      }
+    }
   }
 }
 

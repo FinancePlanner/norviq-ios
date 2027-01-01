@@ -11,6 +11,8 @@ struct ExpenseRow: View {
   let onEdit: () -> Void
   /// Called after the person has confirmed.
   let onDelete: () -> Void
+  /// Part of the tap area. A `List` has its own.
+  var verticalPadding: CGFloat = 0
 
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   @State private var isConfirmingDelete = false
@@ -40,6 +42,8 @@ struct ExpenseRow: View {
           .foregroundStyle(AppTheme.Colors.secondaryText)
       }
       .multilineTextAlignment(.leading)
+      .padding(.vertical, verticalPadding)
+      .frame(minHeight: 44)
       .contentShape(.rect)
     }
     .buttonStyle(.plain)

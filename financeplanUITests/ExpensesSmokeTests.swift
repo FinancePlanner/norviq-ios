@@ -98,7 +98,7 @@ final class ExpensesSmokeTests: XCTestCase {
   /// What the planner needs to load, with two expenses in this month's budget.
   private static var plannerRoutes: [String: Data] { plannerRoutes(budget: 3000) }
 
-  private static func plannerRoutes(budget: Int) -> [String: Data] {
+  private static func plannerRoutes(budget: Int, items: String = "[]") -> [String: Data] {
     let day = Date.now.formatted(.iso8601.year().month().day())
     let month = day.prefix(7) + "-01"
     return [
@@ -106,7 +106,7 @@ final class ExpensesSmokeTests: XCTestCase {
       [{"id":"6CC8C5FE-39A5-4E53-94B4-4BE6A7A66A7D","month_start":"\(month)","net_salary":\(budget),\
       "target_shares":{"fundamentals":0.5,"futureYou":0.2,"fun":0.3},"currency_code":"EUR"}]
       """,
-      "/v1/budget/items": "[]",
+      "/v1/budget/items": items,
       "/v1/expenses": """
       [{"id":"0E0C6B1B-3C52-4E8C-A9A9-0B8F9C6F3D11","title":"Lunch","amount":12.5,"pillar":"fun",\
       "occurred_on":"\(day)","split_mode":"personal","user_share_percent":100,"notes":"With the team"},\
@@ -269,10 +269,22 @@ final class ExpensesSmokeTests: XCTestCase {
     // A loaded Mac can drop the tap on the tab, so it gets a second one.
     if !setButton.waitForExistence(timeout: 15) { app.tapTab(.money) }
     XCTAssertTrue(setButton.waitForExistence(timeout: 15), "Budget does not offer to set a budget")
+    let expense = logRow("Lunch", in: app)
+    XCTAssertTrue(expense.waitForExistence(timeout: 5), "Budget does not list the month's spending")
+    XCTAssertGreaterThanOrEqual(expense.frame.height, 44, "An expense is too small to tap")
     setButton.tap()
     XCTAssertTrue(
       app.textFields["expenses.salaryAmountField"].waitForExistence(timeout: 10), "The budget form did not open")
     app.buttons["Cancel"].firstMatch.tap()
+
+    // Budget has no swipe, so a long press is the way to delete an expense here.
+    expense.press(forDuration: 1.2)
+    let delete = app.buttons["Delete"].firstMatch
+    XCTAssertTrue(delete.waitForExistence(timeout: 5), "A long press on an expense does not offer Delete")
+    delete.tap()
+    XCTAssertTrue(app.staticTexts["Delete expense?"].waitForExistence(timeout: 5), "Delete did not ask first")
+    app.buttons["Delete"].firstMatch.tap()
+    XCTAssertTrue(expense.waitForNonExistence(timeout: 10), "The deleted expense is still on Budget")
 
     let addButton = app.buttons["expenses.addPlanItemButton"]
     XCTAssertTrue(addButton.waitForExistence(timeout: 10), "An empty plan has no Add button")
@@ -284,6 +296,47 @@ final class ExpensesSmokeTests: XCTestCase {
     addButton.tap()
     XCTAssertTrue(
       app.textFields["expenses.planItemAmountField"].waitForExistence(timeout: 10), "The plan item form did not open")
+  }
+
+  /// A tap on a planned item opens its form, which also deletes it.
+  @MainActor
+  func testAPlannedItemCanBeDeletedFromItsForm() throws {
+    let item = """
+      [{"id":"A1C8C5FE-39A5-4E53-94B4-4BE6A7A66A01","snapshot_id":"6CC8C5FE-39A5-4E53-94B4-4BE6A7A66A7D",\
+      "title":"Groceries","planned_amount":320,"pillar":"fundamentals","split_mode":"personal","user_share_percent":100,\
+      "target_type":"fixed","allocation_kind":"expense","reallocation_eligible":true}]
+      """
+    let stub = try StubAPIServer(routes: Self.plannerRoutes(budget: 3000, items: item))
+    stubAPI = stub
+    try stub.start()
+    let app = XCUIApplication()
+    app.launchAuthenticatedWithExpenses(userID: "ui-test-delete-plan-item", billingTier: "free")
+    app.tapTab(.money)
+    let row = app.buttons["expenses.planRow"]
+    // A loaded Mac can drop the tap on the tab, so it gets a second one.
+    if !row.waitForExistence(timeout: 15) { app.tapTab(.money) }
+    XCTAssertTrue(row.waitForExistence(timeout: 15), "The plan does not list its item")
+    var swipes = 0
+    while !row.isHittable, swipes < 6 {
+      app.swipeUp()
+      swipes += 1
+    }
+    row.tap()
+
+    let delete = app.buttons["expenses.planItemDeleteButton"]
+    XCTAssertTrue(delete.waitForExistence(timeout: 10), "The form of a planned item does not offer to delete it")
+    swipes = 0
+    while !delete.isHittable, swipes < 6 {
+      app.swipeUp()
+      swipes += 1
+    }
+    delete.tap()
+    XCTAssertTrue(app.staticTexts["Delete planned item?"].waitForExistence(timeout: 5), "Delete did not ask first")
+    XCTAssertTrue(delete.exists, "The form closed before the confirmation")
+    app.buttons.matching(NSPredicate(format: "label == 'Delete'")).firstMatch.tap()
+
+    XCTAssertTrue(delete.waitForNonExistence(timeout: 10), "The form did not close")
+    XCTAssertTrue(row.waitForNonExistence(timeout: 10), "The deleted item is still in the plan")
   }
 
   /// The number pad has no return key: with Save behind it, as on iOS 27, the

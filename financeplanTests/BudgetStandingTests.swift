@@ -82,6 +82,12 @@ struct BudgetStandingTests {
     let personal = viewModel(.personal)
     #expect(personal.selectedMonthStanding.spent == 985.5)
     #expect(personal.selectedMonthPartnerPart == nil)
+
+    let refund = BudgetPlannerViewModel(monthlySnapshots: [], activities: [
+      BudgetActivity(
+        title: "Refund", amount: -10, pillar: .fundamentals, occurredOn: .now, splitMode: .shared, userSharePercent: 50)
+    ])
+    #expect(refund.selectedMonthPartnerPart == nil, "A partner does not pay a negative amount")
   }
 
   @Test("The arrows step to the month before and the month after")

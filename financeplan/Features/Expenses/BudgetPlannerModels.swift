@@ -517,11 +517,4 @@ extension BudgetActivity {
 
 extension BudgetPlanItem {
   var myPlannedAmount: Double { splitMode.myPart(of: plannedAmount, percent: userSharePercent) }
-
-  /// An expense belongs to the item it is linked to, or without a link to one
-  /// of the same pillar and name.
-  func covers(_ activity: BudgetActivity) -> Bool {
-    if let linkedPlanItemID = activity.linkedPlanItemID { return linkedPlanItemID == id }
-    return activity.pillar == pillar && activity.title.normalizedBudgetKey == title.normalizedBudgetKey
-  }
 }

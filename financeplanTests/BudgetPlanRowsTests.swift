@@ -63,8 +63,39 @@ struct BudgetPlanRowsTests {
 
     let result = rows([rent, groceries, twin], activities)
     #expect(result.first?.spent == 352.5 && result.first?.planned == 350)
-    #expect(result.map(\.spent).reduce(0, +) == viewModel.selectedMonthStanding.spent)
-    #expect(result.map(\.spent).reduce(0, +) == 390.5)
+    let total = result.map(\.spent).reduce(0, +)
+    #expect(abs(total - viewModel.selectedMonthStanding.spent) < 0.001)
+    #expect(abs(total - 390.5) < 0.001)
+  }
+
+  @Test("An item's category takes its spending, as in the server's alerts")
+  func category() {
+    let food = BudgetPlanItem(title: "Food at home", plannedAmount: 320, pillar: .fun, categoryId: "food")
+    let coffee = BudgetPlanItem(title: "Espresso", plannedAmount: 10, pillar: .fundamentals)
+    let result = rows(
+      [food, coffee],
+      [spend("Lidl", 96, category: "food"), spend("Espresso", 1, category: "coffee"), spend("Food at home", 5)])
+    // A category comes before a name: the espresso has one that no item has.
+    #expect(result.map(\.title) == ["Food at home", "Espresso", "Coffee", BudgetPillar.fundamentals.title])
+    #expect(result.map(\.spent) == [96, 0, 1, 5])
+  }
+
+  @Test("Items with the same category share its spending by what they plan")
+  func sharedCategory() {
+    func item(_ title: String, _ planned: Double) -> BudgetPlanItem {
+      BudgetPlanItem(title: title, plannedAmount: planned, pillar: .fundamentals, categoryId: "food")
+    }
+    let spending = [spend("Lidl", 100, category: "food")]
+    #expect(rows([item("Market", 300), item("Bakery", 100)], spending).map(\.spent) == [75, 25])
+    #expect(rows([item("Market", 0), item("Bakery", 0)], spending).map(\.spent) == [50, 50])
+  }
+
+  @Test("An item with linked expenses counts only those, as on the server")
+  func linkedAndCategory() {
+    let food = BudgetPlanItem(title: "Food", plannedAmount: 320, pillar: .fundamentals, categoryId: "coffee")
+    let result = rows([food], [spend("Lidl", 30, on: food), spend("Latte", 3, category: "coffee")])
+    #expect(result.map(\.spent) == [30, 3])
+    #expect(result.map(\.planned) == [320, nil])
   }
 
   @Test("An empty plan has no planned rows")

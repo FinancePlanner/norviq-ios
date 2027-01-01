@@ -510,10 +510,10 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
     )
   }
 
-  /// The partner's part of the month's spending, nil when there is none.
+  /// The partner's part of the month's spending, nil when there is none to pay.
   var selectedMonthPartnerPart: Double? {
     let part = selectedMonthPartnerActualTotal
-    return part == 0 ? nil : part
+    return part > 0 ? part : nil
   }
 
   var selectedMonthLeftAfterSpending: Double {
@@ -965,13 +965,6 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
     let month = monthStart ?? selectedMonthStart
     guard let snapshot = snapshot(for: month) else { return [] }
     return snapshot.items.filter { $0.pillar == pillar }
-  }
-
-  func actualAmount(for item: BudgetPlanItem, monthStart: Date? = nil) -> Double {
-    let month = monthStart ?? selectedMonthStart
-    return activitiesForMonth(month)
-      .filter(item.covers)
-      .reduce(0) { $0 + $1.amount }
   }
 
   func actualTotal(for pillar: BudgetPillar, monthStart: Date) -> Double {

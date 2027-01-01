@@ -18,4 +18,10 @@ struct BudgetHeroTests {
     #expect(label(0, 706, .current) == "Spent this month")
     #expect(label(0, 706, .past) == "Spent in November")
   }
+
+  @Test("Refunds above the spending are not a negative percentage")
+  func refunds() {
+    #expect(BudgetHero.spentPercent(BudgetStanding(budget: 2000, planned: 0, spent: 706)) == 35)
+    #expect(BudgetHero.spentPercent(BudgetStanding(budget: 2000, planned: 0, spent: -60)) == 0)
+  }
 }

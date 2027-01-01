@@ -25,7 +25,7 @@ final class BudgetStringsTests: XCTestCase {
       // The menu, and texts the scanner does not recognise.
       "Scan receipt", "Scan several receipts", "Plan a purchase", "Recurring", "Plan next month",
       "Adjust monthly budget", "Adjust pillar targets", "Add pillar", "Household partner", "Alert settings",
-      "Import spreadsheet", "Delete this month plan", "Your partner", "Search spending", "Monthly", "Weekly", "Paid"
+      "Import spreadsheet", "Delete this month plan", "Delete planned item", "Your partner", "Search spending", "Monthly", "Weekly", "Paid"
     ]
     for file in files {
       keys.formUnion(CadenceStringsTests.literals(in: try String(contentsOf: file, encoding: .utf8)))
