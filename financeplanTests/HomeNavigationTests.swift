@@ -177,7 +177,7 @@ final class HomeNavigationTests: XCTestCase {
     XCTAssertFalse(src.contains("isSettingsPresented"))
     XCTAssertFalse(src.contains("gearshape"))
     XCTAssertTrue(src.contains(".vigilNavigationTitle(\"Budget\")"))
-    XCTAssertTrue(src.contains("title: \"Budget\","), "the page header names the screen too")
+    XCTAssertTrue(src.contains("VigilPageHeader(watch: .spending, title: \"Budget\")"), "the page header names the screen too")
   }
 
   /// Markets and Economy are pushed onto More's stack; a stack of their own

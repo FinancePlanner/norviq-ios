@@ -387,11 +387,6 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
     return MoneyFormatter.resolvedCode(budget?.currencyCode) ?? budgetCurrencyCode
   }
 
-  /// The command deck lists the month on screen, not every expense ever.
-  var commandDeckActivities: [BudgetActivity] {
-    selectedMonthActivities
-  }
-
   var selectedMonthActivities: [BudgetActivity] {
     activitiesForMonth(selectedMonthStart)
       .sorted { $0.occurredOn > $1.occurredOn }
