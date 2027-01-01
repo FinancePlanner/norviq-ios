@@ -148,6 +148,8 @@ final class BillingPurchaseTests: XCTestCase {
   private var now = Date()
 
   override func setUp() async throws {
+    // All test objects are made at the start of the run, minutes before the last test on a slow machine.
+    now = Date()
     // These purchases are not to be counted.
     PostHogSDK.shared.close()
     // The app that hosts the tests finds nobody signed in at its launch, and clears what is stored

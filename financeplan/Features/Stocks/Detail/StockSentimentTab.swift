@@ -33,14 +33,14 @@ struct StockSentimentTab: View {
                         }
                     }
                 }
-                Text("Sentiment describes what retail investors are posting, not whether they are right. Not investment advice.")
+                Text("Sentiment describes the tone of news headlines, not whether they are right. Not investment advice.")
                     .font(.caption2)
                     .foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 ResearchPlaceholderCard(
                     title: "No sentiment yet",
-                    bodyText: "We don't have retail posts for \(symbol) yet. Coverage grows as more people hold or watch it."
+                    bodyText: "We don't have headlines for \(symbol) yet. Coverage grows as more people hold or watch it."
                 )
             }
         }
@@ -77,7 +77,7 @@ private struct DailySentimentCard: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Retail chatter")
+                    Text("News sentiment")
                         .font(.subheadline.weight(.semibold))
                     if let sourceText {
                         Text(sourceText)
@@ -145,7 +145,7 @@ private struct SentimentAggregateHeader: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(symbol)
                     .font(.headline)
-                Text("\(aggregate.postCount) notable posts")
+                Text(RetailSentimentDisplay.postLabel(aggregate.postCount))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
