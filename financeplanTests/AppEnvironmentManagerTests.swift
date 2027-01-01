@@ -113,6 +113,60 @@ final class AppEnvironmentManagerTests: XCTestCase {
     XCTAssertEqual(manager.current, AppEnvironments.production)
   }
 
+  /// The scheme's launch settings reach the tests too, and they name production.
+  func testUnitTestsNeverUseProduction() async {
+    await Task.yield()
+    let manager = AppEnvironmentManager(
+      environmentVariables: [
+        "XCTestConfigurationFilePath": "/tmp/x.xctestconfiguration",
+        "NORVIQ_ENVIRONMENT": "production"
+      ],
+      arguments: [],
+      infoDictionary: ["NorviqAPIEnvironment": "production"],
+      defaults: defaults,
+      schemeEnvironmentValue: "production",
+      isDebugBuild: true
+    )
+
+    XCTAssertEqual(manager.current, AppEnvironments.local)
+  }
+
+  func testThisTestRunDoesNotUseProduction() async {
+    await Task.yield()
+    XCTAssertEqual(AppEnvironmentManager().current, AppEnvironments.local)
+  }
+
+  func testUITestsUseLocalUnlessTheyNameAServer() async {
+    await Task.yield()
+    func environment(_ variables: [String: String]) -> AppEnvironment {
+      AppEnvironmentManager(
+        environmentVariables: variables,
+        arguments: ["financeplan", "-ui_test_skip_splash"],
+        infoDictionary: ["NorviqAPIEnvironment": "production"],
+        defaults: defaults,
+        schemeEnvironmentValue: nil,
+        isDebugBuild: true
+      ).current
+    }
+
+    XCTAssertEqual(environment([:]), AppEnvironments.local)
+    XCTAssertEqual(environment(["NORVIQ_ENVIRONMENT": "production"]), AppEnvironments.production)
+  }
+
+  func testTestSettingsCannotMoveAReleaseBuild() async {
+    await Task.yield()
+    let manager = AppEnvironmentManager(
+      environmentVariables: ["XCTestConfigurationFilePath": "/tmp/x.xctestconfiguration"],
+      arguments: ["financeplan", "-ui_test_skip_splash"],
+      infoDictionary: ["NorviqAPIEnvironment": "production"],
+      defaults: defaults,
+      schemeEnvironmentValue: nil,
+      isDebugBuild: false
+    )
+
+    XCTAssertEqual(manager.current, AppEnvironments.production)
+  }
+
   func testAllowedEnvironmentsReturnsAllCasesWhenLocal() async {
     await Task.yield()
     let manager = AppEnvironmentManager(
