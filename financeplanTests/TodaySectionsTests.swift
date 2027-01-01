@@ -171,7 +171,14 @@ final class TodaySectionsTests: XCTestCase {
       spent: 1587, planned: 2000, remaining: 413, daysLeft: 11, currency: "EUR")
     XCTAssertEqual(TodayThisMonthSection.spentOfText(spending, locale: locale), "€1,587.00 of €2,000.00")
     XCTAssertEqual(TodayThisMonthSection.leftText(spending, locale: locale), "€413.00 left")
-    XCTAssertEqual(TodayThisMonthSection.paceText(spending, locale: locale), "11 days · €37.55/day")
+    XCTAssertEqual(TodayThisMonthSection.paceText(spending, locale: locale), "11 days · €37.54/day")
+  }
+
+  /// As on Budget: the last day has no "per day".
+  func testThisMonthLastDayHasNoPace() {
+    let spending = TodayThisMonthSpending(
+      spent: 1587, planned: 2000, remaining: 413, daysLeft: 1, currency: "EUR")
+    XCTAssertEqual(TodayThisMonthSection.paceText(spending, locale: locale), "1 day")
   }
 
   func testThisMonthOverBudgetHasNoPace() {

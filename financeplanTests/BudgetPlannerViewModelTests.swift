@@ -110,7 +110,9 @@ final class BudgetPlannerViewModelTests: XCTestCase {
 
     await MainActor.run {
       XCTAssertTrue(didSave)
-      XCTAssertEqual(viewModel.actualAmount(for: rent), 980, accuracy: 0.001)
+      let rows = BudgetPlanRow.rows(
+        items: [rent], activities: viewModel.selectedMonthActivities, names: SpendingCategoryNames([]))
+      XCTAssertEqual(rows.first { $0.itemID == rent.id }?.spent ?? 0, 980, accuracy: 0.001)
       XCTAssertEqual(viewModel.selectedMonthActualTotal, 980, accuracy: 0.001)
       XCTAssertEqual(viewModel.selectedMonthLeftAfterSpending, 2020, accuracy: 0.001)
     }
@@ -1247,7 +1249,7 @@ final class BudgetPlannerViewModelTests: XCTestCase {
       XCTAssertEqual(viewModel.selectedMonthActualTotal, 1200, accuracy: 0.001)
       XCTAssertEqual(viewModel.selectedMonthMyActualTotal, 720, accuracy: 0.001)
       XCTAssertEqual(viewModel.selectedMonthPartnerActualTotal, 480, accuracy: 0.001)
-      XCTAssertEqual(viewModel.selectedMonthLeftAfterSpending, 1800, accuracy: 0.001)
+      XCTAssertEqual(viewModel.selectedMonthLeftAfterSpending, 2280, accuracy: 0.001)
     }
   }
 

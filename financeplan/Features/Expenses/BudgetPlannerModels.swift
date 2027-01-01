@@ -286,8 +286,9 @@ struct BudgetMonthSummary: Identifiable {
     self.currencyCode = currencyCode
   }
 
+  /// Counts the user's share of shared amounts, as Budget and Today do.
   var standing: BudgetStanding {
-    BudgetStanding(budget: salary, planned: planned, spent: actual)
+    BudgetStanding(budget: salary, planned: myPlanned, spent: myActual)
   }
 
   /// The partner has a part in this month's plan or spending.
@@ -498,4 +499,22 @@ extension BudgetPillar {
   static var defaultShares: [BudgetPillar: Double] {
     Dictionary(uniqueKeysWithValues: BudgetPillar.standardPillars.map { ($0, $0.defaultTargetShare) })
   }
+}
+
+extension ExpenseSplitMode {
+  /// The user's part of an amount: all of a personal one.
+  func myPart(of amount: Double, percent: Double) -> Double {
+    switch self {
+    case .personal: amount
+    case .shared: amount * (percent / 100)
+    }
+  }
+}
+
+extension BudgetActivity {
+  var myAmount: Double { splitMode.myPart(of: amount, percent: userSharePercent) }
+}
+
+extension BudgetPlanItem {
+  var myPlannedAmount: Double { splitMode.myPart(of: plannedAmount, percent: userSharePercent) }
 }

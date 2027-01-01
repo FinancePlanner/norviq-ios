@@ -147,16 +147,15 @@ struct TodayThisMonthSection: View {
       MoneyFormatter.string(spending.remaining, currencyCode: spending.currency, locale: locale))
   }
 
-  /// "11 days · €37.55/day"; no per-day figure once the budget is spent.
+  /// "11 days · €37.54/day"; the same per-day figure as on Budget, or none.
   static func paceText(_ spending: TodayThisMonthSpending, locale: Locale) -> String {
     let days =
       spending.daysLeft == 1
       ? TodayCopy.string("1 day", locale: locale)
       : TodayCopy.string("%lld days", locale: locale, spending.daysLeft)
-    guard spending.remaining > 0, spending.daysLeft > 0 else { return days }
-    let perDay = MoneyFormatter.string(
-      spending.remaining / Double(spending.daysLeft), currencyCode: spending.currency, locale: locale)
-    return days + " · " + TodayCopy.string("%@/day", locale: locale, perDay)
+    guard let perDay = BudgetPace.perDay(left: spending.remaining, daysLeft: spending.daysLeft) else { return days }
+    let amount = MoneyFormatter.string(perDay, currencyCode: spending.currency, locale: locale)
+    return days + " · " + TodayCopy.string("%@/day", locale: locale, amount)
   }
 
   static func goalsText(_ goals: TodayThisMonthGoals?, locale: Locale) -> String {

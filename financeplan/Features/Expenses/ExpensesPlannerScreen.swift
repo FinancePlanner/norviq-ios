@@ -68,127 +68,38 @@ struct ExpensesPlannerScreen: View {
           .guidedTarget(.budgetSalary, in: .expenses)
         } else {
           ScrollView {
-            VStack(spacing: 24) {
-              VigilPageHeader(
-                watch: .spending,
-                title: "Budget",
-                subtitle: LocalizedStringKey(viewModel.selectedMonthDisplayTitle)
-              )
+            VStack(spacing: 28) {
+              VStack(alignment: .leading, spacing: 12) {
+                VigilPageHeader(watch: .spending, title: "Budget")
+                BudgetMonthSwitcher(
+                  selectedMonth: selectedMonthBinding,
+                  earlierMonth: viewModel.earlierMonth,
+                  laterMonth: viewModel.laterMonth
+                )
+                // The arrow's tap area is wider than the arrow, which lines up with the text.
+                .padding(.leading, -14)
+                BudgetHero(
+                  standing: viewModel.selectedMonthStanding,
+                  pace: BudgetPace(monthStart: viewModel.selectedMonthStart, today: .now),
+                  monthName: viewModel.selectedMonthStart.formatted(.dateTime.month(.wide)),
+                  partnerPart: viewModel.selectedMonthPartnerPart,
+                  partnerName: viewModel.partnerDisplayName == "Partner"
+                    ? String(localized: "Your partner") : viewModel.partnerDisplayName,
+                  currencyCode: viewModel.budgetCurrencyCode,
+                  onSetBudget: presentSalaryEditor
+                )
+              }
               .padding(.horizontal, 16)
               .padding(.top, 4)
 
-              VigilExpensesCommandDeck(
-                activities: viewModel.commandDeckActivities,
-                currencyCode: viewModel.budgetCurrencyCode
-              )
-              .padding(.horizontal, 16)
-
-              MonthPickerHeader(
-                selectedMonth: selectedMonthBinding,
-                earlierMonth: viewModel.earlierMonth,
-                laterMonth: viewModel.laterMonth
-              )
-              .padding(.horizontal, 16)
-              .padding(.top, 8)
-          
-              if viewModel.selectedMonthStanding.state == .noBudget {
-                GlassCard(cornerRadius: 18) {
-                  HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                      .foregroundStyle(AppTheme.Colors.warning)
-
-                    VStack(alignment: .leading, spacing: 6) {
-                      Text("Set your monthly budget")
-                        .typography(.small, weight: .semibold)
-                      Text(viewModel.selectedMonthSnapshot == nil
-                        ? "No budget plan for \(viewModel.selectedMonthDisplayTitle). Create one or select a different month from the title menu."
-                        : "Your monthly budget is currently 0. Add salary and side income so spending insights can calculate correctly.")
-                        .typography(.nano)
-                        .foregroundStyle(.secondary)
-                    }
-
-                    Spacer()
-
-                    Button(viewModel.selectedMonthSnapshot == nil ? "Create" : "Set") {
-                      isSalaryEditorPresented = true
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .guidedTarget(.budgetSalary, in: .expenses)
-                  }
-                }
-                .padding(.horizontal, 16)
-              } else {
-                ExpensesCircularOverviewCard(
-                  standing: viewModel.selectedMonthStanding,
-                  currencyCode: viewModel.budgetCurrencyCode
-                )
-                .padding(.top, 10)
-              }
-
-              BudgetDriftDashboardCard(
-                viewModel: driftViewModel,
-                isPro: billingManager.isPro,
-                onOpenSimulator: { isReallocationPresented = true },
-                onOpenPolicy: { isAlertPolicyPresented = true },
-                onOpenPaywall: { isPaywallPresented = true }
-              )
-              .padding(.horizontal, 16)
-
-              NavigationLink {
-                ExpenseHistoryScreen(viewModel: viewModel)
-              } label: {
-                Label {
-                  VStack(alignment: .leading, spacing: 2) {
-                    Text("Spending log")
-                    Text("Search, edit or delete")
-                      .typography(.caption)
-                      .foregroundStyle(AppTheme.Colors.secondaryText)
-                  }
-                  .multilineTextAlignment(.leading)
-                } icon: {
-                  Image(systemName: "list.bullet.rectangle")
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-              }
-              .accessibilityIdentifier("expenses.spendingLogLink")
-              .buttonStyle(.bordered)
-              .padding(.horizontal, 16)
-            
-                MonthlyPlanItemsCard(
-                  monthTitle: viewModel.selectedMonthDisplayTitle,
-                  currencyCode: viewModel.budgetCurrencyCode,
-                  items: (viewModel.selectedMonthSnapshot?.items ?? []).sorted(by: planItemSortOrder),
-                  recurringTemplates: viewModel.recurringTemplates,
-                  onAdd: { presentNewPlanItemDraft(pillar: .fundamentals) },
-                  onEdit: { item in presentExistingPlanItemDraft(item) },
-                  onDelete: { item in itemToDelete = item },
-                  onUpdateAmount: { item, amount in
-                    viewModel.addOrUpdatePlanItem(
-                      BudgetPlanItemDraft(
-                        itemID: item.id,
-                        title: item.title,
-                        plannedAmount: amount,
-                        pillar: item.pillar,
-                        categoryId: item.categoryId,
-                        splitMode: item.splitMode,
-                        userSharePercent: item.userSharePercent
-                      )
-                    )
-                  },
-                  onLogRecurring: { template in recurringTemplateToLog = template },
-                  onManageRecurring: {
-                    if billingManager.isPro {
-                      isRecurringManagerPresented = true
-                    } else {
-                      isPaywallPresented = true
-                    }
-                  }
-                )
+              BudgetSpendingSection(viewModel: viewModel)
                 .padding(.horizontal, 16)
 
-                FinancingCommitmentsCard { isShowingFinancingPlanner = true }
-                  .padding(.horizontal, 16)
+              planSection
+                .padding(.horizontal, 16)
+
+              FinancingCommitmentsSection { isShowingFinancingPlanner = true }
+                .padding(.horizontal, 16)
             }
           }
         }
@@ -200,9 +111,6 @@ struct ExpensesPlannerScreen: View {
       .qScope(.expenses)
       .vigilInlineNavigationBar()
       .toolbar {
-        ToolbarItem(placement: .topBarLeading) {
-          financingPlannerButton
-        }
         ToolbarItemGroup(placement: .topBarTrailing) {
           toolbarActions
         }
@@ -300,46 +208,23 @@ struct ExpensesPlannerScreen: View {
     .accessibilityLabel("Record spend")
     .accessibilityIdentifier("expenses.recordSpendButton")
 
-    // No Pro check: a receipt's QR code is read for free.
-    Button(action: presentReceiptScan) {
-      Image(systemName: "doc.text.viewfinder")
-    }
-    .accessibilityLabel("Scan receipt")
-    .accessibilityIdentifier("expenses.scanReceiptButton")
-
     Menu {
-      Button("Plan next month", systemImage: "calendar.badge.plus", action: viewModel.createNextMonthPlan)
-      Button("Adjust monthly budget", systemImage: "eurosign.circle", action: presentSalaryEditor)
+      // No Pro check: a receipt's QR code is read for free.
+      Button("Scan receipt", systemImage: "doc.text.viewfinder", action: presentReceiptScan)
+        .accessibilityIdentifier("expenses.scanReceiptButton")
+      Button("Scan several receipts", systemImage: "doc.on.doc") { ifPro { isReceiptBatchPresented = true } }
+      Button("Plan a purchase", systemImage: "calendar.badge.plus") { isShowingFinancingPlanner = true }
+        .accessibilityIdentifier("expenses.planFinancing")
+      Button("Recurring", systemImage: "arrow.clockwise", action: presentRecurringManager)
+      Divider()
+      Button("Plan next month", systemImage: "calendar", action: viewModel.createNextMonthPlan)
+      Button("Adjust monthly budget", systemImage: "banknote", action: presentSalaryEditor)
       Button("Adjust pillar targets", systemImage: "slider.horizontal.3", action: presentTargetEditor)
       Button("Add pillar", systemImage: "square.stack.3d.up", action: presentTargetEditor)
-      Button("Record spend", systemImage: "plus.circle", action: presentRecordSpend)
-      Button {
-        if billingManager.isPro {
-          isReceiptBatchPresented = true
-        } else {
-          isPaywallPresented = true
-        }
-      } label: {
-        Label("Scan several receipts", systemImage: "doc.on.doc")
-      }
-      Button {
-        if billingManager.isPro {
-          presentPartnerEditor()
-        } else {
-          isPaywallPresented = true
-        }
-      } label: {
-        Label("Household partner", systemImage: "person.2")
-      }
-      Button {
-        if billingManager.isPro {
-          isSpreadsheetImportPresented = true
-        } else {
-          isPaywallPresented = true
-        }
-      } label: {
-        Label("Import spreadsheet", systemImage: "tablecells")
-      }
+      Divider()
+      Button("Household partner", systemImage: "person.2") { ifPro(presentPartnerEditor) }
+      Button("Alert settings", systemImage: "bell.badge") { isAlertPolicyPresented = true }
+      Button("Import spreadsheet", systemImage: "tablecells") { ifPro { isSpreadsheetImportPresented = true } }
       Divider()
       Button("Delete this month plan", systemImage: "trash", role: .destructive, action: viewModel.deleteCurrentSnapshot)
     } label: {
@@ -347,15 +232,34 @@ struct ExpensesPlannerScreen: View {
         .accessibilityLabel("More actions")
     }
     .accessibilityLabel("Expense actions")
+    .accessibilityIdentifier("expenses.moreMenu")
   }
 
-  private var financingPlannerButton: some View {
-    Button {
-      isShowingFinancingPlanner = true
-    } label: {
-      Label("Plan a purchase", systemImage: "calendar.badge.plus")
-    }
-    .accessibilityIdentifier("expenses.planFinancing")
+  private var planSection: some View {
+    let items = (viewModel.selectedMonthSnapshot?.items ?? []).sorted(by: planItemSortOrder)
+    return BudgetPlanSection(
+      items: items,
+      rows: BudgetPlanRow.rows(
+        items: items, activities: viewModel.selectedMonthActivities, names: SpendingCategoryNames(viewModel.categories)),
+      currencyCode: viewModel.budgetCurrencyCode,
+      planMonths: driftViewModel.discipline.flatMap(BudgetPlanSection.planMonthsText),
+      canReallocate: !driftViewModel.eligibleCategories.isEmpty,
+      recurringTemplates: viewModel.recurringTemplates,
+      onAdd: { presentNewPlanItemDraft(pillar: .fundamentals) },
+      onEdit: presentExistingPlanItemDraft,
+      onDelete: { itemToDelete = $0 },
+      onReallocate: { ifPro { isReallocationPresented = true } },
+      onLogRecurring: { recurringTemplateToLog = $0 },
+      onManageRecurring: presentRecurringManager
+    )
+  }
+
+  private func ifPro(_ action: () -> Void) {
+    if billingManager.isPro { action() } else { isPaywallPresented = true }
+  }
+
+  private func presentRecurringManager() {
+    ifPro { isRecurringManagerPresented = true }
   }
 
   private func errorBanner(_ message: String) -> some View {
@@ -436,6 +340,9 @@ struct ExpensesPlannerScreen: View {
     ) { updatedDraft in
       didSavePresentedPlanItemDraft = true
       viewModel.addOrUpdatePlanItem(updatedDraft)
+    } onDelete: { itemID in
+      destructiveFeedbackTrigger += 1
+      viewModel.removePlanItem(itemID)
     }
   }
 
@@ -538,43 +445,6 @@ struct ExpensesPlannerScreen: View {
     presentedPlanItemDraft = draft
     didSavePresentedPlanItemDraft = false
     itemDraft = draft
-  }
-
-  private struct MissingBudgetAlert: View {
-  let netSalary: Double
-  let hasSnapshot: Bool
-  let monthTitle: String
-  @Binding var isSalaryEditorPresented: Bool
-
-  var body: some View {
-    if netSalary <= 0 {
-      GlassCard(cornerRadius: 18) {
-        HStack(alignment: .top, spacing: 12) {
-          Image(systemName: "exclamationmark.triangle.fill")
-            .foregroundStyle(AppTheme.Colors.warning)
-
-          VStack(alignment: .leading, spacing: 6) {
-            Text("Set your monthly budget")
-              .typography(.small, weight: .semibold)
-            Text(hasSnapshot
-              ? "Your monthly budget is currently 0. Add salary and side income so spending insights can calculate correctly."
-              : "No budget plan for \(monthTitle). Create one or select a different month from the title menu.")
-              .typography(.nano)
-              .foregroundStyle(.secondary)
-          }
-
-          Spacer()
-
-          Button(hasSnapshot ? "Set" : "Create") {
-            isSalaryEditorPresented = true
-          }
-          .buttonStyle(.borderedProminent)
-          .controlSize(.small)
-        }
-      }
-      .padding(.horizontal, 16)
-    }
-  }
   }
 
   private var selectedYearBinding: Binding<Int> {
@@ -746,291 +616,6 @@ private struct PillarMetricItem: View {
     .padding(12)
     .background(AppTheme.Colors.tertiaryFill)
     .clipShape(.rect(cornerRadius: 10))
-  }
-}
-
-private struct MonthlyPlanItemsCard: View {
-  let monthTitle: String
-  /// The budget's currency; nil prints " —" (see `MoneyFormatter`).
-  let currencyCode: String?
-  let items: [BudgetPlanItem]
-  let recurringTemplates: [RecurringTemplateResponse]
-  let onAdd: () -> Void
-  let onEdit: (BudgetPlanItem) -> Void
-  let onDelete: (BudgetPlanItem) -> Void
-  let onUpdateAmount: (BudgetPlanItem, Double) -> Void
-  let onLogRecurring: (RecurringTemplateResponse) -> Void
-  let onManageRecurring: () -> Void
-
-  @Environment(\.colorScheme) private var colorScheme
-  @State private var editingItemID: UUID?
-  @State private var editAmount = PlanItemAmountInput()
-  @State private var editAmountProblem: String?
-  @FocusState private var focusedItemID: UUID?
-  
-  private var groupedItems: [(BudgetPillar, [BudgetPlanItem])] {
-    let grouped = Dictionary(grouping: items, by: { $0.pillar })
-    return BudgetPillar.sortedForDisplay(grouped.keys).compactMap { pillar in
-      guard let items = grouped[pillar], !items.isEmpty else { return nil }
-      return (pillar, items.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending })
-    }
-  }
-
-  var body: some View {
-    GlassCard(cornerRadius: 20) {
-      VStack(alignment: .leading, spacing: 16) {
-        HStack {
-          Text("Monthly plan items")
-            .typography(.label, weight: .semibold)
-          Spacer()
-          Text(monthTitle)
-            .typography(.small)
-            .foregroundStyle(.secondary)
-        }
-
-        if items.isEmpty {
-          ContentUnavailableView {
-            Label("No planned items", systemImage: "list.bullet.clipboard")
-          } description: {
-            Text("Add items to plan your monthly budget")
-          } actions: {
-            Button("Add planned item") {
-              onAdd()
-            }
-            .buttonStyle(.borderedProminent)
-            .accessibilityIdentifier("expenses.addFirstPlanItemButton")
-          }
-          .padding(.vertical, 8)
-          .transition(.opacity.combined(with: .scale(scale: 0.95)))
-        } else {
-          ForEach(groupedItems, id: \.0) { pillar, pillarItems in
-            VStack(alignment: .leading, spacing: 0) {
-              HStack(spacing: 8) {
-                Image(systemName: pillar.symbol)
-                  .typography(.small)
-                  .foregroundStyle(pillar.color(for: colorScheme))
-                  .frame(width: 20)
-                
-                Text(pillar.title.uppercased())
-                  .typography(.nano, weight: .bold)
-                  .foregroundStyle(.primary)
-                  .tracking(0.5)
-                
-                Spacer()
-                
-                let total = pillarItems.reduce(0) { $0 + $1.plannedAmount }
-                Text(verbatim: MoneyFormatter.string(total, currencyCode: currencyCode))
-                  .typography(.nano, weight: .bold)
-                  .foregroundStyle(.primary)
-              }
-              .padding(.bottom, 12)
-              
-              ForEach(pillarItems) { item in
-                VStack(alignment: .leading, spacing: 0) {
-                  HStack(alignment: .top, spacing: 12) {
-                    Text("│")
-                      .font(.system(.callout, design: .monospaced))
-                      .foregroundStyle(pillar.color(for: colorScheme).opacity(0.4))
-                      .frame(width: 20)
-                    
-                    VStack(alignment: .leading, spacing: 4) {
-                      HStack {
-                        Text(item.title)
-                          .font(.subheadline.weight(.medium))
-                        
-                        Spacer()
-                        
-                        if editingItemID == item.id {
-                          TextField("Amount", text: $editAmount.text)
-                            .keyboardType(.decimalPad)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: 100)
-                            .focused($focusedItemID, equals: item.id)
-                            .onSubmit { saveInlineEdit(item) }
-                            .onChange(of: editAmount.text) { editAmountProblem = nil }
-                            .transition(.scale.combined(with: .opacity))
-                          
-                          Button("Save") { saveInlineEdit(item) }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.small)
-                            .transition(.scale.combined(with: .opacity))
-                        } else {
-                          Button {
-                            withAnimation(AppMotion.state) {
-                              startInlineEdit(item)
-                            }
-                          } label: {
-                            Text(verbatim: MoneyFormatter.string(item.plannedAmount, currencyCode: currencyCode))
-                              .font(.subheadline.weight(.semibold))
-                          }
-                          .buttonStyle(.bordered)
-                          
-                          Menu {
-                            Button("Edit", systemImage: "pencil") { onEdit(item) }
-                            Button("Delete", systemImage: "trash", role: .destructive) { onDelete(item) }
-                          } label: {
-                            Image(systemName: "ellipsis.circle")
-                              .font(.body)
-                              .foregroundStyle(.secondary)
-                              .accessibilityLabel("More actions")
-                          }
-                        }
-                      }
-
-                      if editingItemID == item.id, let editAmountProblem {
-                        Text(editAmountProblem)
-                          .font(.footnote)
-                          .foregroundStyle(AppTheme.Colors.danger)
-                      }
-
-                      HStack(spacing: 4) {
-                        if item.isSubscription {
-                          Image(systemName: "arrow.clockwise")
-                            .font(.caption2)
-                          Text("Subscription")
-                            .font(.caption2)
-                            .foregroundStyle(.teal)
-                        } else if item.splitMode == .shared {
-                          Image(systemName: "person.2.fill")
-                            .font(.caption2)
-                          Text("Shared • \(Int(item.userSharePercent))% yours")
-                            .font(.caption2)
-                        } else {
-                          Text("Personal")
-                            .font(.caption2)
-                        }
-                      }
-                      .foregroundStyle(.secondary)
-                    }
-                  }
-                  .padding(.vertical, 6)
-                  .transition(.move(edge: .trailing).combined(with: .opacity))
-                  
-                  if item.id != pillarItems.last?.id {
-                      Text("│")
-                        .font(.system(.callout, design: .monospaced))
-                        .foregroundStyle(pillar.color(for: colorScheme).opacity(0.4))
-                        .frame(width: 20)
-                        .padding(.vertical, 4)
-                  }
-                }
-              }
-            }
-            .padding(.vertical, 8)
-            
-            if pillar != groupedItems.last?.0 {
-              Divider()
-                .padding(.vertical, 8)
-            }
-          }
-        }
-
-        // Recurring Templates Section
-        if !recurringTemplates.isEmpty {
-          Divider().padding(.vertical, 4)
-
-          HStack(spacing: 6) {
-            Image(systemName: "arrow.clockwise")
-              .font(.caption.weight(.bold))
-              .foregroundStyle(.secondary)
-            Text("RECURRING".uppercased())
-              .font(.caption.weight(.bold))
-              .foregroundStyle(.secondary)
-              .tracking(0.5)
-            Spacer()
-            Button("Manage", action: onManageRecurring)
-              .font(.caption)
-              .foregroundStyle(.secondary)
-          }
-
-          ForEach(recurringTemplates) { template in
-            HStack(spacing: 12) {
-              Rectangle()
-                .fill(template.pillar.color(for: colorScheme).opacity(0.6))
-                .frame(width: 3)
-                .clipShape(.rect(cornerRadius: 1.5))
-
-              VStack(alignment: .leading, spacing: 2) {
-                Text(template.title)
-                  .font(.subheadline.weight(.semibold))
-                HStack(spacing: 4) {
-                  Text(template.frequency == .monthly ? "Monthly" : "Weekly")
-                    .font(.caption2)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(template.pillar.color(for: colorScheme).opacity(0.15))
-                    .foregroundStyle(template.pillar.color(for: colorScheme))
-                    .clipShape(Capsule())
-                }
-              }
-
-              Spacer()
-
-              Text(verbatim: MoneyFormatter.string(template.amount, currencyCode: currencyCode))
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
-
-              Button {
-                onLogRecurring(template)
-              } label: {
-                Text("Log")
-                  .font(.caption.weight(.semibold))
-                  .padding(.horizontal, 10)
-                  .padding(.vertical, 5)
-                  .background(AppTheme.Colors.tint(for: colorScheme).opacity(0.15))
-                  .foregroundStyle(AppTheme.Colors.tint(for: colorScheme))
-                  .clipShape(Capsule())
-              }
-            }
-            .padding(.vertical, 6)
-
-            if template.id != recurringTemplates.last?.id {
-              Divider().padding(.leading, 15)
-            }
-          }
-        }
-
-        HStack {
-          // An empty plan has the same button, larger, above.
-          if !items.isEmpty {
-            Button("Add planned item", action: onAdd)
-              .buttonStyle(.bordered)
-              .controlSize(.small)
-              .accessibilityIdentifier("expenses.addPlanItemButton")
-          }
-          Spacer()
-          Button {
-            onManageRecurring()
-          } label: {
-            Label("Recurring", systemImage: "arrow.clockwise")
-              .font(.caption)
-          }
-          .buttonStyle(.bordered)
-          .controlSize(.small)
-        }
-      }
-    }
-  }
-  
-  private func startInlineEdit(_ item: BudgetPlanItem) {
-    editingItemID = item.id
-    editAmount = PlanItemAmountInput(stored: item.plannedAmount)
-    editAmountProblem = nil
-    focusedItemID = item.id
-  }
-  
-  private func saveInlineEdit(_ item: BudgetPlanItem) {
-    guard let amount = editAmount.amount() else {
-      editAmountProblem = PlanItemAmountInput.problem
-      return
-    }
-    withAnimation(AppMotion.state) {
-      editingItemID = nil
-    }
-    focusedItemID = nil
-    if amount != item.plannedAmount {
-      onUpdateAmount(item, amount)
-    }
   }
 }
 
@@ -1290,6 +875,9 @@ private struct PlanItemEditorSheet: View {
   let itemID: UUID?
   let placeholderItemID: UUID?
   let onSave: (BudgetPlanItemDraft) -> Void
+  /// Called after the person has confirmed.
+  let onDelete: (UUID) -> Void
+  @State private var isConfirmingDelete = false
 
   private var filteredCategories: [ExpenseCategoryResponse] {
     availableCategories.filter { $0.pillar == nil || $0.pillar == pillar }
@@ -1300,7 +888,8 @@ private struct PlanItemEditorSheet: View {
     availablePillars: [BudgetPillar],
     availableCategories: [ExpenseCategoryResponse] = [],
     currencyCode: String?,
-    onSave: @escaping (BudgetPlanItemDraft) -> Void
+    onSave: @escaping (BudgetPlanItemDraft) -> Void,
+    onDelete: @escaping (UUID) -> Void
   ) {
     _title = State(initialValue: draft.title)
     _plannedAmount = State(
@@ -1320,6 +909,7 @@ private struct PlanItemEditorSheet: View {
       : BudgetPillar.sortedForDisplay(availablePillars)
     self.availableCategories = availableCategories
     self.onSave = onSave
+    self.onDelete = onDelete
   }
 
   var body: some View {
@@ -1361,6 +951,7 @@ private struct PlanItemEditorSheet: View {
 
                   TextField("Planned amount", text: $plannedAmount.text)
                     .typography(.label)
+                    .accessibilityIdentifier("expenses.planItemAmountField")
                     .keyboardType(.decimalPad)
                     .focused($isAmountFocused)
                     .onChange(of: plannedAmount.text) { _, newValue in
@@ -1406,6 +997,8 @@ private struct PlanItemEditorSheet: View {
             )
           }
 
+          if let itemID { deleteButton(itemID) }
+
           Spacer(minLength: 80)
         }
         .padding(.horizontal, 20)
@@ -1444,6 +1037,25 @@ private struct PlanItemEditorSheet: View {
     .appSensoryFeedback(success: successFeedbackTrigger)
     .onChange(of: pillar) { _, _ in categoryId = nil }
   }
+
+  private func deleteButton(_ itemID: UUID) -> some View {
+    Button(role: .destructive) { isConfirmingDelete = true } label: {
+      Text("Delete planned item")
+        .typography(.small, weight: .semibold)
+        .foregroundStyle(AppTheme.Colors.danger)
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("expenses.planItemDeleteButton")
+    // On the button, because iOS 26 shows the dialog as a bubble pointing at its view.
+    .confirmationDialog("Delete planned item?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
+      Button("Delete", role: .destructive) {
+        onDelete(itemID)
+        dismiss()
+      }
+    }
+  }
 }
 
 /// How Record Spend was opened. The camera and the form are one sheet.
@@ -1472,6 +1084,7 @@ struct RecordSpendSheet: View {
   @State private var userSharePercent: Double = 100
   @State private var page: SpendSheetPage
   @State private var isSaving = false
+  @FocusState private var isAmountFocused: Bool
   @State private var saveErrorMessage: String?
   @State private var successFeedbackTrigger = 0
 
@@ -1551,6 +1164,35 @@ struct RecordSpendSheet: View {
             Spacer()
           }
 
+          FormCard(title: String(localized: "Spend")) {
+            amountField
+
+            if ExpenseCurrencyRow.isNeeded(for: fields) {
+              ExpenseCurrencyRow(fields: fields)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 13)
+            }
+
+            FormDivider()
+
+            FormTextField(
+              icon: "text.cursor",
+              iconColor: AppTheme.Colors.tint(for: colorScheme),
+              placeholder: String(localized: "Title"),
+              text: $fields.title,
+              autocapitalization: .words,
+              disableAutocorrection: true
+            )
+            .accessibilityIdentifier("expenses.expenseTitleField")
+
+            FormDivider()
+
+            FormRow(icon: "calendar", iconColor: .orange, label: String(localized: "Date")) {
+              DatePicker("", selection: $fields.occurredOn, displayedComponents: .date)
+                .labelsHidden()
+            }
+          }
+
           // An expense that is edited keeps the receipt it was saved with.
           if editingActivity == nil {
             FormCard {
@@ -1566,60 +1208,6 @@ struct RecordSpendSheet: View {
               .foregroundStyle(AppTheme.Colors.tint)
               .disabled(isSaving)
               .accessibilityIdentifier("expenses.scanReceipt")
-            }
-          }
-
-          FormCard(title: String(localized: "Spend")) {
-            FormTextField(
-              icon: "text.cursor",
-              iconColor: AppTheme.Colors.tint(for: colorScheme),
-              placeholder: String(localized: "Title"),
-              text: $fields.title,
-              autocapitalization: .words,
-              disableAutocorrection: true
-            )
-            .accessibilityIdentifier("expenses.expenseTitleField")
-
-            FormDivider()
-
-            HStack(spacing: 12) {
-              Image(systemName: "banknote")
-                .accessibilityHidden(true)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(AppTheme.Colors.secondaryTint)
-                .formIconFrame()
-
-              HStack(spacing: 4) {
-                if let symbol = MoneyFormatter.symbol(for: fields.amountCurrency) {
-                  Text(symbol)
-                    .typography(.label)
-                    .foregroundStyle(.secondary)
-                }
-
-                TextField("Amount", text: $fields.amountText)
-                  .typography(.label)
-                  .keyboardType(.decimalPad)
-                  .disabled(fields.isAmountLocked)
-                  .accessibilityIdentifier("expenses.expenseAmountField")
-                  .onChange(of: fields.amountText) { _, newValue in
-                    fields.amountText = MoneyInputParser.filtered(newValue)
-                  }
-              }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 13)
-
-            if ExpenseCurrencyRow.isNeeded(for: fields) {
-              ExpenseCurrencyRow(fields: fields)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 13)
-            }
-
-            FormDivider()
-
-            FormRow(icon: "calendar", iconColor: .orange, label: String(localized: "Date")) {
-              DatePicker("", selection: $fields.occurredOn, displayedComponents: .date)
-                .labelsHidden()
             }
           }
 
@@ -1756,6 +1344,46 @@ struct RecordSpendSheet: View {
     }
   }
 
+  /// First and largest, with the keyboard up: most expenses are an amount and
+  /// a word.
+  private var amountField: some View {
+    VStack(spacing: 2) {
+      Text("Amount")
+        .typography(.nano)
+        .foregroundStyle(AppTheme.Colors.secondaryText)
+        .accessibilityHidden(true)
+      HStack(alignment: .firstTextBaseline, spacing: 4) {
+        if let symbol = MoneyFormatter.symbol(for: fields.amountCurrency) {
+          Text(symbol)
+            .foregroundStyle(AppTheme.Colors.secondaryText)
+        }
+        TextField("Amount", text: $fields.amountText, prompt: Text(verbatim: "0"))
+          .keyboardType(.decimalPad)
+          .focused($isAmountFocused)
+          .disabled(fields.isAmountLocked)
+          .fixedSize()
+          .accessibilityLabel("Amount")
+          .accessibilityIdentifier("expenses.expenseAmountField")
+          .onChange(of: fields.amountText) { _, newValue in
+            fields.amountText = MoneyInputParser.filtered(newValue)
+          }
+      }
+      .typography(.displayNumber)
+      .monospacedDigit()
+      .foregroundStyle(AppTheme.Colors.foreground)
+      // Larger, a long amount would leave the card.
+      .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+    .frame(maxWidth: .infinity, minHeight: 88)
+    // The field itself is only as wide as its text.
+    .contentShape(.rect)
+    .onTapGesture { isAmountFocused = true }
+    .onAppear {
+      // Not over an amount that is there already, from a receipt or an edit.
+      if fields.amountText.isEmpty { isAmountFocused = true }
+    }
+  }
+
   private var isTitleBlank: Bool {
     fields.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
@@ -1876,55 +1504,3 @@ private struct HouseholdPartnerEditorSheet: View {
 }
 
 // MARK: - Month Picker Header
-
-private struct MonthPickerHeader: View {
-  @Binding var selectedMonth: Date
-  /// Nil at either end, which turns that arrow off.
-  let earlierMonth: Date?
-  let laterMonth: Date?
-
-  var monthDisplayText: String {
-    selectedMonth.formatted(.dateTime.month(.wide).year())
-  }
-
-  var body: some View {
-    HStack(spacing: 12) {
-      Button(action: selectPreviousMonth) {
-        Image(systemName: "chevron.left")
-          .typography(.small, weight: .semibold)
-          .frame(width: 44, height: 44)
-          .contentShape(.rect)
-          .foregroundStyle(earlierMonth == nil ? AppTheme.Colors.tertiaryText : AppTheme.Colors.tint)
-      }
-      .disabled(earlierMonth == nil)
-      .accessibilityLabel("Previous month")
-
-      Text(monthDisplayText)
-        .font(.headline.weight(.semibold))
-        .frame(maxWidth: .infinity)
-        .multilineTextAlignment(.center)
-
-      Button(action: selectNextMonth) {
-        Image(systemName: "chevron.right")
-          .typography(.small, weight: .semibold)
-          .frame(width: 44, height: 44)
-          .contentShape(.rect)
-          .foregroundStyle(laterMonth == nil ? AppTheme.Colors.tertiaryText : AppTheme.Colors.tint)
-      }
-      .disabled(laterMonth == nil)
-      .accessibilityLabel("Next month")
-    }
-    .padding(.vertical, 8)
-    .padding(.horizontal, 8)
-    .background(AppTheme.Colors.tertiaryFill)
-    .clipShape(.rect(cornerRadius: 12))
-  }
-
-  private func selectPreviousMonth() {
-    if let earlierMonth { selectedMonth = earlierMonth }
-  }
-
-  private func selectNextMonth() {
-    if let laterMonth { selectedMonth = laterMonth }
-  }
-}

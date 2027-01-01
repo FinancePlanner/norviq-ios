@@ -194,10 +194,23 @@ final class TodayStateTests: XCTestCase {
     XCTAssertEqual(state.thisMonth.month, "2026-12")
 
     let current = BudgetMonthSummaryResponse(
-      monthStart: "2026-12-01", planned: 100, actual: 40, salary: 0, pillarActuals: [:], pillarPlans: [:])
+      monthStart: "2026-12-01", planned: 60, actual: 80, salary: 100, myActual: 40, partnerActual: 40,
+      pillarActuals: [:], pillarPlans: [:])
     XCTAssertEqual(
       TodayLoader.currentMonthBudget([november, current], today: december, calendar: calendar, currency: " eur "),
       .init(spent: 40, planned: 100, currency: "EUR"))
+  }
+
+  /// The same "left" as on Budget: the month's income less your own share.
+  func testThisMonthComparesWithTheBudgetNotThePlan() {
+    let november = BudgetMonthSummaryResponse(
+      monthStart: "2026-11-01", planned: 0, actual: 706, salary: 2000, myActual: 706,
+      pillarActuals: [:], pillarPlans: [:])
+    var raw = TodayRaw()
+    raw.budget = TodayLoader.currentMonthBudget([november], today: today, calendar: calendar, currency: "USD")
+    let spending = make(raw).thisMonth.spending
+    XCTAssertEqual(spending?.planned, 2000)
+    XCTAssertEqual(spending?.remaining, 1294)
   }
 
   func testBriefHeadlineSelection() {

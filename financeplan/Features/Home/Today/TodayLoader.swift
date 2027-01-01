@@ -228,14 +228,15 @@ private let todayLoaderLogger = Logger(
   }
 
   /// Today's calendar month from the reports, and only that month. The Budget
-  /// tab can move `selectedMonth*`, so it is never read here.
+  /// tab can move `selectedMonth*`, so it is never read here. Spending is the
+  /// user's share against the month's income, so "left" is the same as on Budget.
   static func currentMonthBudget(
     _ summaries: [BudgetMonthSummaryResponse]?, today: Date, calendar: Calendar, currency: String?
   ) -> TodayRaw.Budget? {
     let month = String(dayString(today, calendar: calendar).prefix(7))
     guard let summary = summaries?.first(where: { $0.monthStart.prefix(7) == month }) else { return nil }
     return TodayRaw.Budget(
-      spent: summary.actual, planned: summary.planned, currency: MoneyFormatter.resolvedCode(currency))
+      spent: summary.myActual, planned: summary.salary, currency: MoneyFormatter.resolvedCode(currency))
   }
 
   /// "yyyy-MM-dd" in `calendar`'s time zone (one implementation, in `TodayState`).

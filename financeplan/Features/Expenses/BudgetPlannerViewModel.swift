@@ -387,11 +387,6 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
     return MoneyFormatter.resolvedCode(budget?.currencyCode) ?? budgetCurrencyCode
   }
 
-  /// The command deck lists the month on screen, not every expense ever.
-  var commandDeckActivities: [BudgetActivity] {
-    selectedMonthActivities
-  }
-
   var selectedMonthActivities: [BudgetActivity] {
     activitiesForMonth(selectedMonthStart)
       .sorted { $0.occurredOn > $1.occurredOn }
@@ -506,16 +501,23 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
     selectedMonthRemainingToAllocate
   }
 
+  /// Counts the user's share of shared amounts, as Today and Reports do.
   var selectedMonthStanding: BudgetStanding {
     BudgetStanding(
       budget: selectedMonthSnapshot?.netSalary ?? 0,
-      planned: selectedMonthPlannedTotal,
-      spent: selectedMonthActualTotal
+      planned: selectedMonthMyPlannedTotal,
+      spent: selectedMonthMyActualTotal
     )
   }
 
+  /// The partner's part of the month's spending, nil when there is none to pay.
+  var selectedMonthPartnerPart: Double? {
+    let part = selectedMonthPartnerActualTotal
+    return part > 0 ? part : nil
+  }
+
   var selectedMonthLeftAfterSpending: Double {
-    (selectedMonthSnapshot?.netSalary ?? 0) - selectedMonthActualTotal
+    selectedMonthStanding.left
   }
 
   var selectedMonthDisplayTitle: String {
@@ -965,20 +967,6 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
     return snapshot.items.filter { $0.pillar == pillar }
   }
 
-  func actualAmount(for item: BudgetPlanItem, monthStart: Date? = nil) -> Double {
-    let month = monthStart ?? selectedMonthStart
-    return activitiesForMonth(month)
-      .filter { activity in
-        if let linkedPlanItemID = activity.linkedPlanItemID {
-          return linkedPlanItemID == item.id
-        }
-
-        return activity.pillar == item.pillar
-          && activity.title.normalizedBudgetKey == item.title.normalizedBudgetKey
-      }
-      .reduce(0) { $0 + $1.amount }
-  }
-
   func actualTotal(for pillar: BudgetPillar, monthStart: Date) -> Double {
     activitiesForMonth(monthStart)
       .filter { $0.pillar == pillar }
@@ -1319,12 +1307,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
   }
 
   private func myPortion(of amount: Double, splitMode: ExpenseSplitMode, userSharePercent: Double) -> Double {
-    switch splitMode {
-    case .personal:
-      return amount
-    case .shared:
-      return amount * (userSharePercent / 100)
-    }
+    splitMode.myPart(of: amount, percent: userSharePercent)
   }
 
   private func partnerPortion(of amount: Double, splitMode: ExpenseSplitMode, userSharePercent: Double) -> Double {
@@ -1332,12 +1315,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
   }
 
   private static func myPortion(of amount: Double, splitMode: ExpenseSplitMode, userSharePercent: Double) -> Double {
-    switch splitMode {
-    case .personal:
-      return amount
-    case .shared:
-      return amount * (userSharePercent / 100)
-    }
+    splitMode.myPart(of: amount, percent: userSharePercent)
   }
 
   private static func partnerPortion(of amount: Double, splitMode: ExpenseSplitMode, userSharePercent: Double) -> Double {
@@ -1501,7 +1479,7 @@ private extension Calendar {
   }
 }
 
-private extension String {
+extension String {
   var normalizedBudgetKey: String {
     String(self).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
   }
