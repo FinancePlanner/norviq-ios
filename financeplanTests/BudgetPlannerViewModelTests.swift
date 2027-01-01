@@ -2373,6 +2373,32 @@ final class BudgetPlannerViewModelTests: XCTestCase {
     XCTAssertEqual(mock.getSnapshotsCallCount, 1)
   }
 
+  /// "Set budget" in Reports asks for the report's month, also while Budget is
+  /// loading for the first time.
+  func testAMonthPickedDuringTheFirstLoadStays() async throws {
+    let mock = BudgetPlannerServiceMock()
+    mock.snapshotsResult = .success([julySnapshot, augustSnapshot])
+    mock.getSnapshotsDelayNanos = 150_000_000
+    let today = makeDate(2026, 8, 20)
+    let july = makeMonth(2026, 7)
+    let viewModel = await MainActor.run {
+      BudgetPlannerViewModel(monthlySnapshots: [], activities: [], expensesService: mock, now: { today })
+    }
+
+    let firstLoad = Task { await viewModel.load() }
+    for _ in 0..<100 where mock.getSnapshotsCallCount == 0 {
+      try await Task.sleep(nanoseconds: 1_000_000)
+    }
+    await viewModel.load(force: true)
+    await MainActor.run { viewModel.selectMonth(july) }
+    await firstLoad.value
+
+    XCTAssertEqual(mock.getSnapshotsCallCount, 2, "The first load was over too early to test anything")
+    await MainActor.run {
+      XCTAssertEqual(viewModel.selectedMonthStart, july)
+    }
+  }
+
   func testMonthChangedButServerLacksCurrentMonthKeepsNewestAndRetriesNextTime() async {
     let mock = BudgetPlannerServiceMock()
     mock.snapshotsResult = .success([julySnapshot, augustSnapshot])

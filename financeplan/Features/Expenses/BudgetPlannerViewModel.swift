@@ -114,6 +114,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
       isSuggestionsLoading = true
       suggestionsUnavailable = false
       errorMessage = nil
+      let monthBeforeLoad = selectedMonthStart
 
       do {
           let partner = try? await expensesService.getHouseholdPartner()
@@ -181,12 +182,14 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
           // A new calendar month lands the planner on that month (the server
           // rolls the plan forward when snapshots are listed). Only on the
           // first load or an actual month change, so a month the user picked
-          // by hand survives every other reload.
+          // by hand survives every other reload, and this one if they picked it
+          // while it ran.
           let currentMonth = self.calendar.startOfMonth(for: self.now())
           let monthChanged = self.lastObservedMonthStart.map {
             !self.calendar.isDate($0, equalTo: currentMonth, toGranularity: .month)
           } ?? true
           if monthChanged,
+             self.selectedMonthStart == monthBeforeLoad,
              availableMonths.contains(where: { self.calendar.isDate($0, equalTo: currentMonth, toGranularity: .month) }) {
               self.selectedMonthStart = currentMonth
           }
