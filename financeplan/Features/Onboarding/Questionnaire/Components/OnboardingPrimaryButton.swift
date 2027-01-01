@@ -66,8 +66,7 @@ struct OnboardingActionBar<Trailing: View>: View {
       }
       .padding(.horizontal, 20)
       .padding(.vertical, 14)
-      .appGlassEffect(.rect(cornerRadius: 0))
-      .ignoresSafeArea(edges: .bottom)
+      .appBottomBarGlass()
     }
   }
 }

@@ -204,6 +204,7 @@ jobs:
             -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
             -derivedDataPath "$DERIVED_DATA" \
             -clonedSourcePackagesDirPath "$SPM_DIR" \
+            -only-testing:financeplanTests/RetailSentimentDisplayTests \
             -only-testing:financeplanTests/StockComparisonFormattingTests \
             -only-testing:financeplanTests/StockComparisonSortingTests \
             -only-testing:financeplanTests/StockDetailsViewModelTests \
@@ -285,6 +286,8 @@ jobs:
             -only-testing:financeplanTests/TaxFilingPackViewModelTests \
             -only-testing:financeplanTests/BudgetCurrencyTests \
             -only-testing:financeplanTests/BudgetDriftViewModelTests \
+            -only-testing:financeplanTests/BudgetStandingTests \
+            -only-testing:financeplanTests/ReportsViewModelTests \
             -only-testing:financeplanTests/ReceiptBatchImportViewModelTests \
             -only-testing:financeplanTests/ReceiptCaptureModelTests \
             -only-testing:financeplanTests/ScanLaunchCoordinatorTests \

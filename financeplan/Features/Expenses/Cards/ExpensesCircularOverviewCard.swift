@@ -1,13 +1,16 @@
 import SwiftUI
 
 struct ExpensesCircularOverviewCard: View {
-  let leftAmount: Double
-  let totalAmount: Double
+  /// Shown only for a month with a budget.
+  let standing: BudgetStanding
   /// The budget's currency; nil prints " —" (see `MoneyFormatter`).
   let currencyCode: String?
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var progress: Double = 0
+
+  private var leftAmount: Double { standing.left }
+  private var totalAmount: Double { standing.budget }
 
   private var targetProgress: Double {
     totalAmount > 0 ? max(0, min(1, leftAmount / totalAmount)) : 0
@@ -35,7 +38,8 @@ struct ExpensesCircularOverviewCard: View {
             .typography(.small)
             .foregroundStyle(.secondary)
 
-          Text(verbatim: MoneyFormatter.string(leftAmount, currencyCode: currencyCode))
+          // "Over budget" already says which way, so the amount has no minus.
+          Text(verbatim: MoneyFormatter.string(abs(leftAmount), currencyCode: currencyCode))
             .font(.largeTitle.weight(.semibold))
             .monospacedDigit()
 
@@ -43,10 +47,14 @@ struct ExpensesCircularOverviewCard: View {
             .typography(.small, weight: .semibold)
             .foregroundStyle(statusColor)
 
-          Text("\(targetProgress.formatted(.percent.precision(.fractionLength(0)).locale(MoneyFormatter.defaultLocale))) of \(MoneyFormatter.string(totalAmount, currencyCode: currencyCode))")
+          Text("\("\(abs(standing.leftPercent ?? 0))%") of \(MoneyFormatter.string(totalAmount, currencyCode: currencyCode))")
             .typography(.small)
             .foregroundStyle(.secondary)
         }
+        // Inside the ring the texts shrink; cut off, an amount says nothing.
+        .lineLimit(1)
+        .minimumScaleFactor(0.4)
+        .frame(maxWidth: 184)
       }
       .aspectRatio(1, contentMode: .fit)
       .frame(maxHeight: 220)

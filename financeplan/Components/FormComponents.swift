@@ -338,13 +338,7 @@ struct FormActionBar: View {
       }
       .padding(.horizontal, 20)
       .padding(.vertical, 14)
-      // Only the background runs to the screen's edge. On the row itself, iOS 27
-      // moves the button too: behind the keyboard, or onto the home indicator.
-      .background {
-        Color.clear
-          .appGlassEffect(.rect(cornerRadius: .zero))
-          .ignoresSafeArea(.container, edges: .bottom)
-      }
+      .appBottomBarGlass()
     }
     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
       isKeyboardShown = true

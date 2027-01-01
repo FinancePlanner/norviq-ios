@@ -85,17 +85,46 @@ struct ExpensesPlannerScreen: View {
 
               MonthPickerHeader(
                 selectedMonth: selectedMonthBinding,
-                availableMonths: viewModel.availableMonths
+                earlierMonth: viewModel.earlierMonth,
+                laterMonth: viewModel.laterMonth
               )
               .padding(.horizontal, 16)
               .padding(.top, 8)
           
-              ExpensesCircularOverviewCard(
-                leftAmount: viewModel.selectedMonthLeftAfterSpending,
-                totalAmount: viewModel.selectedMonthSnapshot?.netSalary ?? 0,
-                currencyCode: viewModel.budgetCurrencyCode
-              )
-              .padding(.top, 10)
+              if viewModel.selectedMonthStanding.state == .noBudget {
+                GlassCard(cornerRadius: 18) {
+                  HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                      .foregroundStyle(AppTheme.Colors.warning)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                      Text("Set your monthly budget")
+                        .typography(.small, weight: .semibold)
+                      Text(viewModel.selectedMonthSnapshot == nil
+                        ? "No budget plan for \(viewModel.selectedMonthDisplayTitle). Create one or select a different month from the title menu."
+                        : "Your monthly budget is currently 0. Add salary and side income so spending insights can calculate correctly.")
+                        .typography(.nano)
+                        .foregroundStyle(.secondary)
+                    }
+
+                    Spacer()
+
+                    Button(viewModel.selectedMonthSnapshot == nil ? "Create" : "Set") {
+                      isSalaryEditorPresented = true
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .guidedTarget(.budgetSalary, in: .expenses)
+                  }
+                }
+                .padding(.horizontal, 16)
+              } else {
+                ExpensesCircularOverviewCard(
+                  standing: viewModel.selectedMonthStanding,
+                  currencyCode: viewModel.budgetCurrencyCode
+                )
+                .padding(.top, 10)
+              }
 
               BudgetDriftDashboardCard(
                 viewModel: driftViewModel,
@@ -160,35 +189,6 @@ struct ExpensesPlannerScreen: View {
 
                 FinancingCommitmentsCard { isShowingFinancingPlanner = true }
                   .padding(.horizontal, 16)
-
-              if (viewModel.selectedMonthSnapshot?.netSalary ?? 0) <= 0 {
-                GlassCard(cornerRadius: 18) {
-                  HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                      .foregroundStyle(AppTheme.Colors.warning)
-
-                    VStack(alignment: .leading, spacing: 6) {
-                      Text("Set your monthly budget")
-                        .typography(.small, weight: .semibold)
-                      Text(viewModel.selectedMonthSnapshot == nil
-                        ? "No budget plan for \(viewModel.selectedMonthDisplayTitle). Create one or select a different month from the title menu."
-                        : "Your monthly budget is currently 0. Add salary and side income so spending insights can calculate correctly.")
-                        .typography(.nano)
-                        .foregroundStyle(.secondary)
-                    }
-
-                    Spacer()
-
-                    Button(viewModel.selectedMonthSnapshot == nil ? "Create" : "Set") {
-                      isSalaryEditorPresented = true
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.small)
-                    .guidedTarget(.budgetSalary, in: .expenses)
-                  }
-                }
-                .padding(.horizontal, 16)
-              }
             }
           }
         }
@@ -1879,60 +1879,40 @@ private struct HouseholdPartnerEditorSheet: View {
 
 private struct MonthPickerHeader: View {
   @Binding var selectedMonth: Date
-  let availableMonths: [Date]
-  @Environment(\.colorScheme) private var colorScheme
-
-  var currentIndex: Int {
-    availableMonths.firstIndex(where: {
-      Calendar.current.isDate($0, inSameDayAs: selectedMonth)
-    }) ?? 0
-  }
+  /// Nil at either end, which turns that arrow off.
+  let earlierMonth: Date?
+  let laterMonth: Date?
 
   var monthDisplayText: String {
     selectedMonth.formatted(.dateTime.month(.wide).year())
   }
 
-  var monthCountText: String {
-    let total = availableMonths.count
-    return "Month \(currentIndex + 1) of \(total)"
-  }
-
   var body: some View {
-    VStack(spacing: 12) {
-      HStack(spacing: 12) {
-        Button(action: selectPreviousMonth) {
-          Image(systemName: "chevron.left")
-            .typography(.small, weight: .semibold)
-            .frame(width: 44, height: 44)
-            .contentShape(.rect)
-            .foregroundStyle(AppTheme.Colors.tint)
-        }
-        .disabled(currentIndex == 0)
-        .accessibilityLabel("Previous month")
+    HStack(spacing: 12) {
+      Button(action: selectPreviousMonth) {
+        Image(systemName: "chevron.left")
+          .typography(.small, weight: .semibold)
+          .frame(width: 44, height: 44)
+          .contentShape(.rect)
+          .foregroundStyle(earlierMonth == nil ? AppTheme.Colors.tertiaryText : AppTheme.Colors.tint)
+      }
+      .disabled(earlierMonth == nil)
+      .accessibilityLabel("Previous month")
 
-        VStack(spacing: 4) {
-          Text(monthDisplayText)
-            .font(.headline.weight(.semibold))
-          Text(monthCountText)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-        }
+      Text(monthDisplayText)
+        .font(.headline.weight(.semibold))
         .frame(maxWidth: .infinity)
         .multilineTextAlignment(.center)
 
-        Button(action: selectNextMonth) {
-          Image(systemName: "chevron.right")
-            .typography(.small, weight: .semibold)
-            .frame(width: 44, height: 44)
-            .contentShape(.rect)
-            .foregroundStyle(AppTheme.Colors.tint)
-        }
-        .disabled(currentIndex >= availableMonths.count - 1)
-        .accessibilityLabel("Next month")
+      Button(action: selectNextMonth) {
+        Image(systemName: "chevron.right")
+          .typography(.small, weight: .semibold)
+          .frame(width: 44, height: 44)
+          .contentShape(.rect)
+          .foregroundStyle(laterMonth == nil ? AppTheme.Colors.tertiaryText : AppTheme.Colors.tint)
       }
-
-      Divider()
-        .opacity(0.3)
+      .disabled(laterMonth == nil)
+      .accessibilityLabel("Next month")
     }
     .padding(.vertical, 8)
     .padding(.horizontal, 8)
@@ -1941,12 +1921,10 @@ private struct MonthPickerHeader: View {
   }
 
   private func selectPreviousMonth() {
-    guard currentIndex > 0 else { return }
-    selectedMonth = availableMonths[currentIndex - 1]
+    if let earlierMonth { selectedMonth = earlierMonth }
   }
 
   private func selectNextMonth() {
-    guard currentIndex < availableMonths.count - 1 else { return }
-    selectedMonth = availableMonths[currentIndex + 1]
+    if let laterMonth { selectedMonth = laterMonth }
   }
 }

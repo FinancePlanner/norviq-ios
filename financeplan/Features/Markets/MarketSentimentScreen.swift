@@ -14,8 +14,8 @@ struct MarketSentimentScreen: View {
       LazyVStack(alignment: .leading, spacing: AppTheme.Spacing.lg) {
         if let board = viewModel.board, board.asOfDate != nil {
           sentimentSection(
-            "Most discussed",
-            subtitle: "Loudest relative to their own normal volume.",
+            "Most in the news",
+            subtitle: "Most headlines relative to their own normal volume.",
             entries: board.mostDiscussed
           )
           sentimentSection(
@@ -25,16 +25,16 @@ struct MarketSentimentScreen: View {
           )
           sentimentSection(
             "Most bullish",
-            subtitle: "Where the conversation leans positive.",
+            subtitle: "Where the headlines lean positive.",
             entries: board.bullish
           )
           sentimentSection(
             "Most bearish",
-            subtitle: "Where the conversation leans negative.",
+            subtitle: "Where the headlines lean negative.",
             entries: board.bearish
           )
 
-          Text("Sentiment reflects what retail investors are posting, not whether they are right. Not investment advice.")
+          Text("Sentiment reflects the tone of news headlines, not whether they are right. Not investment advice.")
             .font(.caption2)
             .foregroundStyle(.tertiary)
             .padding(.top, AppTheme.Spacing.sm)
@@ -48,7 +48,7 @@ struct MarketSentimentScreen: View {
       }
       .padding()
     }
-    .navigationTitle("Retail sentiment")
+    .navigationTitle("News sentiment")
     .navigationBarTitleDisplayMode(.inline)
     .task { await viewModel.load() }
     .refreshable { await viewModel.load(force: true) }

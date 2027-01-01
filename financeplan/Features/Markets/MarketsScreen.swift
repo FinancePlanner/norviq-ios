@@ -25,7 +25,7 @@ struct MarketsScreen: View {
         NavigationLink {
           MarketSentimentScreen()
         } label: {
-          linkRow("Retail sentiment", systemImage: "bubble.left.and.bubble.right")
+          linkRow("News sentiment", systemImage: "newspaper")
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("markets.retailSentimentLink")

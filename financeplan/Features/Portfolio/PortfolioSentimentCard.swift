@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Portfolio-wide retail sentiment.
+/// Portfolio-wide news sentiment.
 ///
 /// Coverage is rendered next to the score at all times, and called out when it
 /// is thin. The backend computes the weighted score over only the positions
@@ -39,7 +39,7 @@ struct PortfolioSentimentCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Retail sentiment")
+                Text("News sentiment")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
