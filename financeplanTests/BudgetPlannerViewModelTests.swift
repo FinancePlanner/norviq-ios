@@ -6,6 +6,70 @@ import XCTest
 
 @MainActor
 final class BudgetPlannerViewModelTests: XCTestCase {
+  // MARK: - Every expense counts
+
+  /// The server sends the newest 50 when it is not asked for more, so an older
+  /// month showed less spent, and more left, than there was.
+  func testAnOlderMonthCountsAllOfItsExpenses() async throws {
+    let mock = BudgetPlannerServiceMock()
+    // 9 a day for 28 days of three months: 252 each, and no page ends with a day.
+    mock.expensesResult = .success(
+      (1...3).flatMap { month in (1...28).flatMap { day in (1...9).map { _ in makeExpense(month: month, day: day) } } })
+
+    let viewModel = BudgetPlannerViewModel(monthlySnapshots: [], activities: [], expensesService: mock)
+    await viewModel.load(force: true)
+
+    XCTAssertEqual(viewModel.activities.count, 756)
+    XCTAssertEqual(Set(viewModel.activities.map(\.id)).count, 756, "each expense counts once")
+    viewModel.selectMonth(try XCTUnwrap(Calendar(identifier: .gregorian).date(from: DateComponents(year: 2026, month: 1, day: 1))))
+    XCTAssertEqual(viewModel.selectedMonthStanding.spent, 252, accuracy: 0.001)
+  }
+
+  /// A day with more than one page, as after an import, ends the reading of
+  /// that day, not of the days before it.
+  func testADayLargerThanAPageDoesNotStopTheLoad() async {
+    let mock = BudgetPlannerServiceMock()
+    mock.expensesResult = .success(
+      (1...250).map { _ in makeExpense(month: 3, day: 9) } + (1...5).map { makeExpense(month: 3, day: $0) })
+
+    let viewModel = BudgetPlannerViewModel(monthlySnapshots: [], activities: [], expensesService: mock)
+    await viewModel.load(force: true)
+
+    XCTAssertEqual(viewModel.activities.count, 205)
+    XCTAssertLessThan(mock.getExpensesCallCount, 5)
+  }
+
+  /// A server whose cursor is a place in the list can send all of such a day.
+  func testADayOfManyPagesCountsInFullWhenTheServerCanSendIt() async {
+    let mock = BudgetPlannerServiceMock()
+    mock.cursorIsAPlace = true
+    mock.expensesResult = .success(
+      (1...650).map { _ in makeExpense(month: 3, day: 9) } + (1...5).map { makeExpense(month: 3, day: $0) })
+
+    let viewModel = BudgetPlannerViewModel(monthlySnapshots: [], activities: [], expensesService: mock)
+    await viewModel.load(force: true)
+
+    XCTAssertEqual(viewModel.activities.count, 655)
+    XCTAssertLessThan(mock.getExpensesCallCount, 12)
+  }
+
+  func testAShortListIsReadOnce() async {
+    let mock = BudgetPlannerServiceMock()
+    mock.expensesResult = .success((1...28).map { makeExpense(month: 2, day: $0) })
+
+    let viewModel = BudgetPlannerViewModel(monthlySnapshots: [], activities: [], expensesService: mock)
+    await viewModel.load(force: true)
+
+    XCTAssertEqual(viewModel.activities.count, 28)
+    XCTAssertEqual(mock.getExpensesCallCount, 1)
+  }
+
+  private func makeExpense(month: Int, day: Int) -> ExpenseResponse {
+    ExpenseResponse(
+      id: UUID().uuidString, title: "Coffee", amount: 1, pillar: .fun,
+      occurredOn: String(format: "2026-%02d-%02d", month, day))
+  }
+
   private let calendar = Calendar(identifier: .gregorian)
   private let dayFormatter: DateFormatter = {
     let formatter = DateFormatter()
@@ -2505,8 +2569,29 @@ private final class BudgetPlannerServiceMock: ExpensesServicing, @unchecked Send
 
   func deletePlanItem(itemId _: String) async throws {}
 
-  func getExpenses(from _: String?, to _: String?, cursor _: String? = nil, limit _: Int? = nil) async throws -> (items: [ExpenseResponse], nextCursor: String?) {
-    (try expensesResult.get(), nil)
+  private(set) var getExpensesCallCount = 0
+  /// A newer server's cursor is the last expense, and its next page goes on
+  /// right after it.
+  var cursorIsAPlace = false
+
+  /// Pages as the server does: newest first, 50 unless asked, never more than
+  /// 200, and a cursor whose next page starts the day before, so that what is
+  /// left of the last day is in neither page.
+  func getExpenses(from: String?, to: String?, cursor: String? = nil, limit: Int? = nil) async throws -> (items: [ExpenseResponse], nextCursor: String?) {
+    getExpensesCallCount += 1
+    var found = try expensesResult.get()
+      .filter { expense in
+        (from.map { expense.occurredOn >= $0 } ?? true) && (to.map { expense.occurredOn <= $0 } ?? true)
+      }
+      .sorted { ($0.occurredOn, $0.id) > ($1.occurredOn, $1.id) }
+    if let cursor {
+      found = cursorIsAPlace
+        ? Array(found.drop { $0.id != cursor }.dropFirst())
+        : found.filter { $0.occurredOn < String(cursor.prefix(10)) }
+    }
+    let page = Array(found.prefix(max(1, min(limit ?? 50, 200))))
+    let next = page.last.map { cursorIsAPlace ? $0.id : "\($0.occurredOn)T00:00:00.000Z" }
+    return (page, found.count > page.count ? next : nil)
   }
 
   func createExpense(request: ExpenseRequest) async throws -> ExpenseResponse {

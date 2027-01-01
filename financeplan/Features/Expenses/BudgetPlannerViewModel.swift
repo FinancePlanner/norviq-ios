@@ -124,7 +124,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
           let writes = budgetWrites
           async let snapshotsTask = expensesService.getSnapshots(year: nil, month: nil)
           async let itemsTask = expensesService.getAllPlanItems()
-          async let expensesResultTask = expensesService.getExpenses(from: nil, to: nil)
+          async let expensesTask = expensesService.getAllExpenses(from: nil, to: nil)
           async let categoriesTask = expensesService.getCategories()
           async let monthlyReportsTask = expensesService.getMonthlyExpenseReports(from: nil, to: nil)
           async let yearlyReportsTask = expensesService.getYearlyExpenseReports(from: nil, to: nil)
@@ -132,20 +132,18 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
           let (
             fetchedSnapshots,
             fetchedItems,
-            expensesResult,
+            fetchedExpenses,
             fetchedCategories,
             fetchedMonthlyReports,
             fetchedYearlyReports
           ) = try await (
             snapshotsTask,
             itemsTask,
-            expensesResultTask,
+            expensesTask,
             categoriesTask,
             monthlyReportsTask,
             yearlyReportsTask
           )
-
-          let (fetchedExpenses, _) = expensesResult
 
           self.categories = fetchedCategories
           do {
