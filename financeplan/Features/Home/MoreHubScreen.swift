@@ -11,8 +11,6 @@ struct MoreHubScreen: View {
   @Binding var pendingInviteCode: String?
   /// A Friends section a push asked for (`feed`), consumed by Friends.
   @Binding var pendingSocialSection: String?
-  /// A row that leaves More, such as Market brief, which lives on Today.
-  let onSelectTab: (AppTab, NavigationRequest) -> Void
   @InjectedObservable(\Container.billingManager) private var billingManager
   @InjectedObservable(\Container.socialStore) private var socialStore
   @InjectedObservable(\Container.groupsStore) private var groupsStore
@@ -94,8 +92,8 @@ struct MoreHubScreen: View {
       isPaywallPresented = true
     case let .perform(.push(destination)):
       path.append(destination)
-    case let .perform(.selectTab(tab, request)):
-      onSelectTab(tab, request)
+    case .perform(.present):
+      assertionFailure("No More row opens a sheet")
     }
   }
 }

@@ -111,11 +111,8 @@ final class PushNotificationsAppDelegate: NSObject, UIApplicationDelegate, UNUse
         return [.banner, .list, .sound]
       }
     }
-    if let route {
-      await MainActor.run {
-        Container.shared.pushNotificationsCoordinator().handleIncomingRoute(route)
-      }
-    }
+    // Nor does any other push: a price alert must not close a half-typed
+    // expense. A tap opens its page.
     return [.banner, .list, .sound]
   }
 

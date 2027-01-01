@@ -113,7 +113,7 @@ struct NetWorthForecastScreen: View {
     List {
       Section {
         VigilPageHeader(
-          watch: .businessRules("Forecast"),
+          watch: .plan,
           title: "Net worth forecast"
         )
         .listRowBackground(Color.clear)
@@ -430,7 +430,7 @@ struct SmartScreeningScreen: View {
     List {
       Section {
         VigilPageHeader(
-          watch: .businessRules("Smart screen"),
+          watch: .wealth,
           title: "Smart Screens"
         )
         .listRowBackground(Color.clear)
@@ -657,7 +657,7 @@ struct RebalancingRulesScreen: View {
     List {
       Section {
         VigilPageHeader(
-          watch: .businessRules("Rebalancing"),
+          watch: .wealth,
           title: "Rebalancing Rules"
         )
         .listRowBackground(Color.clear)
@@ -783,7 +783,7 @@ struct NotificationInboxScreen: View {
     List {
       Section {
         VigilPageHeader(
-          watch: .businessRules("Alerts"),
+          watch: .today,
           title: "Notifications"
         )
         .listRowBackground(Color.clear)

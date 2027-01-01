@@ -74,20 +74,63 @@ final class NavigationStructureTests: XCTestCase {
   }
 
   /// §4.4: one name everywhere. The Today teasers moved to their hubs (DS 2.0
-  /// P4), so the hub rows carry the names: Goals and Terminal sizing in Plan,
-  /// Chart builder in More.
+  /// P4), so the hub rows carry the names: Goals in Plan, Terminal
+  /// sizing in Wealth, Chart builder in More.
   func testTodayCardsUseTheHubNames() async throws {
     await Task.yield()
     let plan = PlanHubModel.sections().flatMap(\.rows).map(\.title.key)
     XCTAssertTrue(plan.contains("Goals"), "Plan lacks Goals: \(plan)")
-    XCTAssertTrue(plan.contains("Terminal sizing"), "Plan lacks Terminal sizing: \(plan)")
     XCTAssertFalse(plan.contains("Financial goals"))
-    XCTAssertFalse(plan.contains("Terminal positions"))
+    let wealth = WealthHubModel.rows.map(\.title.key)
+    XCTAssertTrue(wealth.contains("Terminal sizing"), "Wealth lacks Terminal sizing: \(wealth)")
+    XCTAssertFalse(wealth.contains("Terminal positions"))
     let social = SocialConfig(
       enabled: true, contactsDiscovery: false, xImport: false, leaderboards: false, messaging: false)
     let more = MoreHubModel.sections(social: social, groupsBadge: 0, friendsBadge: 0).flatMap(\.rows).map(\.title.key)
     XCTAssertTrue(more.contains("Chart builder"), "More lacks Chart builder: \(more)")
     XCTAssertFalse(more.contains("Chart Builder"))
+  }
+
+  /// Moving a screen must not change who may open it.
+  func testOnlyTheseDestinationsAreProGated() async throws {
+    await Task.yield()
+    let src = try code("Features/Home/AppDestinationView.swift")
+    let body = try XCTUnwrap(src.range(of: "switch destination {"))
+    var gated: Set<String> = []
+    for part in src[body.upperBound...].components(separatedBy: "  case .").dropFirst()
+    where part.contains("ProGatedDestination {") {
+      gated.insert(String(part.prefix { $0.isLetter }))
+    }
+    XCTAssertEqual(gated, ["insights", "netWorthForecast", "scenarios", "smartScreens", "rebalancingRules"])
+  }
+
+  /// The small label over a page's title names the tab the page lives in.
+  func testPageLabelsNameTheirTab() async throws {
+    await Task.yield()
+    let labels: [(path: String, labels: Set<String>)] = [
+      ("Features/Planning/GrowScreen.swift", ["plan"]),
+      ("Features/Planning/RetireScreen.swift", ["plan"]),
+      ("Features/Simulation/PortfolioSimulatorScreen.swift", ["plan"]),
+      ("Features/Tax/TaxDashboardScreen.swift", ["plan"]),
+      ("Features/GoalPlanning/GoalPlanningScreen.swift", ["plan"]),
+      ("Features/GoalPlanning/GoalDetailScreen.swift", ["plan"]),
+      ("Features/Scenarios/ScenarioPlanningScreen.swift", ["plan"]),
+      ("Features/Economy/EconomyHubScreen.swift", ["today"]),
+      ("Features/Economy/HousingHubScreen.swift", ["today"]),
+      ("Features/Economy/EconomyGrowthScreen.swift", ["today"]),
+      ("Features/Economy/PolicyWatchScreen.swift", ["today"]),
+      ("Features/Economy/PersonalInflationScreen.swift", ["today"]),
+      ("Features/Macro/MacroScreen.swift", ["today"]),
+      ("Features/Stocks/ChartBuilder/ChartBuilderStandaloneScreen.swift", ["intelligence"]),
+      ("Features/Insights/InsightsScreen.swift", ["intelligence"]),
+      // Net worth forecast, smart screens and rebalancing rules, the inbox.
+      ("Features/Automation/WealthAutomationScreens.swift", ["plan", "wealth", "today"]),
+    ]
+    for page in labels {
+      let parts = try code(page.path).components(separatedBy: "watch: .").dropFirst()
+      let found = Set(parts.map { String($0.prefix { $0.isLetter }) })
+      XCTAssertEqual(found, page.labels, page.path)
+    }
   }
 
   /// pt-PT values the review found wrong, read from the catalog itself.

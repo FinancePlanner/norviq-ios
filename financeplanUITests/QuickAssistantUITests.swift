@@ -205,6 +205,7 @@ final class QuickAssistantUITests: XCTestCase {
         let button = qEntry(app)
 
         app.tabBars.firstMatch.buttons["Wealth"].tap()
+        app.buttons["wealth.moreMenu"].firstMatch.tap()
         app.buttons["Manage portfolios"].firstMatch.tap()
         let portfolio = app.staticTexts[StubAPIServer.portfolioName].firstMatch
         XCTAssertTrue(portfolio.waitForExistence(timeout: 10), "The stub's portfolio is not listed")

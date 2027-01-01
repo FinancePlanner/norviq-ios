@@ -679,6 +679,13 @@ final class PushNotificationsCoordinator: ObservableObject {
     }
   }
 
+  /// Fires once a new route can be consumed. `@Published` announces a value
+  /// before it stores it: without the hop, each push opened the one before it.
+  private(set) lazy var routeArrivals = $pendingNotificationRoute
+    .compactMap(\.self)
+    .receive(on: DispatchQueue.main)
+    .eraseToAnyPublisher()
+
   func consumePendingNotificationRoute() -> PushNotificationRoute? {
     defer { pendingNotificationRoute = nil }
     return pendingNotificationRoute

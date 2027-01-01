@@ -8,6 +8,7 @@ import SwiftUI
 struct ManualImportScreen: View {
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.dynamicTypeSize) private var typeSize
   @StateObject private var viewModel = ManualImportViewModel()
   @State private var errorToast: ToastData?
   @State private var entriesVisible = false
@@ -103,16 +104,10 @@ struct ManualImportScreen: View {
       VStack(spacing: 0) {
         Divider().opacity(0.3)
 
-        HStack(spacing: 12) {
-          // Position count
-          let validCount = viewModel.buildPositions().count
-          Text(
-            "\(validCount) position\(validCount == 1 ? "" : "s") ready"
-          )
-          .typography(.small)
-          .foregroundStyle(.secondary)
-
-          Spacer()
+        bottomBarLayout {
+          Text("\(viewModel.buildPositions().count) positions ready")
+            .typography(.small)
+            .foregroundStyle(.secondary)
 
           Button {
             submitManualImport()
@@ -134,6 +129,7 @@ struct ManualImportScreen: View {
           }
           .disabled(viewModel.entries.allSatisfy { $0.symbol.isEmpty })
           .opacity(viewModel.entries.allSatisfy { $0.symbol.isEmpty } ? 0.5 : 1)
+          .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
@@ -142,6 +138,14 @@ struct ManualImportScreen: View {
     }
     .background(MeshGradientBackground().ignoresSafeArea())
     .toastOverlay($errorToast)
+  }
+
+  /// At the accessibility sizes the text goes above the button: side by side,
+  /// "Continue" broke in the middle of the word.
+  private var bottomBarLayout: AnyLayout {
+    typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+      : AnyLayout(HStackLayout(spacing: 12))
   }
 
   private func submitManualImport() {

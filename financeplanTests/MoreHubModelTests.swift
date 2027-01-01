@@ -41,7 +41,7 @@ final class MoreHubModelTests: XCTestCase {
     let sections = more()
     XCTAssertEqual(sections.map { text($0.title) }, ["Intelligence", "Community", "Account"])
     XCTAssertEqual(
-      titles(sections[0]), ["Market brief", "Markets", "Economy", "Insights", "Reports", "Chart builder"])
+      titles(sections[0]), ["Insights", "Reports", "Chart builder"])
     XCTAssertEqual(titles(sections[1]), ["Groups", "Friends", "Boards"])
     XCTAssertEqual(titles(sections[2]), ["Brokers and imports", "Settings"])
   }
@@ -55,11 +55,10 @@ final class MoreHubModelTests: XCTestCase {
 
   func testMoreActions() {
     let sections = more()
-    XCTAssertEqual(row("marketBrief", in: sections)?.action, .selectTab(.today, .marketBrief))
     XCTAssertEqual(
-      sections.flatMap(\.rows).dropFirst().map(\.action),
+      sections.flatMap(\.rows).map(\.action),
       [
-        .push(.markets), .push(.economy), .push(.insights), .push(.reports), .push(.chartBuilder),
+        .push(.insights), .push(.reports), .push(.chartBuilder),
         .push(.groups), .push(.friends), .push(.boards),
         .push(.brokers), .push(.settings)
       ])
@@ -118,8 +117,8 @@ final class MoreHubModelTests: XCTestCase {
     XCTAssertEqual(sections.map { text($0.title) }, ["Goals", "Your future", "Tax"])
     XCTAssertEqual(titles(sections[0]), ["Goals"])
     XCTAssertEqual(
-      titles(sections[1]), ["Net worth forecast", "Retirement", "Scenarios", "Simulator", "Grow", "Tools"])
-    XCTAssertEqual(titles(sections[2]), ["Tax strategy", "Terminal sizing"])
+      titles(sections[1]), ["Net worth forecast", "Retirement", "Scenarios", "Simulator", "Grow"])
+    XCTAssertEqual(titles(sections[2]), ["Tax strategy"])
   }
 
   /// Tax strategy stays unmarked: the table says Pro, but its dashboard is
@@ -135,15 +134,53 @@ final class MoreHubModelTests: XCTestCase {
       [
         .push(.goals),
         .push(.netWorthForecast), .push(.retirement), .push(.scenarios), .push(.simulator), .push(.grow),
-        .push(.tools),
-        .push(.tax), .push(.terminalSizing)
+        .push(.tax)
       ])
   }
 
-  // MARK: - Both hubs
+  // MARK: - Wealth and Today
+
+  func testWealthRows() {
+    XCTAssertEqual(
+      WealthHubModel.rows.map { text($0.title) },
+      ["Rebalancing rules", "Terminal sizing", "Earnings Calendar", "Thesis Watch", "Sector Gains", "Crypto"])
+    XCTAssertEqual(
+      WealthHubModel.rows.map(\.action),
+      [
+        .push(.rebalancingRules), .push(.terminalSizing), .present(.earnings), .present(.thesisWatch),
+        .present(.sectorGains), .push(.crypto)
+      ])
+    XCTAssertEqual(WealthHubModel.rows.filter(\.isPro).map(\.id), ["rebalancingRules", "sectorGains"])
+  }
+
+  /// Smart screens is the one Pro entry of the menu; its screen gates itself.
+  func testWealthMenu() {
+    XCTAssertEqual(WealthMenuModel.rows.map(\.action), [.push(.portfolios), .push(.smartScreens)])
+    XCTAssertEqual(WealthMenuModel.rows.filter(\.isPro).map(\.id), ["smartScreens"])
+  }
+
+  func testTodayRowsAreFree() {
+    XCTAssertEqual(TodayHubModel.rows.map(\.action), [.push(.economy)])
+    XCTAssertTrue(TodayHubModel.rows.allSatisfy { !$0.isPro })
+  }
+
+  // MARK: - Every hub
+
+  private var everyRow: [HubRow] {
+    more().flatMap(\.rows) + PlanHubModel.sections().flatMap(\.rows) + WealthHubModel.rows
+      + WealthMenuModel.rows + TodayHubModel.rows
+  }
+
+  /// One home per feature: no two rows, in any tab, do the same thing.
+  func testNoFeatureHasTwoRows() {
+    for (index, row) in everyRow.enumerated() {
+      let twins = everyRow.dropFirst(index + 1).filter { $0.action == row.action }
+      XCTAssertTrue(twins.isEmpty, "\(row.id) also has the row \(twins.map(\.id))")
+    }
+  }
 
   func testEveryRowHasAUniqueIDAndOneSymbol() {
-    let rows = more().flatMap(\.rows) + PlanHubModel.sections().flatMap(\.rows)
+    let rows = everyRow
     XCTAssertEqual(Set(rows.map(\.id)).count, rows.count)
     XCTAssertEqual(Set(rows.map(\.systemImage)).count, rows.count)
     // Monochrome outline symbols: no `.fill` variants.
@@ -165,8 +202,6 @@ final class MoreHubModelTests: XCTestCase {
   }
 
   func testFreeRowsIgnoreTheEntitlement() {
-    let brief = row("marketBrief", in: more())
-    XCTAssertEqual(brief?.tap(userIsPro: false), .perform(.selectTab(.today, .marketBrief)))
     XCTAssertEqual(row("reports", in: more())?.tap(userIsPro: false), .perform(.push(.reports)))
   }
 

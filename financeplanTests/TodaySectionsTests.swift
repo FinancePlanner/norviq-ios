@@ -247,11 +247,12 @@ final class TodayAssemblyTests: XCTestCase {
     "TodayHeroSection(",
     "TodayFocusSection(",
     "MarketBriefCard(",
+    "HubRowsCard(rows: TodayHubModel.rows",
     "TodayThisMonthSection(",
     "UnifiedActivityFeed(limit: 5"
   ]
 
-  func testTodayRendersSixSectionsInOrder() throws {
+  func testTodayRendersItsSectionsInOrder() throws {
     let src = try dashboard()
     var previous = src.startIndex
     for marker in Self.sectionsInOrder {
@@ -328,7 +329,8 @@ final class TodayAssemblyTests: XCTestCase {
       NavigationResolver.target(for: request, groupsEnabled: true, socialEnabled: true)
     }
     XCTAssertEqual(target(.goals), NavigationTarget(tab: .plan, path: [.goals]))
-    XCTAssertEqual(target(.rebalancing(portfolioID: "P1")), NavigationTarget(tab: .wealth, path: []))
+    XCTAssertEqual(
+      target(.rebalancing(portfolioID: "P1")), NavigationTarget(tab: .wealth, path: [], segment: .portfolio))
     XCTAssertEqual(TodayLinks.link(for: item(.budget)), .navigate(.budget))
     XCTAssertEqual(TodayLinks.link(for: item(.goals)), .navigate(.goals))
     XCTAssertEqual(

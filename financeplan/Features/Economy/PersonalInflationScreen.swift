@@ -10,7 +10,7 @@ struct PersonalInflationScreen: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 20) {
         VigilPageHeader(
-          watch: .intelligence,
+          watch: .today,
           title: "Your Inflation"
         )
 

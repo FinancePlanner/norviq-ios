@@ -239,6 +239,7 @@ jobs:
             -only-testing:financeplanTests/QuickAssistantCoordinatorTests \
             -only-testing:financeplanTests/QEntryPointTests \
             -only-testing:financeplanTests/NavigationResolverTests \
+            -only-testing:financeplanTests/WealthNavigationTests \
             -only-testing:financeplanTests/AutomationNavigationDestinationTests \
             -only-testing:financeplanTests/PushNotificationsCoordinatorTests \
             -only-testing:financeplanTests/MoreHubModelTests \
@@ -313,6 +314,7 @@ jobs:
             -only-testing:financeplanTests/BillingSessionEndTests \
             -only-testing:financeplanTests/LoginViewModelTests \
             -only-testing:financeplanTests/OnboardingAnswersUploaderTests \
+            -only-testing:financeplanTests/ManualImportViewModelTests \
             -only-testing:financeplanTests/SignInRouterTests \
             -parallel-testing-enabled NO \
             -quiet

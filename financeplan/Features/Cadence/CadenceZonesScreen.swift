@@ -3,15 +3,16 @@ import StockPlanShared
 import SwiftUI
 
 /// Where each held or watched stock sits now, grouped by zone, deepest
-/// first. A row opens that stock's Cadence tab.
+/// first. A row opens that stock's Cadence tab. Wealth's Cadence segment; the
+/// scope and the mood live in `WealthRoot`, so they outlast a segment change.
 struct CadenceZonesScreen: View {
-  static let name = "Cadence"
+  nonisolated static let name = "Cadence"
   @InjectedObservable(\Container.cadenceStore) private var store
-  @State private var scope: CadenceListScope = .holdings
+  @Binding var scope: CadenceListScope
+  let moodViewModel: MarketMoodViewModel
   @State private var items: [CadenceListItemDTO]?
   @State private var loadError: String?
   @State private var isOff = false
-  @State private var moodViewModel = MarketMoodViewModel()
   @State private var isPicking = false
   /// In the order picked. Its own state: a scope change drops `items`, and
   /// picks from both lists add up.
@@ -21,13 +22,10 @@ struct CadenceZonesScreen: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: AppTheme.Spacing.lg) {
-        // "Cadence" is the product name: never looked up in the catalog,
-        // where the same key means frequency.
-        VigilPageHeader(
-          watch: .wealthPlan,
-          verbatimTitle: Self.name,
-          verbatimSubtitle: String(localized: "Where each of your stocks sits against its own history.")
-        )
+        Text("Where each of your stocks sits against its own history.")
+          .font(.subheadline)
+          .foregroundStyle(AppTheme.Colors.secondaryText)
+          .fixedSize(horizontal: false, vertical: true)
 
         Picker("Show", selection: $scope) {
           Text("Holdings").tag(CadenceListScope.holdings)
@@ -54,8 +52,6 @@ struct CadenceZonesScreen: View {
       .maxContentWidth(regularSizeClass: ContentWidth.dense)
     }
     .vigilScreenBackground()
-    .vigilNavigationTitle(Self.name)
-    .vigilInlineNavigationBar()
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
         if isPicking {
@@ -232,7 +228,7 @@ struct CadenceZonesList: View {
             if let picks {
               pickRow(row, picks: picks)
             } else {
-              NavigationLink(value: ToolsRoute.cadenceStock(symbol: row.symbol, isHeld: isHeld)) {
+              NavigationLink(value: WealthRoute.cadenceStock(symbol: row.symbol, isHeld: isHeld)) {
                 CadenceZoneRow(row: row)
               }
               .buttonStyle(.plain)

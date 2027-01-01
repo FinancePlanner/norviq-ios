@@ -36,4 +36,132 @@ final class NavigationUITests: XCTestCase {
     XCTAssertFalse(insights.exists, "Insights opened after the paywall closed")
     XCTAssertTrue(app.tabButton(.more).isSelected, "More is no longer the selected tab")
   }
+
+  /// Markets is a segment of Wealth. Its two rows open and come back to it.
+  @MainActor
+  func testMarketsRowsOpenAndReturnToTheSegment() {
+    let app = launch(billingTier: "free")
+    app.openWealthSegment("Markets")
+    for id in ["markets.retailSentimentLink", "markets.compareCompaniesLink"] {
+      let row = app.buttons[id].firstMatch
+      XCTAssertTrue(row.waitForExistence(timeout: 10), "No \(id)")
+      row.tap()
+      XCTAssertTrue(app.wealthSegment("Markets").waitForNonExistence(timeout: 5), "\(id) opened nothing")
+      app.navigationBars.buttons.element(boundBy: 0).tap()
+      XCTAssertTrue(app.wealthSegment("Markets").waitForExistence(timeout: 5), "Did not return from \(id)")
+      XCTAssertTrue(app.wealthSegment("Markets").isSelected, "Left the Markets segment")
+    }
+  }
+
+  /// Portfolio's + stays in the bar, not in iOS's own overflow menu.
+  @MainActor
+  func testPortfolioKeepsItsAddButton() {
+    let app = launch(billingTier: "free")
+    app.openWealthSegment("Portfolio")
+    XCTAssertTrue(app.buttons["portfolio.actionsMenu"].waitForExistence(timeout: 10), "No + on Portfolio")
+    XCTAssertTrue(app.buttons["wealth.moreMenu"].exists, "No menu on Portfolio")
+    XCTAssertFalse(app.buttons["OverflowBarButtonItem"].exists, "The bar overflows")
+  }
+
+  /// The portfolio's tools are rows under the holdings, there without any
+  /// holding too. A pushed one comes back to the segment.
+  @MainActor
+  func testPortfolioRowsOpenAndReturnToTheSegment() {
+    let app = launch(billingTier: "pro")
+    app.openWealthSegment("Portfolio")
+    for id in ["rebalancingRules", "terminalSizing", "crypto"] {
+      openRow(id, in: app)
+      // Crypto has a Portfolio segment of its own, so Wealth's menu tells them apart.
+      XCTAssertTrue(app.buttons["wealth.moreMenu"].waitForNonExistence(timeout: 5), "\(id) opened nothing")
+      app.navigationBars.buttons.element(boundBy: 0).tap()
+      XCTAssertTrue(app.buttons["wealth.moreMenu"].waitForExistence(timeout: 5), "Did not return from \(id)")
+      XCTAssertTrue(app.wealthSegment("Portfolio").isSelected, "Left the Portfolio segment")
+    }
+  }
+
+  /// The three rows that open a sheet, and the ⋯ menu's screens.
+  @MainActor
+  func testPortfolioSheetsAndMenuOpen() {
+    let app = launch(billingTier: "pro")
+    app.openWealthSegment("Portfolio")
+    for id in ["earnings", "thesisWatch", "sectorGains"] {
+      openRow(id, in: app)
+      // Two of the three sheets have no button to close them, only the swipe.
+      let covered = XCTNSPredicateExpectation(
+        predicate: NSPredicate(format: "isHittable == false"), object: app.buttons["wealth.moreMenu"])
+      XCTAssertEqual(XCTWaiter().wait(for: [covered], timeout: 5), .completed, "\(id) opened no sheet")
+      // A page that replaces its loading view cancels a drag that has begun on it.
+      sleep(2)
+      let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+      picture.name = "sheet-\(id)"
+      picture.lifetime = .keepAlways
+      add(picture)
+      let top = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
+      top.press(forDuration: 0.1, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 700)))
+      let back = XCTNSPredicateExpectation(
+        predicate: NSPredicate(format: "isHittable == true"), object: app.buttons["wealth.moreMenu"])
+      XCTAssertEqual(XCTWaiter().wait(for: [back], timeout: 5), .completed, "\(id) did not close")
+    }
+    for name in ["One-page view", "Manage portfolios", "Smart screens"] {
+      // Coming back reloads a portfolio that has not loaded. The bar is redrawn
+      // when that ends, and an open menu loses the tap it is getting just then.
+      XCTAssertTrue(app.buttons["hub.row.crypto"].waitForExistence(timeout: 15), "Portfolio is still loading")
+      app.buttons["wealth.moreMenu"].tap()
+      app.buttons[name].firstMatch.tap()
+      XCTAssertTrue(app.wealthSegment("Portfolio").waitForNonExistence(timeout: 5), "\(name) opened nothing")
+      app.navigationBars.buttons.element(boundBy: 0).tap()
+      XCTAssertTrue(app.wealthSegment("Portfolio").waitForExistence(timeout: 5), "Did not return from \(name)")
+    }
+  }
+
+  /// The Pro rows keep their gate: a free user gets the paywall in place.
+  @MainActor
+  func testFreeUserRebalancingRowOpensThePaywall() {
+    let app = launch(billingTier: "free")
+    app.openWealthSegment("Portfolio")
+    openRow("rebalancingRules", in: app)
+    XCTAssertTrue(
+      app.descendants(matching: .any)["PaywallView"].firstMatch.waitForExistence(timeout: 5), "Paywall did not open")
+  }
+
+  /// Economy opens from Today and comes back to it.
+  @MainActor
+  func testEconomyOpensFromToday() {
+    let app = launch(billingTier: "free")
+    app.tapTab(.today)
+    openRow("economy", in: app)
+    XCTAssertTrue(app.buttons["hub.row.economy"].waitForNonExistence(timeout: 5), "Economy did not open")
+    app.navigationBars.buttons.element(boundBy: 0).tap()
+    XCTAssertTrue(app.buttons["hub.row.economy"].waitForExistence(timeout: 5), "Did not return to Today")
+    XCTAssertTrue(app.tabButton(.today).isSelected, "Left Today")
+  }
+
+  @MainActor
+  private func openRow(_ id: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+    let row = app.buttons["hub.row.\(id)"]
+    var swipes = 0
+    while !(row.waitForExistence(timeout: 3) && row.isHittable), swipes < 6 {
+      app.swipeUp()
+      swipes += 1
+    }
+    XCTAssertTrue(row.isHittable, "No \(id) row", file: file, line: line)
+    row.tap()
+  }
+
+  /// The old mood link still works: it lands on Wealth's Markets segment and
+  /// closes what was open above it.
+  @MainActor
+  func testTheMoodLinkLandsOnWealthsMarkets() throws {
+    let app = launch(billingTier: "free")
+    app.openWealthSegment("Markets")
+    app.buttons["markets.compareCompaniesLink"].firstMatch.tap()
+    XCTAssertTrue(app.wealthSegment("Markets").waitForNonExistence(timeout: 5), "Compare did not open")
+    app.tapTab(.plan)
+
+    app.open(try XCTUnwrap(URL(string: "financeplan://market/mood")))
+
+    XCTAssertTrue(app.buttons["markets.compareCompaniesLink"].waitForExistence(timeout: 15), "Markets did not open")
+    XCTAssertTrue(app.tabButton(.wealth).isSelected, "Not on Wealth")
+    XCTAssertTrue(app.wealthSegment("Markets").isSelected, "Not on Markets")
+  }
 }

@@ -63,6 +63,18 @@ extension XCUIApplication {
     button.tap()
   }
 
+  /// One of Wealth's segments, by the name it shows.
+  func wealthSegment(_ name: String) -> XCUIElement {
+    segmentedControls.buttons[name].firstMatch
+  }
+
+  func openWealthSegment(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+    tapTab(.wealth, file: file, line: line)
+    let segment = wealthSegment(name)
+    XCTAssertTrue(segment.waitForExistence(timeout: 15), "No \(name) segment in Wealth", file: file, line: line)
+    segment.tap()
+  }
+
   /// Reports is a row in More's Intelligence section.
   func tapReportsTab() {
     openMoreRow("reports")
