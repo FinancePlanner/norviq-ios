@@ -56,6 +56,84 @@ final class ReportsViewModelTests: XCTestCase {
     XCTAssertEqual(viewModel.partnerDisplayName, "Partner X")
   }
 
+  // MARK: - Budget currency
+
+  func testEachMonthIsInItsOwnBudgetsCurrency() async {
+    let service = MockExpensesService()
+    service.snapshotsResult = .success([makeBudget("2026-11-01", "EUR"), makeBudget("2026-12-01", "USD")])
+    let december = makeMonthSummary(monthStart: "2026-12-01", planned: 0, actual: 706)
+    service.reportsOverviewResult = .success(
+      makeReportsOverview(monthly: [makeMonthSummary(monthStart: "2026-11-01", planned: 0, actual: 1), december], latest: december)
+    )
+
+    let viewModel = ReportsViewModel(expensesService: service)
+    await viewModel.load()
+
+    XCTAssertEqual(viewModel.latestMonthSummary?.currencyCode, "USD")
+    XCTAssertEqual(viewModel.monthlySummaries.map(\.currencyCode), ["USD", "EUR"])
+  }
+
+  func testAMonthWithoutABudgetTakesTheLatestOnesCurrency() async {
+    let service = MockExpensesService()
+    service.snapshotsResult = .success([makeBudget("2026-11-01", "USD"), makeBudget("2026-10-01", "EUR")])
+    let december = makeMonthSummary(monthStart: "2026-12-01", planned: 0, actual: 5)
+    service.reportsOverviewResult = .success(makeReportsOverview(monthly: [december], latest: december))
+
+    let viewModel = ReportsViewModel(expensesService: service)
+    await viewModel.load()
+
+    XCTAssertEqual(viewModel.latestMonthSummary?.currencyCode, "USD")
+  }
+
+  func testReportsOpensWithoutTheBudgetsAndGuessesNoCurrency() async {
+    let service = MockExpensesService()
+    let december = makeMonthSummary(monthStart: "2026-12-01", planned: 0, actual: 5)
+    service.reportsOverviewResult = .success(makeReportsOverview(monthly: [december], latest: december))
+
+    let viewModel = ReportsViewModel(expensesService: service)
+    await viewModel.load()
+
+    XCTAssertNil(viewModel.errorMessage)
+    XCTAssertNotNil(viewModel.latestMonthSummary)
+    XCTAssertNil(viewModel.latestMonthSummary?.currencyCode)
+  }
+
+  // MARK: - Partner
+
+  func testNoPartnerUntilOneIsSavedOrHasAPart() async {
+    let alone = await loadedViewModel(partnerName: nil, partnerShare: 0)
+    XCTAssertFalse(alone.hasPartner)
+    XCTAssertFalse(alone.hasPartnerHistory)
+    XCTAssertEqual(alone.partnerDisplayName, "Partner")
+
+    let named = await loadedViewModel(partnerName: "Ana", partnerShare: 0)
+    XCTAssertTrue(named.hasPartner)
+
+    let sharing = await loadedViewModel(partnerName: nil, partnerShare: 40)
+    XCTAssertTrue(sharing.hasPartner)
+  }
+
+  private func loadedViewModel(partnerName: String?, partnerShare: Double) async -> ReportsViewModel {
+    let service = MockExpensesService()
+    service.partnerResult = .success(HouseholdPartnerProfileResponse(displayName: partnerName))
+    service.reportsOverviewResult = .success(
+      makeReportsOverview(
+        latest: BudgetMonthSummaryResponse(
+          monthStart: "2026-12-01", planned: 0, actual: 706, salary: 2000,
+          myActual: 706 - partnerShare, partnerActual: partnerShare,
+          pillarActuals: [:], pillarPlans: [:]
+        )
+      )
+    )
+    let viewModel = ReportsViewModel(expensesService: service)
+    await viewModel.load()
+    return viewModel
+  }
+
+  private func makeBudget(_ monthStart: String, _ currency: String) -> BudgetSnapshotResponse {
+    BudgetSnapshotResponse(id: monthStart, monthStart: monthStart, netSalary: 2000, targetShares: [:], currencyCode: currency)
+  }
+
   func testLoadKeepsBackendPortfolioStatsWhenOverviewStatsAreZero() async {
     let service = MockExpensesService()
     service.partnerResult = .success(HouseholdPartnerProfileResponse(displayName: "Ana"))
@@ -182,8 +260,10 @@ private final class MockExpensesService: ExpensesServicing {
     throw MockExpensesError.notConfigured
   }
 
+  var snapshotsResult: Result<[BudgetSnapshotResponse], Error> = .failure(MockExpensesError.notConfigured)
+
   func getSnapshots(year _: Int?, month _: Int?) async throws -> [BudgetSnapshotResponse] {
-    throw MockExpensesError.notConfigured
+    try snapshotsResult.get()
   }
 
   func createBudgetSnapshot(request _: BudgetSnapshotRequest) async throws -> BudgetSnapshotResponse {
