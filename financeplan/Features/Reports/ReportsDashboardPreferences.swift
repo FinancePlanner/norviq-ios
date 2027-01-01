@@ -15,6 +15,28 @@ enum ReportCard: String, Codable, CaseIterable, Identifiable {
   case cashFlow = "Cash Flow"
   
   var id: String { rawValue }
+
+  /// The raw values are saved on phones, so the names people read are apart.
+  var title: String {
+    switch self {
+    case .netWorth: String(localized: "Net Worth")
+    case .quickStats: String(localized: "Quick Stats")
+    case .insights: String(localized: "Insights")
+    case .performance: String(localized: "Performance")
+    case .allocation: String(localized: "Allocation")
+    case .spending: String(localized: "Where it went")
+    case .budget: String(localized: "Planned and spent")
+    case .savings: String(localized: "Budget use")
+    case .household: String(localized: "Household Split")
+    case .cashFlow: String(localized: "Cash Flow")
+    }
+  }
+
+  /// For whoever has not chosen an order: what is left of the budget comes
+  /// before what it went to.
+  static let defaultOrder: [ReportCard] = [
+    .netWorth, .quickStats, .insights, .performance, .allocation, .savings, .budget, .spending, .household, .cashFlow
+  ]
   
   var icon: String {
     switch self {
@@ -47,7 +69,7 @@ class ReportsDashboardPreferences {
        let decoded = try? JSONDecoder().decode([ReportCard].self, from: orderData) {
       self.cardOrder = decoded
     } else {
-      self.cardOrder = ReportCard.allCases
+      self.cardOrder = ReportCard.defaultOrder
     }
     
     if let hiddenData = UserDefaults.standard.data(forKey: hiddenKey),
@@ -82,7 +104,7 @@ class ReportsDashboardPreferences {
   }
   
   func resetToDefault() {
-    cardOrder = ReportCard.allCases
+    cardOrder = ReportCard.defaultOrder
     hiddenCards = []
     save()
   }

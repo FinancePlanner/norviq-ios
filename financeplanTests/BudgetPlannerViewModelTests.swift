@@ -64,6 +64,24 @@ final class BudgetPlannerViewModelTests: XCTestCase {
     XCTAssertEqual(mock.getExpensesCallCount, 1)
   }
 
+  /// Opened in Lisbon and reloaded in Madrid, the 1st must not become the last
+  /// day of the month before.
+  func testATripToAnotherTimeZoneKeepsTheDays() async throws {
+    let zone = NSTimeZone.default
+    defer { NSTimeZone.default = zone }
+    NSTimeZone.default = try XCTUnwrap(TimeZone(identifier: "Europe/Lisbon"))
+    let january = try XCTUnwrap(
+      Calendar(identifier: .gregorian).date(from: DateComponents(year: 2026, month: 1, day: 10)))
+    let mock = BudgetPlannerServiceMock()
+    mock.expensesResult = .success([makeExpense(month: 1, day: 1)])
+    let viewModel = BudgetPlannerViewModel(monthlySnapshots: [], activities: [], expensesService: mock)
+    NSTimeZone.default = try XCTUnwrap(TimeZone(identifier: "Europe/Madrid"))
+    await viewModel.load(force: true)
+
+    viewModel.selectMonth(january)
+    XCTAssertEqual(viewModel.selectedMonthStanding.spent, 1, accuracy: 0.001)
+  }
+
   private func makeExpense(month: Int, day: Int) -> ExpenseResponse {
     ExpenseResponse(
       id: UUID().uuidString, title: "Coffee", amount: 1, pillar: .fun,

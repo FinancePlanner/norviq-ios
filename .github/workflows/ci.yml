@@ -296,6 +296,8 @@ jobs:
             -only-testing:financeplanTests/SpendingFilterTests \
             -only-testing:financeplanTests/PeriodReturnsFormattingTests \
             -only-testing:financeplanTests/ReportsViewModelTests \
+            -only-testing:financeplanTests/CategorySpendingTests \
+            -only-testing:financeplanTests/SpendingReportCardsTests \
             -only-testing:financeplanTests/ReceiptBatchImportViewModelTests \
             -only-testing:financeplanTests/ReceiptCaptureModelTests \
             -only-testing:financeplanTests/ScanLaunchCoordinatorTests \

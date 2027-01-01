@@ -1219,48 +1219,11 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
   }
 
   private func mapPlanItemResponse(_ item: BudgetPlanItemResponse, categoryName: String?) -> BudgetPlanItem? {
-    guard let itemID = UUID(uuidString: item.id) else { return nil }
-    return BudgetPlanItem(
-      id: itemID,
-      title: item.title,
-      plannedAmount: item.plannedAmount,
-      pillar: item.pillar,
-      categoryId: item.categoryId,
-      categoryName: categoryName,
-      splitMode: item.splitMode,
-      userSharePercent: item.userSharePercent,
-      targetType: item.targetType,
-      incomePercentage: item.incomePercentage,
-      thresholdOverride: item.thresholdOverride,
-      allocationKind: item.allocationKind,
-      reallocationEligible: item.reallocationEligible,
-      destinationFinancialGoalId: item.destinationFinancialGoalId,
-      destinationPortfolioListId: item.destinationPortfolioListId
-    )
+    BudgetPlanItem(item, categoryName: categoryName)
   }
 
   private func mapExpenseResponse(_ expense: ExpenseResponse) -> BudgetActivity? {
-    guard let expenseID = UUID(uuidString: expense.id),
-          let occurredOn = parseDayString(expense.occurredOn) else {
-      return nil
-    }
-
-    return BudgetActivity(
-      id: expenseID,
-      title: expense.title,
-      amount: expense.amount,
-      pillar: expense.pillar,
-      occurredOn: occurredOn,
-      linkedPlanItemID: expense.linkedPlanItemId.flatMap(UUID.init(uuidString:)),
-      categoryId: expense.categoryId,
-      splitMode: expense.splitMode,
-      userSharePercent: expense.userSharePercent,
-      foreignAmount: expense.foreignAmount,
-      foreignCurrency: expense.foreignCurrency,
-      exchangeRate: expense.exchangeRate,
-      notes: expense.notes,
-      receiptMetadata: expense.receiptMetadata
-    )
+    BudgetActivity(expense, calendar: calendar)
   }
 
   private func upsertSnapshot(_ snapshot: MonthlyBudgetSnapshot) {
@@ -1281,14 +1244,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
   }
 
   private func parseDayString(_ value: String) -> Date? {
-    let segments = value.split(separator: "-")
-    guard segments.count == 3,
-          let year = Int(segments[0]),
-          let month = Int(segments[1]),
-          let day = Int(segments[2]) else {
-      return nil
-    }
-    return calendar.date(from: DateComponents(year: year, month: month, day: day))
+    BudgetDay.date(value, calendar: calendar)
   }
 
   private func dayString(from date: Date) -> String {

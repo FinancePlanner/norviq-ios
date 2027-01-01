@@ -116,23 +116,25 @@ struct BudgetStandingTests {
   /// currency, so one report showed $, US$ and €.
   @Test("The budget cards in Reports print money one way")
   func reportCardsUseTheFormatter() throws {
-    let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-      .appendingPathComponent("financeplan/Features/Expenses/ExpensesComparisonScreen.swift")
-    let source = try String(contentsOf: file, encoding: .utf8)
+    let features = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+      .appendingPathComponent("financeplan/Features")
+    func source(_ path: String) throws -> String {
+      try String(contentsOf: features.appendingPathComponent(path), encoding: .utf8)
+    }
+    let insights = String(try cardSource("SmartInsightsCard", in: source("Expenses/ExpensesComparisonScreen.swift")))
     let cards = [
-      "SpendingInsightsSection", "BudgetTrackingCard", "SavingsRateCard", "PillarDetailSheet", "SmartInsightsCard"
+      "BudgetUseCard": try source("Reports/Spending/BudgetUseCard.swift"),
+      "PlannedAndSpentCard": try source("Reports/Spending/PlannedAndSpentCard.swift"),
+      "CategoryBarsCard": try source("Reports/Spending/CategoryBarsCard.swift"),
+      "SmartInsightsCard": insights
     ]
-    for card in cards {
-      let body = try cardSource(card, in: source)
+    for (card, body) in cards {
       for guess in ["\"USD\"", ".currency(code", ".currency)", "ompactCurrency"] {
         #expect(!body.contains(guess), "\(card) prints money with \(guess)")
       }
-    }
-    // What is saved counts the user's share, so what is spent must too: else
-    // the two do not make the income.
-    for card in ["SavingsRateCard", "SmartInsightsCard"] {
-      let body = try cardSource(card, in: source)
-      for full in ["latest.actual", "summary.actual", ".pillarActuals"] {
+      // What is left counts the user's share, so what is spent must too: else
+      // the two do not make the budget.
+      for full in ["latest.actual", "summary.actual", "month.actual", ".pillarActuals"] {
         #expect(!body.contains(full), "\(card) counts a partner's part with \(full)")
       }
     }

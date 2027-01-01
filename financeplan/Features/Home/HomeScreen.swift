@@ -296,9 +296,13 @@ struct HomeScreen: View {
     .onReceive(NotificationCenter.default.publisher(for: .openTaxFromPushNotification)) { _ in
       navigate(to: .tax)
     }
-    .onReceive(NotificationCenter.default.publisher(for: .openBudgetFromPushNotification)) { _ in
+    .onReceive(NotificationCenter.default.publisher(for: .openBudgetFromPushNotification)) { notification in
       navigate(to: .budget)
-      Task { await budgetPlannerViewModel.load(force: true) }
+      let month = notification.object as? Date
+      Task {
+        await budgetPlannerViewModel.load(force: true)
+        if let month { budgetPlannerViewModel.selectMonth(month) }
+      }
     }
     // An app left open across the 1st must land on the new month without a relaunch.
     .onChange(of: scenePhase) { _, phase in
