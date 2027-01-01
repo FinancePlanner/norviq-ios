@@ -75,6 +75,33 @@ extension ExpensesServicing {
         try await getExpenses(from: from, to: to, cursor: nil, limit: nil)
     }
 
+    /// Every expense of the days asked for, newest first. `getExpenses` is one
+    /// page of it: 50 when no limit is given, never more than 200.
+    ///
+    /// The server's cursor can be a day whose next page starts the day before, so
+    /// what is left of the last day would be in neither page. This reads that day
+    /// again first, and follows the cursor only when that brings nothing new: on
+    /// such a server, a day with more than 200 expenses is cut short.
+    func getAllExpenses(from: String?, to: String?) async throws -> [ExpenseResponse] {
+        var all: [ExpenseResponse] = []
+        var seen: Set<String> = []
+        var to = to
+        var cursor: String?
+        while true {
+            let page = try await getExpenses(from: from, to: to, cursor: cursor, limit: 200)
+            let new = page.items.filter { seen.insert($0.id).inserted }
+            all += new
+            guard let next = page.nextCursor, next != cursor, let last = page.items.last else { return all }
+            let lastDay = String(last.occurredOn.prefix(10))
+            if !new.isEmpty, lastDay != to {
+                to = lastDay
+                cursor = nil
+            } else {
+                cursor = next
+            }
+        }
+    }
+
     func getBudgetDrift(snapshotId _: String) async throws -> BudgetDriftDashboardWire {
         throw BudgetingEngineServiceError.unavailable
     }
