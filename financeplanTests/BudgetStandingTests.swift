@@ -1,4 +1,5 @@
 import Foundation
+import StockPlanShared
 import Testing
 @testable import financeplan
 
@@ -51,6 +52,38 @@ struct BudgetStandingTests {
     #expect(BudgetStanding.shareText(1, of: 0) == nil)
   }
 
+  @Test("A shared expense counts your part, and the partner's part is named apart")
+  func yourShare() throws {
+    let calendar = Calendar(identifier: .gregorian)
+    let month = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 1)))
+    func viewModel(_ split: ExpenseSplitMode) -> BudgetPlannerViewModel {
+      BudgetPlannerViewModel(
+        monthlySnapshots: [
+          MonthlyBudgetSnapshot(
+            monthStart: month, netSalary: 2000,
+            items: [
+              BudgetPlanItem(
+                title: "Rent", plannedAmount: 700, pillar: .fundamentals, splitMode: split, userSharePercent: 50)
+            ])
+        ],
+        activities: [
+          BudgetActivity(
+            title: "Rent", amount: 705, pillar: .fundamentals, occurredOn: month, splitMode: split,
+            userSharePercent: 50),
+          BudgetActivity(title: "Food", amount: 280.5, pillar: .fundamentals, occurredOn: month)
+        ])
+    }
+
+    let shared = viewModel(.shared)
+    #expect(shared.selectedMonthStanding == BudgetStanding(budget: 2000, planned: 350, spent: 633))
+    #expect(shared.selectedMonthLeftAfterSpending == 1367)
+    #expect(shared.selectedMonthPartnerPart == 352.5)
+
+    let personal = viewModel(.personal)
+    #expect(personal.selectedMonthStanding.spent == 985.5)
+    #expect(personal.selectedMonthPartnerPart == nil)
+  }
+
   @Test("The arrows step to the month before and the month after")
   func monthSteps() throws {
     let calendar = Calendar(identifier: .gregorian)
@@ -84,12 +117,24 @@ struct BudgetStandingTests {
       "SpendingInsightsSection", "BudgetTrackingCard", "SavingsRateCard", "PillarDetailSheet", "SmartInsightsCard"
     ]
     for card in cards {
-      let start = try #require(source.range(of: "private struct \(card): View"), "\(card) is not in the file")
-      let rest = source[start.upperBound...]
-      let body = rest[..<(rest.range(of: "\nprivate struct ")?.lowerBound ?? rest.endIndex)]
+      let body = try cardSource(card, in: source)
       for guess in ["\"USD\"", ".currency(code", ".currency)", "ompactCurrency"] {
         #expect(!body.contains(guess), "\(card) prints money with \(guess)")
       }
     }
+    // What is saved counts the user's share, so what is spent must too: else
+    // the two do not make the income.
+    for card in ["SavingsRateCard", "SmartInsightsCard"] {
+      let body = try cardSource(card, in: source)
+      for full in ["latest.actual", "summary.actual", ".pillarActuals"] {
+        #expect(!body.contains(full), "\(card) counts a partner's part with \(full)")
+      }
+    }
+  }
+
+  private func cardSource(_ card: String, in source: String) throws -> Substring {
+    let start = try #require(source.range(of: "private struct \(card): View"), "\(card) is not in the file")
+    let rest = source[start.upperBound...]
+    return rest[..<(rest.range(of: "\nprivate struct ")?.lowerBound ?? rest.endIndex)]
   }
 }

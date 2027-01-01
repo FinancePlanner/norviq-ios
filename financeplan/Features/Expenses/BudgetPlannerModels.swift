@@ -286,8 +286,9 @@ struct BudgetMonthSummary: Identifiable {
     self.currencyCode = currencyCode
   }
 
+  /// Counts the user's share of shared amounts, as Budget and Today do.
   var standing: BudgetStanding {
-    BudgetStanding(budget: salary, planned: planned, spent: actual)
+    BudgetStanding(budget: salary, planned: myPlanned, spent: myActual)
   }
 
   /// The partner has a part in this month's plan or spending.

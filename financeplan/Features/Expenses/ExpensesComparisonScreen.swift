@@ -1090,7 +1090,7 @@ private struct SavingsRateCard: View {
               .foregroundStyle(AppTheme.Colors.success.gradient)
 
               SectorMark(
-                angle: .value("Amount", latest.actual),
+                angle: .value("Amount", latest.standing.spent),
                 innerRadius: .ratio(0.6),
                 outerRadius: .ratio(1.0),
                 angularInset: 2
@@ -1141,7 +1141,7 @@ private struct SavingsRateCard: View {
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 2) {
-                  amount(latest.actual, latest)
+                  amount(latest.standing.spent, latest)
                   Text("\(spendingRate)% of income")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
@@ -1523,7 +1523,7 @@ private struct SmartInsightsCard: View {
     var result: [Insight] = []
     
     if let summary {
-      let savingsRate = summary.salary > 0 ? ((summary.salary - summary.actual) / summary.salary) * 100 : 0
+      let savingsRate = summary.salary > 0 ? summary.standing.left / summary.salary * 100 : 0
       
       if savingsRate >= 30 {
         result.append(Insight(
@@ -1548,7 +1548,7 @@ private struct SmartInsightsCard: View {
         ))
       }
       
-      let fundamentalsActual = summary.pillarActuals[.fundamentals] ?? 0
+      let fundamentalsActual = summary.myPillarActuals[.fundamentals] ?? 0
       let fundamentalsTarget = summary.salary * 0.5
       if fundamentalsActual > fundamentalsTarget * 1.2 {
         result.append(Insight(

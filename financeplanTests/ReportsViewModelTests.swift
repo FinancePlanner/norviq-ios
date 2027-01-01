@@ -56,6 +56,19 @@ final class ReportsViewModelTests: XCTestCase {
     XCTAssertEqual(viewModel.partnerDisplayName, "Partner X")
   }
 
+  /// As on Budget and Today: 60% of 1,050 and of 1,100 is yours.
+  func testAMonthsStandingCountsYourShare() async {
+    let service = MockExpensesService()
+    service.partnerResult = .success(HouseholdPartnerProfileResponse(displayName: "Ana"))
+    let march = makeMonthSummary(monthStart: "2026-03-01", planned: 1100, actual: 1050)
+    service.reportsOverviewResult = .success(makeReportsOverview(monthly: [march], latest: march))
+
+    let viewModel = ReportsViewModel(expensesService: service)
+    await viewModel.load()
+
+    XCTAssertEqual(viewModel.latestMonthSummary?.standing, BudgetStanding(budget: 3000, planned: 660, spent: 630))
+  }
+
   // MARK: - Budget currency
 
   func testEachMonthIsInItsOwnBudgetsCurrency() async {

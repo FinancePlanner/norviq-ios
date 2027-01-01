@@ -506,16 +506,23 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
     selectedMonthRemainingToAllocate
   }
 
+  /// Counts the user's share of shared amounts, as Today and Reports do.
   var selectedMonthStanding: BudgetStanding {
     BudgetStanding(
       budget: selectedMonthSnapshot?.netSalary ?? 0,
-      planned: selectedMonthPlannedTotal,
-      spent: selectedMonthActualTotal
+      planned: selectedMonthMyPlannedTotal,
+      spent: selectedMonthMyActualTotal
     )
   }
 
+  /// The partner's part of the month's spending, nil when there is none.
+  var selectedMonthPartnerPart: Double? {
+    let part = selectedMonthPartnerActualTotal
+    return part == 0 ? nil : part
+  }
+
   var selectedMonthLeftAfterSpending: Double {
-    (selectedMonthSnapshot?.netSalary ?? 0) - selectedMonthActualTotal
+    selectedMonthStanding.left
   }
 
   var selectedMonthDisplayTitle: String {

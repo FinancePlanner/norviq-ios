@@ -1247,7 +1247,7 @@ final class BudgetPlannerViewModelTests: XCTestCase {
       XCTAssertEqual(viewModel.selectedMonthActualTotal, 1200, accuracy: 0.001)
       XCTAssertEqual(viewModel.selectedMonthMyActualTotal, 720, accuracy: 0.001)
       XCTAssertEqual(viewModel.selectedMonthPartnerActualTotal, 480, accuracy: 0.001)
-      XCTAssertEqual(viewModel.selectedMonthLeftAfterSpending, 1800, accuracy: 0.001)
+      XCTAssertEqual(viewModel.selectedMonthLeftAfterSpending, 2280, accuracy: 0.001)
     }
   }
 
