@@ -119,6 +119,8 @@ extension View {
   }
 }
 
+// The sample data exists in Debug builds only.
+#if DEBUG
 #Preview("Cadence on Today") {
   let signal = TodayCadenceSignal(items: CadenceStockPreviewData.list)
   VStack {
@@ -127,3 +129,4 @@ extension View {
   .padding()
   .background(AppTheme.Colors.pageBackground)
 }
+#endif
