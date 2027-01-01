@@ -123,13 +123,10 @@ private struct QEntryPointModifier: ViewModifier {
             content
                 // Room for the button under the last row. Content still
                 // scrolls behind it.
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if actions != nil, coordinator.showsQEntry {
-                        Color.clear
-                            .frame(height: QuickAssistantFloatingButton.height)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
-                    }
+                .background {
+                    QBottomRoom(height: actions != nil && coordinator.showsQEntry ? QuickAssistantFloatingButton.height : 0)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
                 .overlay {
                     // Animates the button alone: on the tab root, a push that hides
@@ -142,6 +139,54 @@ private struct QEntryPointModifier: ViewModifier {
                     }
                     .appAnimation(AppMotion.structural, value: coordinator.showsQEntry)
                 }
+        }
+    }
+}
+
+/// Adds room at the bottom of every page in the tab's navigation stack.
+///
+/// A `safeAreaInset` or `safeAreaPadding` around a `NavigationStack` does not
+/// reach the pages inside it, so this sets the safe area of the navigation
+/// controller next to it. Pushed pages get it too.
+private struct QBottomRoom: UIViewControllerRepresentable {
+    let height: CGFloat
+
+    func makeUIViewController(context _: Context) -> Controller {
+        Controller()
+    }
+
+    func updateUIViewController(_ controller: Controller, context _: Context) {
+        controller.height = height
+    }
+
+    final class Controller: UIViewController {
+        nonisolated deinit {}
+
+        var height: CGFloat = 0 {
+            didSet { apply() }
+        }
+
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            apply()
+        }
+
+        // The stack beside it can arrive later than this does.
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            apply()
+        }
+
+        private func apply() {
+            guard let navigation = parent.flatMap(Self.navigationController(in:)),
+                  navigation.additionalSafeAreaInsets.bottom != height
+            else { return }
+            navigation.additionalSafeAreaInsets.bottom = height
+        }
+
+        private static func navigationController(in controller: UIViewController) -> UINavigationController? {
+            if let navigation = controller as? UINavigationController { return navigation }
+            return controller.children.lazy.compactMap(navigationController(in:)).first
         }
     }
 }

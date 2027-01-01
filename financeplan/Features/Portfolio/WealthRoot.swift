@@ -135,7 +135,7 @@ private struct WealthSegmentPicker: View {
       }
     }
     .accessibilityIdentifier("wealth.segment")
-    .frame(maxWidth: 480)
+    .frame(maxWidth: 480, alignment: .leading)
     .frame(maxWidth: .infinity, alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .center)
     .padding(.horizontal, 16)
     .padding(.vertical, 8)
