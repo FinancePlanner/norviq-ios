@@ -67,6 +67,7 @@ struct PortfolioScreenshotImportSheet: View {
       .aiConsentGate("Screenshot import")
       .navigationTitle("Import from screenshots")
       .navigationBarTitleDisplayMode(.inline)
+      .hideKeyboardButton()
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
           Button("Close") { dismiss() }

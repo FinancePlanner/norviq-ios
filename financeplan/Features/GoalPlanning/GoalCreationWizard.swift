@@ -32,6 +32,7 @@ struct GoalCreationWizard: View {
     }
     .navigationTitle("Create a goal")
     .navigationBarTitleDisplayMode(.inline)
+    .hideKeyboardButton()
     .toolbar {
       ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: dismiss.callAsFunction) }
       ToolbarItem(placement: .confirmationAction) {

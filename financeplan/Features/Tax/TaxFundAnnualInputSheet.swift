@@ -103,6 +103,7 @@ struct TaxFundAnnualInputSheet: View {
       }
       .navigationTitle("Annual fund values")
       .navigationBarTitleDisplayMode(.inline)
+      .hideKeyboardButton()
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {

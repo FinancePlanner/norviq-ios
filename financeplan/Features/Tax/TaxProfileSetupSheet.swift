@@ -139,6 +139,7 @@ struct TaxProfileSetupSheet: View {
       }
       .navigationTitle(context.profile == nil ? "Set up tax profile" : "Tax profile")
       .navigationBarTitleDisplayMode(.inline)
+      .hideKeyboardButton()
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {

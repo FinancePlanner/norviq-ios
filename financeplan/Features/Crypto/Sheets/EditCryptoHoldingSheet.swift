@@ -40,6 +40,7 @@ struct EditCryptoHoldingSheet: View {
             }
             .navigationTitle("Edit Holding")
             .navigationBarTitleDisplayMode(.inline)
+            .hideKeyboardButton()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }

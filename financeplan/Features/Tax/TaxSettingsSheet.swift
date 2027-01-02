@@ -30,6 +30,7 @@ struct TaxSettingsSheet: View {
       }
       .navigationTitle("Tax settings")
       .navigationBarTitleDisplayMode(.inline)
+      .hideKeyboardButton()
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {

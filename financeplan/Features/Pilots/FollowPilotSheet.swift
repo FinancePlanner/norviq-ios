@@ -42,6 +42,7 @@ struct FollowPilotSheet: View {
       }
       .navigationTitle("Follow \(model.pilot.displayName)")
       .navigationBarTitleDisplayMode(.inline)
+      .hideKeyboardButton()
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {

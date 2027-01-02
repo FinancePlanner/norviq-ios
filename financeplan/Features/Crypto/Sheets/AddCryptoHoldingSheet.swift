@@ -98,6 +98,7 @@ struct AddCryptoHoldingSheet: View {
             }
             .navigationTitle("Add Crypto")
             .navigationBarTitleDisplayMode(.inline)
+            .hideKeyboardButton()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }

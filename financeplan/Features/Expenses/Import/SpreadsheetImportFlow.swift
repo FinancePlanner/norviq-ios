@@ -42,6 +42,7 @@ struct SpreadsheetImportFlow: View {
       .id(viewModel.step)
       .navigationTitle("Import spreadsheet")
       .navigationBarTitleDisplayMode(.inline)
+      .hideKeyboardButton()
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
           Button("Cancel") {

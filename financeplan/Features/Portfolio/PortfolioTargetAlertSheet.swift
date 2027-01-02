@@ -69,6 +69,7 @@ struct PortfolioTargetAlertSheet: View {
       }
       .navigationTitle("Price Alert")
       .navigationBarTitleDisplayMode(.inline)
+      .hideKeyboardButton()
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
           Button("Cancel") {

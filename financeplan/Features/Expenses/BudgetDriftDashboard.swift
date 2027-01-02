@@ -286,6 +286,7 @@ struct BudgetAlertPolicySheet: View {
       }
       .navigationTitle("Budget alerts")
       .navigationBarTitleDisplayMode(.inline)
+      .hideKeyboardButton()
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {

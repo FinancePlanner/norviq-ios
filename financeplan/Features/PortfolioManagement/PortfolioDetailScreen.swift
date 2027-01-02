@@ -161,6 +161,7 @@ private struct AddCashPositionSheet: View {
         LabeledContent("Currency", value: portfolio.baseCurrency)
       }
       .navigationTitle("Cash position")
+      .hideKeyboardButton()
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
         ToolbarItem(placement: .confirmationAction) {

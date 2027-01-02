@@ -126,6 +126,7 @@ struct TerminalPositionEditorSheet: View {
       }
       .navigationTitle(model.isEditing ? LocalizedStringKey("Edit position") : LocalizedStringKey("New position"))
       .navigationBarTitleDisplayMode(.inline)
+      .hideKeyboardButton()
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
           Button("Cancel", action: dismiss.callAsFunction)
