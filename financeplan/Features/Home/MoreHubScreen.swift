@@ -23,6 +23,7 @@ struct MoreHubScreen: View {
       List {
         Section {
           accountRow
+            .listRowBackground(AppTheme.Colors.cardBackground)
         }
         HubSectionsView(
           sections: MoreHubModel.sections(
@@ -33,7 +34,8 @@ struct MoreHubScreen: View {
         )
       }
       .vigilListChrome()
-      .navigationTitle(Text(AppTab.more.title))
+      .pageColoredBar()
+      .tabTitle(AppTab.more.title)
       .navigationDestination(for: AppDestination.self) {
         destinationView(
           $0, path: $path, pendingInviteCode: $pendingInviteCode, pendingSocialSection: $pendingSocialSection)
@@ -77,7 +79,7 @@ struct MoreHubScreen: View {
           .foregroundStyle(AppTheme.Colors.secondaryText)
         }
         Spacer(minLength: AppTheme.Spacing.sm)
-        HubChevron()
+        RowChevron()
       }
       .frame(minHeight: 44)
       .contentShape(Rectangle())
@@ -111,6 +113,7 @@ struct HubSectionsView: View {
       Section {
         ForEach(section.rows) { row in
           decorate(row, HubRowButton(row: row, isLocked: row.tap(userIsPro: userIsPro) == .paywall) { onTap(row) })
+            .listRowBackground(AppTheme.Colors.cardBackground)
         }
       } header: {
         Text(section.title)
@@ -125,6 +128,10 @@ struct HubRowButton: View {
   /// A Pro row the user can't open yet: the tap shows the paywall.
   let isLocked: Bool
   let action: () -> Void
+  /// The icon column. It grows with the text, or a symbol runs into the title.
+  @ScaledMetric(relativeTo: .body) private var iconWidth = Self.iconWidth
+
+  static let iconWidth: CGFloat = 28
 
   var body: some View {
     Button(action: action) {
@@ -132,7 +139,7 @@ struct HubRowButton: View {
         Image(systemName: row.systemImage)
           .symbolRenderingMode(.monochrome)
           .foregroundStyle(AppTheme.Colors.secondaryText)
-          .frame(width: 28)
+          .frame(width: iconWidth)
           .accessibilityHidden(true)
         Text(row.title)
           .foregroundStyle(AppTheme.Colors.foreground)
@@ -144,7 +151,7 @@ struct HubRowButton: View {
         if row.isPro {
           ProBadge()
         }
-        HubChevron()
+        RowChevron()
       }
       .frame(minHeight: 44)
       .contentShape(Rectangle())
@@ -166,17 +173,6 @@ struct AccountAvatar: View {
       .foregroundStyle(AppTheme.Colors.tint)
       .frame(width: size, height: size)
       .background(AppTheme.Colors.tintSoft, in: Circle())
-      .accessibilityHidden(true)
-  }
-}
-
-/// The disclosure mark a `NavigationLink` row would draw. Hub rows are
-/// buttons, because a Pro row may open the paywall instead of pushing.
-private struct HubChevron: View {
-  var body: some View {
-    Image(systemName: "chevron.right")
-      .font(.footnote.weight(.semibold))
-      .foregroundStyle(AppTheme.Colors.tertiaryText)
       .accessibilityHidden(true)
   }
 }

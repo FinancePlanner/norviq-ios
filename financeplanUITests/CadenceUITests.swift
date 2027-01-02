@@ -94,17 +94,22 @@ final class CadenceUITests: XCTestCase {
     XCTAssertTrue(element(app, "cadence.zonesScreen").waitForExistence(timeout: 10), "Cadence did not open")
   }
 
-  /// Cadence's Holdings or Watchlist.
+  /// Cadence's Holdings or Watchlist, a menu behind the list's heading.
   @MainActor
   private func pickScope(_ name: String, in app: XCUIApplication) {
-    let button = app.segmentedControls.buttons[name].firstMatch
-    XCTAssertTrue(button.waitForExistence(timeout: 5), "No \(name) switch")
-    button.tap()
+    let menu = element(app, "cadence.scope")
+    XCTAssertTrue(menu.waitForExistence(timeout: 5), "No Holdings or Watchlist menu")
+    menu.tap()
+    let option = app.buttons[name].firstMatch
+    XCTAssertTrue(option.waitForExistence(timeout: 5), "No \(name) in the menu")
+    option.tap()
   }
 
   @MainActor
   private func showsScope(_ name: String, in app: XCUIApplication) -> Bool {
-    app.segmentedControls.buttons[name].firstMatch.isSelected
+    let shown = XCTNSPredicateExpectation(
+      predicate: NSPredicate(format: "value == %@", name), object: element(app, "cadence.scope"))
+    return XCTWaiter().wait(for: [shown], timeout: 5) == .completed
   }
 
   // MARK: - Tests

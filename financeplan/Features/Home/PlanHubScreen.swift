@@ -21,7 +21,8 @@ struct PlanHubScreen: View {
           })
       }
       .vigilListChrome()
-      .navigationTitle(Text(AppTab.plan.title))
+      .pageColoredBar()
+      .tabTitle(AppTab.plan.title)
       .toolbar {
         ToolbarItem(placement: .primaryAction) {
           // Opens Goals, where the goal-creation flow already lives.

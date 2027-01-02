@@ -186,10 +186,7 @@ struct MarketMoodLine: View {
           .multilineTextAlignment(.leading)
         }
         Spacer(minLength: 0)
-        Image(systemName: "chevron.right")
-          .imageScale(.small)
-          .foregroundStyle(.tertiary)
-          .accessibilityHidden(true)
+        RowChevron()
       }
       .typography(.small)
       .frame(minHeight: 44)

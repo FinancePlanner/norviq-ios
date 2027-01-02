@@ -159,6 +159,11 @@ final class MoreHubModelTests: XCTestCase {
     XCTAssertEqual(WealthMenuModel.rows.filter(\.isPro).map(\.id), ["smartScreens"])
   }
 
+  func testMarketsRowsAreFree() {
+    XCTAssertEqual(MarketsHubModel.rows.map(\.action), [.push(.retailSentiment), .push(.compareCompanies)])
+    XCTAssertTrue(MarketsHubModel.rows.allSatisfy { !$0.isPro })
+  }
+
   func testTodayRowsAreFree() {
     XCTAssertEqual(TodayHubModel.rows.map(\.action), [.push(.economy)])
     XCTAssertTrue(TodayHubModel.rows.allSatisfy { !$0.isPro })
@@ -168,7 +173,7 @@ final class MoreHubModelTests: XCTestCase {
 
   private var everyRow: [HubRow] {
     more().flatMap(\.rows) + PlanHubModel.sections().flatMap(\.rows) + WealthHubModel.rows
-      + WealthMenuModel.rows + TodayHubModel.rows
+      + WealthMenuModel.rows + MarketsHubModel.rows + TodayHubModel.rows
   }
 
   /// One home per feature: no two rows, in any tab, do the same thing.

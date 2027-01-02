@@ -27,14 +27,11 @@ struct CadenceZonesScreen: View {
           .foregroundStyle(AppTheme.Colors.secondaryText)
           .fixedSize(horizontal: false, vertical: true)
 
-        Picker("Show", selection: $scope) {
-          Text("Holdings").tag(CadenceListScope.holdings)
-          // Its own key: the shared "Watchlist" key reads "Lista de seguimento"
-          // in pt-PT, while Cadence's copy says "lista de observação".
-          Text(String(localized: "cadence.scope.watchlist", defaultValue: "Watchlist"))
-            .tag(CadenceListScope.watchlist)
+        HeadingMenu(name: "Show", current: Self.title(scope), selection: $scope) {
+          ForEach([CadenceListScope.holdings, .watchlist], id: \.self) { scope in
+            Self.title(scope).tag(scope)
+          }
         }
-        .pickerStyle(.segmented)
         .accessibilityIdentifier("cadence.scope")
 
         if let mood = moodViewModel.mood {
@@ -83,6 +80,15 @@ struct CadenceZonesScreen: View {
       async let mood: Void = moodViewModel.load()
       await load(refresh: true)
       await mood
+    }
+  }
+
+  private static func title(_ scope: CadenceListScope) -> Text {
+    switch scope {
+    case .holdings: Text("Holdings")
+    // Its own key: the shared "Watchlist" key reads "Lista de seguimento"
+    // in pt-PT, while Cadence's copy says "lista de observação".
+    case .watchlist: Text(String(localized: "cadence.scope.watchlist", defaultValue: "Watchlist"))
     }
   }
 
@@ -221,19 +227,17 @@ struct CadenceZonesList: View {
       .accessibilityAddTraits(.isHeader)
       .accessibilityIdentifier("cadence.section.\(section.kind.rawValue)")
 
-      GlassCard(padding: 0) {
-        VStack(spacing: 0) {
-          ForEach(Array(section.rows.enumerated()), id: \.element.id) { index, row in
-            if index > 0 { Divider().padding(.leading, AppTheme.Spacing.lg) }
-            if let picks {
-              pickRow(row, picks: picks)
-            } else {
-              NavigationLink(value: WealthRoute.cadenceStock(symbol: row.symbol, isHeld: isHeld)) {
-                CadenceZoneRow(row: row)
-              }
-              .buttonStyle(.plain)
-              .accessibilityIdentifier("cadence.row.\(row.symbol)")
+      VStack(spacing: 0) {
+        ForEach(Array(section.rows.enumerated()), id: \.element.id) { index, row in
+          if index > 0 { Divider() }
+          if let picks {
+            pickRow(row, picks: picks)
+          } else {
+            NavigationLink(value: WealthRoute.cadenceStock(symbol: row.symbol, isHeld: isHeld)) {
+              CadenceZoneRow(row: row)
             }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("cadence.row.\(row.symbol)")
           }
         }
       }
@@ -250,11 +254,10 @@ struct CadenceZonesList: View {
         picks.wrappedValue.append(row.symbol)
       }
     } label: {
-      HStack(spacing: 0) {
+      HStack(spacing: AppTheme.Spacing.md) {
         Image(systemName: isPicked ? "checkmark.circle.fill" : "circle")
           .imageScale(.large)
           .foregroundStyle(isPicked ? AppTheme.Colors.tint : AppTheme.Colors.secondaryText)
-          .padding(.leading, AppTheme.Spacing.lg)
           .accessibilityHidden(true)
         CadenceZoneRow(row: row, opensStock: false)
       }
@@ -272,12 +275,10 @@ struct CadenceZonesList: View {
       Text("Waiting for a reading")
         .typography(.small, weight: .semibold)
         .accessibilityAddTraits(.isHeader)
-      GlassCard(padding: 0) {
-        VStack(spacing: 0) {
-          ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-            if index > 0 { Divider().padding(.leading, AppTheme.Spacing.lg) }
-            CadenceZoneRow(row: row)
-          }
+      VStack(spacing: 0) {
+        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+          if index > 0 { Divider() }
+          CadenceZoneRow(row: row)
         }
       }
       Text("Cadence reads these every 6 hours, once there is enough price history.")
@@ -311,7 +312,6 @@ struct CadenceZoneRow: View {
         chevron
       }
     }
-    .padding(.horizontal, AppTheme.Spacing.lg)
     .padding(.vertical, AppTheme.Spacing.md)
     .contentShape(Rectangle())
     .accessibilityElement(children: .combine)
@@ -360,10 +360,7 @@ struct CadenceZoneRow: View {
 
   @ViewBuilder private var chevron: some View {
     if opensStock, row.basisLabel != nil {
-      Image(systemName: "chevron.right")
-        .imageScale(.small)
-        .foregroundStyle(.tertiary)
-        .accessibilityHidden(true)
+      RowChevron()
     }
   }
 }

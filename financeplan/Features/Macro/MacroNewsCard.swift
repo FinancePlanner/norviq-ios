@@ -7,11 +7,21 @@ struct MacroNewsCard: View {
   let news: [StockNews]
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 8) {
-      Text("Market news")
-        .font(.headline)
+    MacroNewsSection(news: news)
+      .padding()
+      .background(.thinMaterial)
+      .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.card))
+  }
+}
 
+/// The same headlines on the page itself, for Markets.
+struct MacroNewsSection: View {
+  let news: [StockNews]
+
+  var body: some View {
+    PageSection(title: "Market news") {
       ForEach(news.prefix(6)) { item in
+        if item.id != news.first?.id { Divider() }
         if let url = URL(string: item.url) {
           Link(destination: url) {
             MacroNewsRow(item: item)
@@ -22,10 +32,6 @@ struct MacroNewsCard: View {
         }
       }
     }
-    .padding()
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(.thinMaterial)
-    .clipShape(RoundedRectangle(cornerRadius: 16))
   }
 }
 

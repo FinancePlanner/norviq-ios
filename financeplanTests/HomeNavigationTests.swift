@@ -75,20 +75,18 @@ final class HomeNavigationTests: XCTestCase {
       enabled: true, contactsDiscovery: false, xImport: false, leaderboards: false, messaging: false)
     social.groups = true
     let hubRows = (MoreHubModel.sections(social: social, groupsBadge: 0, friendsBadge: 0) + PlanHubModel.sections())
-      .flatMap(\.rows) + WealthHubModel.rows + WealthMenuModel.rows + TodayHubModel.rows
+      .flatMap(\.rows) + WealthHubModel.rows + WealthMenuModel.rows + MarketsHubModel.rows
+      + TodayHubModel.rows
     var reachable = Set(
       hubRows.compactMap { row -> AppDestination? in
         if case let .push(destination) = row.action { return destination }
         return nil
       })
 
-    // Portfolio and Today draw their rows from these lists.
+    // Portfolio, Markets and Today draw their rows from these lists.
     XCTAssertTrue(try code("Features/Portfolio/PortfolioScreen.swift").contains("HubRowsCard(rows: WealthHubModel.rows"))
     XCTAssertTrue(try code("Features/Portfolio/WealthRoot.swift").contains("ForEach(WealthMenuModel.rows)"))
-    // Wealth's Markets segment opens these two.
-    let markets = try code("Features/Markets/MarketsScreen.swift")
-    if markets.contains("NavigationLink(value: AppDestination.compareCompanies)") { reachable.insert(.compareCompanies) }
-    if markets.contains("NavigationLink(value: AppDestination.retailSentiment)") { reachable.insert(.retailSentiment) }
+    XCTAssertTrue(try code("Features/Markets/MarketsScreen.swift").contains("HubRowsCard(rows: MarketsHubModel.rows"))
     // Today's bell opens the inbox; its avatar opens Settings.
     let today = try code("Features/Home/DashboardRoot.swift")
     if today.contains("path.append(AppDestination.notifications)") { reachable.insert(.notifications) }
