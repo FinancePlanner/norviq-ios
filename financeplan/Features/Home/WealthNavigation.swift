@@ -23,6 +23,12 @@ nonisolated enum WealthSegment: String, CaseIterable, Identifiable, Sendable {
     allCases.filter { showsCadence || $0 != .cadence }
   }
 
+  /// The Dip Finder's row is on the Cadence segment; without that segment, the
+  /// portfolio's menu has it. Never both.
+  static func menuHoldsDipFinder(showsCadence: Bool) -> Bool {
+    !visible(showsCadence: showsCadence).contains(.cadence)
+  }
+
   /// The segment to draw: one that is switched off falls back to Portfolio.
   func resolved(showsCadence: Bool) -> WealthSegment {
     Self.visible(showsCadence: showsCadence).contains(self) ? self : .portfolio

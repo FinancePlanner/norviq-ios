@@ -91,20 +91,29 @@ struct HeadingMenu<Value: Hashable, Options: View>: View {
     Menu {
       Picker(name, selection: $selection) { options }
     } label: {
-      HStack(spacing: AppTheme.Spacing.sm) {
-        current
-          .font(.headline)
-          .multilineTextAlignment(.leading)
-        Image(systemName: "chevron.up.chevron.down")
-          .font(.footnote.weight(.semibold))
-          .foregroundStyle(AppTheme.Colors.secondaryText)
-          .accessibilityHidden(true)
-      }
-      .foregroundStyle(AppTheme.Colors.foreground)
-      .frame(minHeight: 44)
-      .contentShape(.rect)
+      HeadingMenuLabel(current: current)
     }
     .accessibilityLabel(Text(name))
     .accessibilityValue(current)
+  }
+}
+
+/// The current choice as a heading, for a menu that builds its own content.
+struct HeadingMenuLabel: View {
+  let current: Text
+
+  var body: some View {
+    HStack(spacing: AppTheme.Spacing.sm) {
+      current
+        .font(.headline)
+        .multilineTextAlignment(.leading)
+      Image(systemName: "chevron.up.chevron.down")
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(AppTheme.Colors.secondaryText)
+        .accessibilityHidden(true)
+    }
+    .foregroundStyle(AppTheme.Colors.foreground)
+    .frame(minHeight: 44)
+    .contentShape(.rect)
   }
 }
