@@ -20,9 +20,10 @@ enum UITestTab {
 }
 
 extension XCUIApplication {
-  /// A Debug build talks to production unless told otherwise, and production
-  /// answers the fake token with a 401 that signs the app out. The `local`
-  /// environment, localhost:8080, refuses or 404s instead and the session stays.
+  /// Names the server instead of leaving it to the app, which picks the same one
+  /// for any launch with a `-ui_test_*` argument. Production answers the fake token
+  /// with a 401 that signs the app out. The `local` environment, localhost:8080,
+  /// refuses or 404s instead and the session stays.
   func useLocalAPI() {
     launchEnvironment["NORVIQ_ENVIRONMENT"] = "local"
   }

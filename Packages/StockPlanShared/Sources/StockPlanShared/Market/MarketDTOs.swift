@@ -1,20 +1,6 @@
 // swiftlint:disable file_length — DTO catalogue; splitting is a separate refactor.
 import Foundation
 
-public struct StockDetailsResponse: Codable, Sendable, Equatable {
-    public let symbol: String
-    public let company: String
-    public let latestPrice: Double
-    public let changePercent: Double
-
-    public init(symbol: String, company: String, latestPrice: Double, changePercent: Double) {
-        self.symbol = symbol
-        self.company = company
-        self.latestPrice = latestPrice
-        self.changePercent = changePercent
-    }
-}
-
 public struct QuoteResponse: Codable, Sendable, Equatable {
     public let symbol: String
     public let currency: String
