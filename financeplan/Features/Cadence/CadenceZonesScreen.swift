@@ -38,6 +38,10 @@ struct CadenceZonesScreen: View {
           MarketMoodLine(mood: mood)
         }
 
+        if !isPicking {
+          DipFinderEntryRow()
+        }
+
         content
 
         Text("Norviq is a planning and organization tool. Not financial advice.")

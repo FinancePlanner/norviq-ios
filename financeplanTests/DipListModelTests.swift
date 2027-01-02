@@ -118,6 +118,27 @@ final class DipListModelTests: XCTestCase {
     }
   }
 
+  func testSaysWhenNothingCanBeCompared() {
+    XCTAssertEqual(model([item("NEW", nil)]).summary, "None of these can be compared yet")
+    XCTAssertEqual(
+      model([item("OLD", nil, status: .stale)], locale: pt).summary,
+      "Ainda não é possível comparar nenhuma destas ações")
+    XCTAssertEqual(model([item("WAIT", nil, status: .waiting)]).summary, "")
+    XCTAssertEqual(model([]).summary, "")
+  }
+
+  /// The server sends up to 42 closes for six months.
+  func testAShortHistoryTakesItsShareOfTheLine() throws {
+    func share(_ closes: Int) throws -> CGFloat {
+      let trend = (0..<closes).map { Double($0) }
+      return try XCTUnwrap(model([item("A", -0.1, trend: trend)]).below.first).trendShare
+    }
+    XCTAssertEqual(try share(42), 1)
+    XCTAssertEqual(try share(50), 1)
+    XCTAssertEqual(try share(21), 20.0 / 41, accuracy: 0.0001)
+    XCTAssertEqual(try share(0), 0)
+  }
+
   // MARK: Rows
 
   func testWordsARow() throws {

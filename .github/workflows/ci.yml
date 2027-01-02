@@ -229,6 +229,8 @@ jobs:
             -only-testing:financeplanTests/CadenceShareSetTests \
             -only-testing:financeplanTests/DipsEndpointTests \
             -only-testing:financeplanTests/DipListModelTests \
+            -only-testing:financeplanTests/DipFinderViewModelTests \
+            -only-testing:financeplanTests/DipStringsTests \
             -only-testing:financeplanTests/ContactHashingTests \
             -only-testing:financeplanTests/LeaderboardViewModelTests \
             -only-testing:financeplanTests/GamificationStoreTests \
@@ -340,6 +342,7 @@ jobs:
             -only-testing:financeplanUITests/NavigationUITests \
             -only-testing:financeplanUITests/TodayUITests \
             -only-testing:financeplanUITests/CadenceUITests \
+            -only-testing:financeplanUITests/DipFinderUITests \
             -only-testing:financeplanUITests/ExpensesSmokeTests/testSpendingLogEditsAndDeletesAnExpense \
             -only-testing:financeplanUITests/ExpensesSmokeTests/testAFreeAccountCanOpenTheReceiptScanner \
             -only-testing:financeplanUITests/ExpensesSmokeTests/testAMonthWithoutABudgetOffersToSetOne \

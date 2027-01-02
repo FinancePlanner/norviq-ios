@@ -29,6 +29,22 @@ final class WealthNavigationTests: XCTestCase {
     XCTAssertEqual(WealthSegment.markets.resolved(showsCadence: false), .markets)
   }
 
+  /// Its row is on the Cadence segment; the portfolio's menu has it only
+  /// while that segment is off.
+  func testTheDipFinderHasOneWayIn() async throws {
+    for showsCadence in [true, false] {
+      let onCadence = WealthSegment.visible(showsCadence: showsCadence).contains(.cadence)
+      XCTAssertNotEqual(onCadence, WealthSegment.menuHoldsDipFinder(showsCadence: showsCadence))
+    }
+    let features = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+      .appendingPathComponent("financeplan/Features")
+    let cadence = try String(
+      contentsOf: features.appendingPathComponent("Cadence/CadenceZonesScreen.swift"), encoding: .utf8)
+    XCTAssertTrue(cadence.contains("DipFinderEntryRow()"))
+    let wealth = try String(contentsOf: features.appendingPathComponent("Portfolio/WealthRoot.swift"), encoding: .utf8)
+    XCTAssertTrue(wealth.contains("if WealthSegment.menuHoldsDipFinder(showsCadence: cadenceStore.showsSegment)"))
+  }
+
   func testShowingASegmentClosesWhatIsOpenAboveIt() async {
     let navigation = WealthNavigation()
     navigation.path.append(AppDestination.compareCompanies)

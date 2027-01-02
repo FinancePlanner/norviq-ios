@@ -52,6 +52,9 @@ nonisolated struct DipListModel: Equatable, Sendable {
     let isBelow: Bool
     /// Closes scaled to 0...1 for `SparklineShape`; empty under two closes.
     let trend: [CGFloat]
+    /// The line's part of its box, 0 to 1: a history under six months takes its
+    /// own share and still ends at the right.
+    let trendShare: CGFloat
     let zone: CadenceZoneKind?
     /// The row's own day; nil when it is the list's.
     let ownDate: String?
@@ -74,7 +77,7 @@ nonisolated struct DipListModel: Equatable, Sendable {
 
   /// The newest day among the stocks; nil when none is ready.
   let asOf: String?
-  /// Empty when no stock is ranked.
+  /// Empty while every stock waits for prices.
   let summary: String
   let belowTitle: String
   let aboveTitle: String
@@ -134,6 +137,7 @@ nonisolated struct DipListModel: Equatable, Sendable {
         barShare: largest > 0 ? abs(entry.distance) / largest : 0,
         isBelow: points < 0,
         trend: Self.scaled(item.trend),
+        trendShare: min(1, CGFloat(max(0, item.trend.count - 1)) / CGFloat(Self.sixMonths - 1)),
         zone: item.cadenceZone.flatMap { $0 == .unknown || $0 == .insufficient ? nil : $0 },
         ownDate: ownDay == listDay ? nil : ownDay
       )
@@ -142,7 +146,14 @@ nonisolated struct DipListModel: Equatable, Sendable {
 
     asOf = listDay
     let sentence = Self.summary(reference, below: below.count, of: rows.count)
-    summary = rows.isEmpty ? "" : Self.text(below.count == 1 ? sentence.one : sentence.many, locale)
+    summary =
+      if !rows.isEmpty {
+        Self.text(below.count == 1 ? sentence.one : sentence.many, locale)
+      } else if !tooFew.isEmpty || !old.isEmpty {
+        Self.text("None of these can be compared yet", locale)
+      } else {
+        ""
+      }
     belowTitle = Self.text(reference.isChange ? "Fell" : "Below", locale)
     aboveTitle = Self.text(reference.isChange ? "Unchanged or up" : "At or above", locale)
     self.below = below
@@ -194,12 +205,17 @@ nonisolated struct DipListModel: Equatable, Sendable {
 
   /// Averages and the high are places, earlier closes are changes.
   private static func spoken(points: Double, reference: DipReference, locale: Locale) -> String {
-    guard points != 0 else { return text(reference.isChange ? "unchanged" : "level", locale) }
+    guard points != 0 else {
+      return text(
+        reference.isChange ? LocalizedStringResource("dips.spoken.unchanged", defaultValue: "unchanged") : "level",
+        locale
+      )
+    }
     let size = MoneyFormatter.normalise(
       (abs(points) / 100).formatted(.percent.precision(.fractionLength(1)).locale(locale))
     )
-    // "down %@" and "up %@" already mean something else in the catalog, so
-    // these two have keys of their own.
+    // "down %@" and "up %@" already mean something else in the catalog, so the
+    // words for a change have keys of their own.
     let words: LocalizedStringResource =
       switch (reference.isChange, points < 0) {
       case (true, true): LocalizedStringResource("dips.spoken.down", defaultValue: "down \(size)")
@@ -221,6 +237,9 @@ nonisolated struct DipListModel: Equatable, Sendable {
       .flatMap { CadenceStockTabModel.day($0, calendar: calendar) }
       .map { AsOf.label($0, locale: locale, calendar: calendar) }
   }
+
+  /// The server sends every third close of six months: 42 when the history is that long.
+  private static let sixMonths = 42
 
   private static func scaled(_ values: [Double]) -> [CGFloat] {
     guard values.count >= 2, let low = values.min(), let high = values.max() else { return [] }

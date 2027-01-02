@@ -4,10 +4,11 @@ import StockPlanShared
 
 /// Screens only Wealth opens; they read its own models. Value-based, like
 /// every link on the tab, so a push or link can clear what is open.
-enum WealthRoute: Hashable {
+nonisolated enum WealthRoute: Hashable, Sendable {
   case onePage
   /// One stock's Cadence tab, opened from the zones list.
   case cadenceStock(symbol: String, isHeld: Bool)
+  case dipFinder
 }
 
 /// The Wealth tab: Portfolio, Cadence and Markets behind one switch. Only the
@@ -46,6 +47,8 @@ struct WealthRoot: View {
           PortfolioOnePageScreen(viewModel: portfolioViewModel)
         case let .cadenceStock(symbol, isHeld):
           CadenceStockScreen(symbol: symbol, isHeld: isHeld)
+        case .dipFinder:
+          DipFinderScreen()
         }
       }
       .navigationDestination(for: PortfolioStockRoute.self) { route in
@@ -102,6 +105,11 @@ struct WealthRoot: View {
       Menu("More options", systemImage: "ellipsis") {
         NavigationLink(value: WealthRoute.onePage) {
           Label("One-page view", systemImage: "list.bullet.rectangle")
+        }
+        if WealthSegment.menuHoldsDipFinder(showsCadence: cadenceStore.showsSegment) {
+          NavigationLink(value: WealthRoute.dipFinder) {
+            Label { Text(verbatim: DipFinderScreen.name) } icon: { Image(systemName: "chart.line.downtrend.xyaxis") }
+          }
         }
         // A Pro one opens its own gate: a paywall sheet can't come from a menu
         // that is closing.
