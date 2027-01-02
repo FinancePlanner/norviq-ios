@@ -71,12 +71,6 @@ typography:
     fontWeight: 400
     lineHeight: 1.3
     letterSpacing: "normal"
-  overline:
-    fontFamily: "SF Mono"
-    fontSize: "caption2"
-    fontWeight: 700
-    lineHeight: 1.2
-    letterSpacing: "1.2"
 rounded:
   control: "12"
   card: "16"
@@ -177,7 +171,7 @@ not generated.
 - **Gold Wash** (Color Set: `VigilTintSoft`, dark-mode variant: yes): a 10 to 12% gold fill behind a
   focused input or a selected row.
 - **Precision Gold** (Color Set: `VigilSecondaryTint`, dark-mode variant: yes): the brighter second
-  gold for overlines and scope chips. `ember` and `bronze` in code alias to it.
+  gold for scope chips and marks, never for text in light mode. `ember` and `bronze` in code alias to it.
 - **Ink on Gold** (Color Set: `OnTint`, dark-mode variant: yes): text on a gold fill. White in light,
   obsidian in dark, because white on champagne gold fails contrast.
 
@@ -247,8 +241,8 @@ fill of itself. That is the pair the identity spec measured at 4.5:1 or better.
 **Display Font:** Brygada 1918 (OFL), page titles and the Home greeting only
 **Body Font:** SF Pro (system, scaled through `UIFontMetrics`)
 
-**Character:** SF carries the product. Hierarchy comes from the size ladder and weight, with the
-monospaced overline and tabular numerals as its signature. One editorial serif, Brygada 1918, sets
+**Character:** SF carries the product. Hierarchy comes from the size ladder and weight, with
+tabular numerals as its signature. One editorial serif, Brygada 1918, sets
 the page title in `VigilPageHeader` and the Home greeting, and nothing else (DS 2.0 § 9.0 Q2).
 
 **Display face files.** `financeplan/Resources/Fonts/Brygada1918-SemiBold.ttf` (a static TTF, the
@@ -279,8 +273,8 @@ on designed surfaces. The ladder uses fixed design sizes that scale relative to 
 - **Body** (regular, 17pt): reading text. `numeric` shares the size, tabular.
 - **Label** (regular, 15pt scaled as callout): form fields, controls, secondary lines.
 - **Caption** (regular, 12pt) and **Footnote** (regular, 11pt): metadata.
-- **Overline** (bold monospaced caption2, tracking 1.2, uppercase, via `.vigilOverline()`): the kicker
-  on page headers and themed section headers. The only uppercase in the product.
+- **No overline** (owner, 2027-01-02: the UI rules in `AGENTS.md`). A page header is its title and an
+  optional sentence-case subtitle. Only tickers, currency codes and range keys are in capitals.
 
 ### Named Rules
 
@@ -314,7 +308,8 @@ other card, panel, list row and sheet content block draw `.appCardSurface(corner
 `VigilCardBackground` fill plus a 1pt `VigilSeparator` stroke, with no material and no shadow.
 
 Native Liquid Glass goes only on chrome and controls: the tab bar, nav bars and toolbars, the range
-control, filter and segment chips, floating buttons and the toast. They go through `.appGlassEffect()`
+control, floating buttons and the toast. Chips that scroll with content are solid, and nothing inside a
+system toolbar or sheet adds glass of its own. They go through `.appGlassEffect()`
 (`GlassEffect+Compat.swift`): native `.glassEffect` on iOS 26, and below that a fill, a hairline stroke
 and one soft shadow. With Reduce Transparency on, chrome falls back to a solid `VigilTopBarBackground`
 fill plus the separator stroke.
