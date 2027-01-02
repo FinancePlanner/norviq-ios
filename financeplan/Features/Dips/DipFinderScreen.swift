@@ -134,16 +134,28 @@ private struct DipReferencePicker: View {
   }
 
   private var menu: some View {
-    HeadingMenu(name: "Compare with", current: Text(reference.title), selection: $reference) {
-      Section("Average price") { options([.sma200, .sma100, .sma50, .sma10]) }
-      Section("Highest price") { options([.high52w]) }
-      Section("Change over") { options([.d1, .w1, .m1, .m3, .m6, .y1]) }
+    Menu {
+      group("Average price", [.sma200, .sma100, .sma50, .sma10])
+      group("Highest price", [.high52w])
+      group("Change over", [.d1, .w1, .m1, .m3, .m6, .y1])
+    } label: {
+      HeadingMenuLabel(current: Text(reference.title))
     }
+    .accessibilityLabel(Text("Compare with"))
+    .accessibilityValue(Text(reference.title))
     .accessibilityIdentifier("dips.reference")
   }
 
-  private func options(_ references: [DipReference]) -> some View {
-    ForEach(references, id: \.self) { Text($0.title).tag($0) }
+  /// A picker of its own: in a menu, one picker drops the titles of its
+  /// sections, and "1 day" alone doesn't say what it compares.
+  private func group(_ title: LocalizedStringKey, _ references: [DipReference]) -> some View {
+    Section(title) {
+      Picker(title, selection: $reference) {
+        ForEach(references, id: \.self) { Text($0.title).tag($0) }
+      }
+      .pickerStyle(.inline)
+      .labelsHidden()
+    }
   }
 }
 
