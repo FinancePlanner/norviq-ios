@@ -258,9 +258,9 @@ final class DipListModelTests: XCTestCase {
   func testListsAnOldPriceApartWithItsDate() {
     let m = model([item("SHEL", nil, status: .stale, asOf: "2026-12-09", trend: [])])
     XCTAssertEqual(
-      m.old, [DipListModel.Aside(symbol: "SHEL", stockID: "id", price: usd(en), note: "9 Dec 2026")]
+      m.old, [DipListModel.Aside(symbol: "SHEL", stockID: "id", price: usd(en), note: "Close of 9 Dec 2026")]
     )
-    XCTAssertEqual(m.summary, "")
+    XCTAssertEqual(m.summary, "None of these can be compared yet")
   }
 
   func testAnOldPriceIsNeverRankedEvenWithAFigure() {

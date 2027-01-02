@@ -110,7 +110,8 @@ nonisolated struct DipListModel: Equatable, Sendable {
         )
       }
       if item.status == .stale {
-        old.append(aside(Self.day(item.asOf, locale: locale) ?? ""))
+        let note = Self.day(item.asOf, locale: locale).map { Self.text("Close of \($0)", locale) }
+        old.append(aside(note ?? ""))
       } else if let distance = reference.distance(in: item.distances) {
         ranked.append(Ranked(item: item, close: close, distance: distance))
       } else {
@@ -166,7 +167,8 @@ nonisolated struct DipListModel: Equatable, Sendable {
 
   // MARK: Words
 
-  private static func text(_ resource: LocalizedStringResource, _ locale: Locale) -> String {
+  /// In the app's own language, which can differ from the phone's until a restart.
+  static func text(_ resource: LocalizedStringResource, _ locale: Locale) -> String {
     var resource = resource
     resource.locale = locale
     return String(localized: resource)

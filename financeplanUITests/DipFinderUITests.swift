@@ -86,6 +86,7 @@ final class DipFinderUITests: XCTestCase {
     element(app, "dips.reference").tap()
     let high = app.buttons["52-week high"].firstMatch
     XCTAssertTrue(high.waitForExistence(timeout: 5), "No 52-week high in the menu")
+    XCTAssertTrue(app.staticTexts["Highest price"].exists, "The menu lost its groups")
     high.tap()
     let summary = element(app, "dips.summary")
     let changed = XCTNSPredicateExpectation(
@@ -112,6 +113,8 @@ final class DipFinderUITests: XCTestCase {
   func testWithCadenceOffThePortfolioMenuHasItAndAFailureOffersAnotherTry() throws {
     let app = try launch(dips: nil, cadence: false)
     app.tapTab(.wealth)
+    // The bar is drawn again when the portfolio has loaded, and an open menu loses its tap.
+    XCTAssertTrue(app.buttons["hub.row.crypto"].waitForExistence(timeout: 20), "The portfolio did not load")
     let menu = element(app, "wealth.moreMenu")
     XCTAssertTrue(menu.waitForExistence(timeout: 15), "No menu in Wealth")
     menu.tap()

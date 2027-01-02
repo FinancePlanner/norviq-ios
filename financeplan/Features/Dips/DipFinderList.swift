@@ -30,12 +30,7 @@ struct DipFinderList: View {
     apart(
       "Old price",
       "A stock without a recent close stays out of the ranking and shows its own date.",
-      model.old.map { stock in
-        .init(
-          symbol: stock.symbol, stockID: stock.stockID, price: stock.price,
-          note: String(localized: "Close of \(stock.note)")
-        )
-      }
+      model.old
     )
     if !model.waiting.isEmpty {
       VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
@@ -249,15 +244,16 @@ private struct DipAsideRow: View {
   var body: some View {
     ViewThatFits(in: .horizontal) {
       HStack(alignment: .firstTextBaseline, spacing: AppTheme.Spacing.md) {
-        name
+        name.fixedSize()
         Spacer(minLength: 0)
-        price(.trailing)
+        price(.trailing).fixedSize()
       }
       HStack {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.xs) {
           name
           price(.leading)
         }
+        .fixedSize(horizontal: false, vertical: true)
         Spacer(minLength: 0)
       }
     }
@@ -272,7 +268,6 @@ private struct DipAsideRow: View {
         .typography(.caption)
         .foregroundStyle(AppTheme.Colors.warning)
     }
-    .fixedSize()
   }
 
   private func price(_ alignment: HorizontalAlignment) -> some View {
@@ -282,7 +277,6 @@ private struct DipAsideRow: View {
         .typography(.caption)
         .foregroundStyle(AppTheme.Colors.secondaryText)
     }
-    .fixedSize()
   }
 }
 

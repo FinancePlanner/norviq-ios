@@ -18,8 +18,8 @@ struct DipFinderScreen: View {
         VigilPageHeader(
           watch: .wealth,
           verbatimTitle: Self.name,
-          verbatimSubtitle: String(
-            localized: "How far each of your stocks sits below its usual price, or its high.")
+          verbatimSubtitle: DipListModel.text(
+            "How far each of your stocks sits below its usual price, or its high.", MoneyFormatter.defaultLocale)
         )
         content
         Text(
@@ -54,6 +54,9 @@ struct DipFinderScreen: View {
         empty
       } else {
         DipReferencePicker(reference: $reference)
+          .onChange(of: reference) {
+            AccessibilityNotification.Announcement(model.summary).post()
+          }
         DipFinderList(model: model)
       }
     } else if viewModel.failed {
