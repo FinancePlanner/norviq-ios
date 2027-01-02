@@ -1170,16 +1170,19 @@ final class StockDetailsViewModel {
               let marketCap = metrics.marketCap,
               let shares = metrics.sharesOutstanding,
               let baseYear = metrics.baseYear,
+              currentPrice > 0, marketCap > 0, shares > 0,
               !baseProjections.isEmpty else {
             return fallback
         }
 
-        let peLow = max((metrics.forwardPE ?? 20) * 0.9, 8)
-        let peHigh = max((metrics.ttmPE ?? peLow) * 1.05, peLow + 1)
+        let peRange = ForecastAssumptions.peRange(forward: metrics.forwardPE, trailing: metrics.ttmPE)
         let terminalGrowthRate = metrics.terminalGrowthRate ?? 0.025
         let terminalMargin = metrics.terminalMargin ?? 0.22
+        let baseNetMargin = ForecastAssumptions.baseNetMargin(
+            reported: metrics.netMargin, firstProjected: baseProjections[0].netMargin
+        )
 
-        let buildScenario = { (kind: StockProjectionScenarioKind, shift: Double, peLowShift: Double, peHighShift: Double) -> StockProjectionScenario in
+        let buildScenario = { (kind: StockProjectionScenarioKind, shift: Double, peShift: Double) -> StockProjectionScenario in
             var years: [StockProjectionYear] = []
 
             let ttmRev = baseProjections[0].revenue / (1 + baseProjections[0].revenueGrowth)
@@ -1191,20 +1194,19 @@ final class StockDetailsViewModel {
                 revenueGrowth: metrics.ttmRevenueGrowth ?? 0,
                 netIncome: ttmNetInc,
                 netIncomeGrowth: metrics.ttmEPSGrowth ?? 0,
-                netMargin: metrics.netMargin ?? 0.1,
+                netMargin: baseNetMargin,
                 eps: ttmNetInc / shares,
                 freeCashFlow: nil,
-                peLowEstimate: peLow,
-                peHighEstimate: peHigh,
-                sharePriceLow: (ttmNetInc / shares) * peLow,
-                sharePriceHigh: (ttmNetInc / shares) * peHigh,
+                peLowEstimate: peRange.low,
+                peHighEstimate: peRange.high,
+                sharePriceLow: (ttmNetInc / shares) * peRange.low,
+                sharePriceHigh: (ttmNetInc / shares) * peRange.high,
                 cagrLow: nil,
                 cagrHigh: nil
             ))
 
             var currentRev = ttmRev
             var currentNetInc = ttmNetInc
-            let finalNetMargin = metrics.netMargin ?? 0.1
 
             for (i, proj) in baseProjections.enumerated() {
                 let revGrowth = max(proj.revenueGrowth + shift, terminalGrowthRate)
@@ -1212,14 +1214,15 @@ final class StockDetailsViewModel {
 
                 currentRev *= (1 + revGrowth)
                 currentNetInc *= (1 + niGrowth)
-                let targetMargin = min(finalNetMargin + Double(i + 1) * 0.02, terminalMargin)
+                let targetMargin = ForecastAssumptions.netMargin(
+                    current: baseNetMargin, terminal: terminalMargin, yearsAhead: i + 1
+                )
                 let actualNetInc = currentRev * targetMargin
                 let actualEps = actualNetInc / shares
 
-                let currentPELow = peLow + peLowShift
-                let currentPEHigh = peHigh + peHighShift
-                let priceLow = actualEps * currentPELow
-                let priceHigh = actualEps * currentPEHigh
+                let currentPE = ForecastAssumptions.peRange(peRange, shiftedBy: peShift)
+                let priceLow = actualEps * currentPE.low
+                let priceHigh = actualEps * currentPE.high
 
                 let yearsForward = Double(i + 1)
                 let cagrLow = pow(priceLow / currentPrice, 1.0 / yearsForward) - 1
@@ -1234,8 +1237,8 @@ final class StockDetailsViewModel {
                     netMargin: targetMargin,
                     eps: actualEps,
                     freeCashFlow: proj.fcf,
-                    peLowEstimate: currentPELow,
-                    peHighEstimate: currentPEHigh,
+                    peLowEstimate: currentPE.low,
+                    peHighEstimate: currentPE.high,
                     sharePriceLow: priceLow,
                     sharePriceHigh: priceHigh,
                     cagrLow: cagrLow,
@@ -1253,9 +1256,9 @@ final class StockDetailsViewModel {
         }
 
         return [
-            .bear: buildScenario(.bear, -0.03, -2, -2),
-            .base: buildScenario(.base, 0, 0, 0),
-            .bull: buildScenario(.bull, 0.03, 2, 2)
+            .bear: buildScenario(.bear, -0.03, -2),
+            .base: buildScenario(.base, 0, 0),
+            .bull: buildScenario(.bull, 0.03, 2)
         ]
     }
 

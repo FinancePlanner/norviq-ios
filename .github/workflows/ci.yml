@@ -206,6 +206,7 @@ jobs:
             -clonedSourcePackagesDirPath "$SPM_DIR" \
             -only-testing:financeplanTests/AppEnvironmentManagerTests \
             -only-testing:financeplanTests/RetailSentimentDisplayTests \
+            -only-testing:financeplanTests/ForecastAssumptionsTests \
             -only-testing:financeplanTests/StockComparisonFormattingTests \
             -only-testing:financeplanTests/StockComparisonSortingTests \
             -only-testing:financeplanTests/StockDetailsViewModelTests \
