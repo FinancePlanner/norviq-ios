@@ -171,7 +171,7 @@ not generated.
 - **Gold Wash** (Color Set: `VigilTintSoft`, dark-mode variant: yes): a 10 to 12% gold fill behind a
   focused input or a selected row.
 - **Precision Gold** (Color Set: `VigilSecondaryTint`, dark-mode variant: yes): the brighter second
-  gold for scope chips and marks, never for text in light mode (3.5 to 3.9:1). `ember` and `bronze` in code alias to it.
+  gold for scope chips and marks, never for text in light mode. `ember` and `bronze` in code alias to it.
 - **Ink on Gold** (Color Set: `OnTint`, dark-mode variant: yes): text on a gold fill. White in light,
   obsidian in dark, because white on champagne gold fails contrast.
 
@@ -275,7 +275,6 @@ on designed surfaces. The ladder uses fixed design sizes that scale relative to 
 - **Caption** (regular, 12pt) and **Footnote** (regular, 11pt): metadata.
 - **No overline** (owner, 2027-01-02: the UI rules in `AGENTS.md`). A page header is its title and an
   optional sentence-case subtitle. Only tickers, currency codes and range keys are in capitals.
-  `.vigilOverline()` is still in the code and goes.
 
 ### Named Rules
 
