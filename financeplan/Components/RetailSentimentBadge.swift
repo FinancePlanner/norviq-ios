@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Presentation model for one symbol's retail-sentiment reading.
+/// Presentation model for one symbol's news-sentiment reading.
 ///
 /// `hasReading` is load-bearing. A symbol nobody is posting about carries no
 /// score, which is not the same as a balanced one — rendering absence as
@@ -15,7 +15,7 @@ struct RetailSentimentDisplay: Equatable {
 
     static let none = RetailSentimentDisplay(
         hasReading: false,
-        label: "No chatter",
+        label: "No headlines",
         scoreText: "",
         deltaText: nil,
         deltaUp: false,
@@ -64,7 +64,7 @@ struct RetailSentimentDisplay: Equatable {
     }
 
     static func postLabel(_ count: Int) -> String {
-        count == 1 ? "1 post" : "\(count) posts"
+        count == 1 ? "1 headline" : "\(count) headlines"
     }
 
     static func color(for label: String) -> Color {
@@ -79,7 +79,7 @@ struct RetailSentimentDisplay: Equatable {
 /// Compact sentiment pill for list rows and headers.
 ///
 /// The no-reading case gets a distinct, dimmer treatment rather than a neutral
-/// pill, so "we measured nothing" never looks like "the crowd is split".
+/// pill, so "we measured nothing" never looks like "the news is split".
 struct RetailSentimentBadge: View {
     let display: RetailSentimentDisplay
     var showsScore: Bool = true
@@ -111,7 +111,7 @@ struct RetailSentimentBadge: View {
             .background(color.opacity(0.15), in: Capsule())
             .foregroundStyle(color)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Retail sentiment \(display.label), \(display.postText)")
+            .accessibilityLabel("News sentiment \(display.label), \(display.postText)")
         } else {
             Text(display.label)
                 .font(.caption2)
@@ -124,7 +124,7 @@ struct RetailSentimentBadge: View {
                     )
                 )
                 .foregroundStyle(.secondary.opacity(0.7))
-                .accessibilityLabel("No retail chatter measured")
+                .accessibilityLabel("No headlines measured")
         }
     }
 }
@@ -137,7 +137,7 @@ struct RetailSentimentBadge: View {
             scoreText: "+42",
             deltaText: "+0.12",
             deltaUp: true,
-            postText: "31 posts"
+            postText: "31 headlines"
         ))
         RetailSentimentBadge(display: RetailSentimentDisplay(
             hasReading: true,
@@ -145,7 +145,7 @@ struct RetailSentimentBadge: View {
             scoreText: "-28",
             deltaText: "-0.20",
             deltaUp: false,
-            postText: "9 posts"
+            postText: "9 headlines"
         ))
         RetailSentimentBadge(display: .none)
     }

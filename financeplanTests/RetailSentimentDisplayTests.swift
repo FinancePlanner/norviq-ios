@@ -30,14 +30,14 @@ final class RetailSentimentDisplayTests: XCTestCase {
     )
   }
 
-  /// A symbol nobody is posting about carries no score. Rendering that as a
+  /// A symbol without headlines carries no score. Rendering that as a
   /// neutral zero would assert a consensus that was never observed.
   func testNilScoreIsAbsenceNotNeutral() async {
     await Task.yield()
     let display = RetailSentimentDisplay(sentiment(score: nil, label: "neutral"))
 
     XCTAssertFalse(display.hasReading)
-    XCTAssertEqual(display.label, "No chatter")
+    XCTAssertEqual(display.label, "No headlines")
     XCTAssertTrue(display.scoreText.isEmpty)
   }
 
@@ -53,7 +53,7 @@ final class RetailSentimentDisplayTests: XCTestCase {
     XCTAssertTrue(display.hasReading)
     XCTAssertEqual(display.label, "Bullish")
     XCTAssertEqual(display.scoreText, "+42")
-    XCTAssertEqual(display.postText, "10 posts")
+    XCTAssertEqual(display.postText, "10 headlines")
   }
 
   func testNegativeScoreKeepsSign() async {
@@ -83,9 +83,9 @@ final class RetailSentimentDisplayTests: XCTestCase {
 
   func testPostLabelPluralizes() async {
     await Task.yield()
-    XCTAssertEqual(RetailSentimentDisplay.postLabel(0), "0 posts")
-    XCTAssertEqual(RetailSentimentDisplay.postLabel(1), "1 post")
-    XCTAssertEqual(RetailSentimentDisplay.postLabel(42), "42 posts")
+    XCTAssertEqual(RetailSentimentDisplay.postLabel(0), "0 headlines")
+    XCTAssertEqual(RetailSentimentDisplay.postLabel(1), "1 headline")
+    XCTAssertEqual(RetailSentimentDisplay.postLabel(42), "42 headlines")
   }
 
   /// The daily pipeline emits positive/negative; the older notable-post path

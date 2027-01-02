@@ -24,6 +24,8 @@ final class FilmQuickAddTests: XCTestCase {
 
   func testFilmQuickAddDinnerOut() throws {
     let app = XCUIApplication()
+    // It films a real account; other UI tests get the local server.
+    app.launchEnvironment["NORVIQ_ENVIRONMENT"] = "production"
     // Keep the existing session (no -ui_test_reset_session). US locale so amounts read in dollars,
     // matching the web capture and the USD budget.
     app.launchArguments += [
@@ -49,7 +51,7 @@ final class FilmQuickAddTests: XCTestCase {
     title.typeText("Dinner out")
     beat(0.5)
 
-    let amount = app.textFields["Amount"]
+    let amount = app.textFields["expenses.expenseAmountField"]
     XCTAssertTrue(amount.waitForExistence(timeout: 5))
     amount.tap()
     amount.typeText("34")

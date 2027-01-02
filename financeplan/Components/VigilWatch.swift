@@ -6,10 +6,11 @@ enum VigilWatch: Equatable {
   case wealth
   case wealthPlan
   case wealthImport
+  case plan
+  case today
   case spending
   case intelligence
   case settings(LocalizedStringResource)
-  case businessRules(LocalizedStringResource)
   case reports
   case account
   case auth(LocalizedStringResource)
@@ -24,14 +25,16 @@ enum VigilWatch: Equatable {
       String(localized: "Wealth · Plan")
     case .wealthImport:
       String(localized: "Wealth · Import")
+    case .plan:
+      String(localized: "Plan")
+    case .today:
+      String(localized: "Today")
     case .spending:
       String(localized: "Spending")
     case .intelligence:
       String(localized: "Intelligence")
     case .settings(let section):
       String(localized: "Settings · \(String(localized: section))")
-    case .businessRules(let section):
-      String(localized: "Rules · \(String(localized: section))")
     case .reports:
       String(localized: "Reports")
     case .account:

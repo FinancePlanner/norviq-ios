@@ -204,6 +204,8 @@ jobs:
             -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
             -derivedDataPath "$DERIVED_DATA" \
             -clonedSourcePackagesDirPath "$SPM_DIR" \
+            -only-testing:financeplanTests/AppEnvironmentManagerTests \
+            -only-testing:financeplanTests/RetailSentimentDisplayTests \
             -only-testing:financeplanTests/StockComparisonFormattingTests \
             -only-testing:financeplanTests/StockComparisonSortingTests \
             -only-testing:financeplanTests/StockDetailsViewModelTests \
@@ -240,11 +242,14 @@ jobs:
             -only-testing:financeplanTests/QuickAssistantCoordinatorTests \
             -only-testing:financeplanTests/QEntryPointTests \
             -only-testing:financeplanTests/NavigationResolverTests \
+            -only-testing:financeplanTests/WealthNavigationTests \
             -only-testing:financeplanTests/AutomationNavigationDestinationTests \
             -only-testing:financeplanTests/PushNotificationsCoordinatorTests \
             -only-testing:financeplanTests/MoreHubModelTests \
             -only-testing:financeplanTests/NavigationStructureTests \
             -only-testing:financeplanTests/HomeNavigationTests \
+            -only-testing:financeplanTests/MarketsLookTests \
+            -only-testing:financeplanTests/PeriodReturnsFormattingTests \
             -only-testing:financeplanTests/QuickAssistantTapGateTests \
             -only-testing:financeplanTests/QuickAssistantStreamTests \
             -only-testing:financeplanTests/QuickAssistantVoiceTests \
@@ -270,6 +275,7 @@ jobs:
             -only-testing:financeplanTests/PortfolioHeroModelTests \
             -only-testing:financeplanTests/MetricTileTests \
             -only-testing:financeplanTests/ChartRangeTests \
+            -only-testing:financeplanTests/ValueLineModelTests \
             -only-testing:financeplanTests/VigilDesignSystemTests/testEveryThemeColorsetMatchesTokensExactly \
             -only-testing:financeplanTests/VigilDesignSystemTests/testSpacingAndRadiusMatchTokens \
             -only-testing:financeplanTests/VigilDesignSystemTests/testGlassCardIsSolid \
@@ -279,11 +285,25 @@ jobs:
             -only-testing:financeplanTests/TodayStateTests \
             -only-testing:financeplanTests/TodaySectionsTests \
             -only-testing:financeplanTests/TodayAssemblyTests \
+            -only-testing:financeplanTests/TodayCadenceSignalTests \
             -only-testing:financeplanTests/TodayLoaderTests \
             -only-testing:financeplanTests/FocusCopyTests \
             -only-testing:financeplanTests/GuidedStartCoordinatorTests \
             -only-testing:financeplanTests/BillingPurchaseTests \
+            -only-testing:financeplanTests/TaxFilingPackViewModelTests \
             -only-testing:financeplanTests/BudgetCurrencyTests \
+            -only-testing:financeplanTests/BudgetDriftViewModelTests \
+            -only-testing:financeplanTests/BudgetStandingTests \
+            -only-testing:financeplanTests/BudgetPaceTests \
+            -only-testing:financeplanTests/BudgetHeroTests \
+            -only-testing:financeplanTests/BudgetPlanRowsTests \
+            -only-testing:financeplanTests/BudgetRowsTextTests \
+            -only-testing:financeplanTests/BudgetStringsTests \
+            -only-testing:financeplanTests/SpendingFilterTests \
+            -only-testing:financeplanTests/PeriodReturnsFormattingTests \
+            -only-testing:financeplanTests/ReportsViewModelTests \
+            -only-testing:financeplanTests/CategorySpendingTests \
+            -only-testing:financeplanTests/SpendingReportCardsTests \
             -only-testing:financeplanTests/ReceiptBatchImportViewModelTests \
             -only-testing:financeplanTests/ReceiptCaptureModelTests \
             -only-testing:financeplanTests/ScanLaunchCoordinatorTests \
@@ -302,6 +322,7 @@ jobs:
             -only-testing:financeplanTests/BillingSessionEndTests \
             -only-testing:financeplanTests/LoginViewModelTests \
             -only-testing:financeplanTests/OnboardingAnswersUploaderTests \
+            -only-testing:financeplanTests/ManualImportViewModelTests \
             -only-testing:financeplanTests/SignInRouterTests \
             -parallel-testing-enabled NO \
             -quiet
@@ -321,7 +342,10 @@ jobs:
             -only-testing:financeplanUITests/CadenceUITests \
             -only-testing:financeplanUITests/ExpensesSmokeTests/testSpendingLogEditsAndDeletesAnExpense \
             -only-testing:financeplanUITests/ExpensesSmokeTests/testAFreeAccountCanOpenTheReceiptScanner \
+            -only-testing:financeplanUITests/ExpensesSmokeTests/testAMonthWithoutABudgetOffersToSetOne \
+            -only-testing:financeplanUITests/ExpensesSmokeTests/testAPlannedItemCanBeDeletedFromItsForm \
             -only-testing:financeplanUITests/ExpensesSmokeTests/testSaveStaysAboveTheNumberPadInRecordSpend \
+            -only-testing:financeplanUITests/ExpensesSmokeTests/testPlanAPurchaseHasOneButtonThatHidesTheNumberPad \
             -parallel-testing-enabled NO \
             -quiet
 

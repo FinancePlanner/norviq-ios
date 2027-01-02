@@ -36,7 +36,7 @@ struct PolicyWatchScreen: View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 16) {
         VigilPageHeader(
-          watch: .intelligence,
+          watch: .today,
           title: "Policy Watch"
         )
 

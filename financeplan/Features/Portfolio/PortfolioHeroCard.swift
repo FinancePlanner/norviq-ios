@@ -86,13 +86,12 @@ struct PortfolioHeroCard: View {
               .padding(.horizontal, 4)
           }
         } else {
-          InteractiveLineChart(
-            data: model.points,
-            color: directionColor,
-            currencyCode: model.seriesCurrencyCode
+          ValueLineChart(
+            points: model.points,
+            currencyCode: model.seriesCurrencyCode,
+            summary: model.accessibilitySummary
           )
-          .frame(minHeight: model.chartHeight, maxHeight: .infinity)
-          .padding(.horizontal, -12)
+          .frame(height: model.chartHeight)
         }
 
         if model.showsRangePicker {

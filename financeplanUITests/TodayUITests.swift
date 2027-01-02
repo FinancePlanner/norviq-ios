@@ -57,7 +57,7 @@ final class TodayUITests: XCTestCase {
         )
     }
 
-    /// The start of the figure block's VoiceOver summary for the stub's series
+    /// The start of the chart's VoiceOver summary for the stub's series
     /// (10,000 to 10,900) over `basis`; the amounts after it follow the locale.
     private static func changeSummary(over basis: String) -> String {
         "Portfolio up 9.0 percent over \(basis), from"
@@ -137,18 +137,19 @@ final class TodayUITests: XCTestCase {
             XCTAssertEqual(buttons.count, 5, "Range picker should have 5 buttons (\(appearance))")
 
             // The chart and its change are drawn: the summary only exists for a fresh line.
-            let figure = element(app, "today.hero.figure")
-            XCTAssertTrue(figure.waitForExistence(timeout: 5), "No hero figure (\(appearance))")
+            XCTAssertTrue(element(app, "today.hero.figure").waitForExistence(timeout: 5), "No hero figure (\(appearance))")
+            let chart = element(app, "today.hero.chart")
+            XCTAssertTrue(chart.waitForExistence(timeout: 5), "No chart (\(appearance))")
             XCTAssertTrue(
-                waitForLabel(figure, containing: Self.changeSummary(over: "1 month")),
-                "No 1-month change summary (\(appearance)): \(figure.label)")
+                waitForLabel(chart, containing: Self.changeSummary(over: "1 month")),
+                "No 1-month change summary (\(appearance)): \(chart.label)")
 
             buttons["3M"].tap()
             XCTAssertTrue(hero.waitForExistence(timeout: 5), "Hero gone after 3M (\(appearance))")
             XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout: 2), "An alert appeared after 3M (\(appearance))")
             XCTAssertTrue(
-                waitForLabel(figure, containing: Self.changeSummary(over: "3 months")),
-                "The change did not follow 3M (\(appearance)): \(figure.label)")
+                waitForLabel(chart, containing: Self.changeSummary(over: "3 months")),
+                "The change did not follow 3M (\(appearance)): \(chart.label)")
 
             XCTAssertTrue(scrollTo("today.thisMonth", in: app), "No This month section (\(appearance))")
             XCTAssertTrue(scrollTo("today.activity", in: app), "No Activity section (\(appearance))")
@@ -183,6 +184,79 @@ final class TodayUITests: XCTestCase {
 
             app.terminate()
         }
+    }
+
+    // MARK: - The chart
+
+    /// Today with its chart and the section below both on the page.
+    @MainActor
+    private func launchToChart() throws -> (chart: XCUIElement, below: XCUIElement) {
+        try startStub()
+        let app = launch()
+        app.dismissNotificationsPromptIfPresent(timeout: 25)
+        let chart = element(app, "today.hero.chart")
+        XCTAssertTrue(chart.waitForExistence(timeout: 25), "No chart")
+        let below = element(app, "today.focusWeek")
+        XCTAssertTrue(below.waitForExistence(timeout: 10), "No section below the chart")
+        return (chart, below)
+    }
+
+    @MainActor
+    private func dragUp(from chart: XCUIElement, after press: TimeInterval) {
+        let start = chart.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: press, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -250)))
+    }
+
+    /// The chart takes a sideways drag to pick a day, so a swipe up that starts
+    /// on it must still scroll the page.
+    @MainActor
+    func testSwipeStartingOnTheChartScrollsThePage() throws {
+        let (chart, below) = try launchToChart()
+        let before = below.frame.minY
+
+        dragUp(from: chart, after: 0.05)
+
+        XCTAssertTrue(below.exists, "The section below is gone")
+        XCTAssertLessThan(below.frame.minY, before - 40, "A swipe that started on the chart did not scroll the page")
+    }
+
+    /// A finger that rests on the chart is picking a day: moving it afterwards
+    /// must not take the page with it.
+    @MainActor
+    func testHoldingTheChartKeepsThePageStill() throws {
+        let (chart, below) = try launchToChart()
+        let before = below.frame.minY
+
+        dragUp(from: chart, after: 0.8)
+
+        XCTAssertTrue(below.exists, "The section below is gone")
+        XCTAssertEqual(below.frame.minY, before, accuracy: 2, "The page scrolled under a held finger")
+    }
+
+    // MARK: - Search
+
+    /// A vertical scroll view is as wide as its content, and so is the page's
+    /// background: a card that shrinks to its text leaves a strip on black.
+    @MainActor
+    func testSearchFillsTheWidthWithoutResults() throws {
+        try startStub(["/v1/assets/search": Data("[]".utf8)])
+        let app = launch()
+        app.dismissNotificationsPromptIfPresent(timeout: 25)
+
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 25), "No search field")
+        search.tap()
+        search.typeText("Caden")
+        XCTAssertTrue(
+            app.staticTexts["No assets found for this query."].waitForExistence(timeout: 10),
+            "The search did not come back empty")
+
+        let card = element(app, "today.search")
+        XCTAssertTrue(card.exists, "No search card")
+        // 16 pt of page margin on each side.
+        XCTAssertEqual(
+            card.frame.width, app.windows.firstMatch.frame.width - 32, accuracy: 2,
+            "The search card does not fill the page: \(card.frame)")
     }
 
     // MARK: - Focus this week

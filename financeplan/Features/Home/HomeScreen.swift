@@ -19,15 +19,15 @@ struct HomeScreen: View {
   @AppStorage(AppLanguage.storageKey) private var appLanguageRawValue = AppLanguage.english.rawValue
   let onLogout: () async -> Void
   @State private var selectedTab: AppTab = .today
-  /// The stacks a request can push onto. Money's and Wealth's roots keep a
-  /// plain stack: no request lands above them.
+  /// The stacks a request can push onto. Money's root keeps a plain stack: no
+  /// request lands above it. Wealth's path sits with its segment.
   @State private var todayPath = NavigationPath()
   @State private var planPath = NavigationPath()
   @State private var morePath = NavigationPath()
   @State private var isPaywallPresented = false
+  @State private var wealth = WealthNavigation()
   @State private var pendingPortfolioOpenSymbol: String?
   @State private var pendingThesisWatchOpen = false
-  @State private var pendingAutomationDestination: AutomationNavigationDestination?
   @State private var budgetPlannerViewModel = BudgetPlannerViewModel()
   @Environment(\.scenePhase) private var scenePhase
   @State private var capture: RecordSpendEntry?
@@ -73,7 +73,7 @@ struct HomeScreen: View {
         )
     }
     .appAnimation(AppMotion.structural, value: billingManager.shouldShowTrialEndedBanner)
-    .guidedSpotlight(step: guided?.activeStep, activeTab: selectedTab.guidedTab, onSkip: { guided?.skip() })
+    .guidedSpotlight(step: guided?.activeStep, activeTab: spotlightTab, onSkip: { guided?.skip() })
     // After the spotlight, or its scrim draws over the card.
     .overlay {
       QuickAssistantOverlay(
@@ -110,6 +110,7 @@ struct HomeScreen: View {
       if tab == .today { todayPath = NavigationPath() }
       // Goals is pushed on Plan; the step starts from the hub, where its row is.
       if tab == .plan { planPath = NavigationPath() }
+      if tab == .wealth { wealth.show(.portfolio) }
       selectedTab = tab
     }
     // Keep the card's ticks current: a latch can flip on another device, or
@@ -127,8 +128,6 @@ struct HomeScreen: View {
       openMarketBrief(notification)
     }
     .onReceive(NotificationCenter.default.publisher(for: .openMarketMoodFromPushNotification)) { _ in
-      // Markets itself, not a screen left open above it.
-      if morePath.count > 1 { morePath = NavigationPath() }
       navigate(to: .marketMood)
     }
     .onReceive(NotificationCenter.default.publisher(for: .openGroupsFromPushNotification)) { notification in
@@ -150,6 +149,12 @@ struct HomeScreen: View {
 
   private var groupsEnabled: Bool { socialStore.config.groupsEnabled }
 
+  /// The guided steps on Wealth frame Portfolio's controls, so the spotlight
+  /// waits while another segment is up.
+  private var spotlightTab: GuidedTab? {
+    selectedTab == .wealth && wealth.segment != .portfolio ? nil : selectedTab.guidedTab
+  }
+
   /// Lands a push, link or hub row: its tab, and that tab's path. Side
   /// effects (a pending symbol or link, the brief router) stay with the caller.
   private func navigate(to request: NavigationRequest) {
@@ -162,7 +167,15 @@ struct HomeScreen: View {
     case .today: todayPath = target.path(replacing: todayPath)
     case .plan: planPath = target.path(replacing: planPath)
     case .more: morePath = target.path(replacing: morePath)
-    case .money, .wealth: assert(target.path.isEmpty, "\(target.tab)'s root has no path to push onto")
+    case .wealth:
+      if let segment = target.segment { wealth.segment = segment }
+      // The card names holdings; the list may have been left on Watchlist.
+      if case .cadence = request { wealth.cadenceScope = .holdings }
+      // Portfolio knows the holding, so it replaces what is open; emptying the
+      // path here first would leave the stock page blank.
+      if case .stock = request { return }
+      wealth.path = target.path(replacing: wealth.path)
+    case .money: assert(target.path.isEmpty, "\(target.tab)'s root has no path to push onto")
     }
   }
 
@@ -194,22 +207,13 @@ struct HomeScreen: View {
     Container.shared.marketBriefRouter().open(ref)
   }
 
-  /// A More row that lives on another tab.
-  private func openFromHub(_ request: NavigationRequest) {
-    if request == .marketBrief {
-      openMarketBrief(nil)
-    } else {
-      navigate(to: request)
-    }
-  }
-
   /// A Today focus item or This month row. Rebalancing opens on the alert's
-  /// portfolio through the same pending route an automation push uses.
+  /// portfolio, as an automation push does.
   private func openFromToday(_ request: NavigationRequest) {
-    if let destination = AutomationNavigationDestination(todayRequest: request) {
-      pendingAutomationDestination = destination
-    }
     navigate(to: request)
+    if let destination = AutomationNavigationDestination(todayRequest: request) {
+      wealth.path.append(destination)
+    }
   }
 
   /// Summaries are server-driven rather than a raw `isPro` read, so they can
@@ -241,7 +245,7 @@ struct HomeScreen: View {
     TabView(selection: $selectedTab) {
       ForEach(AppTab.allCases, id: \.self) { tab in
         Tab(value: tab) {
-          root(for: tab).qEntryPoint()
+          root(for: tab).qEntryPoint().vigilScrollEdges()
         } label: {
           Label { Text(tab.title) } icon: { Image(systemName: tab.systemImage) }
         }
@@ -294,9 +298,13 @@ struct HomeScreen: View {
     .onReceive(NotificationCenter.default.publisher(for: .openTaxFromPushNotification)) { _ in
       navigate(to: .tax)
     }
-    .onReceive(NotificationCenter.default.publisher(for: .openBudgetFromPushNotification)) { _ in
+    .onReceive(NotificationCenter.default.publisher(for: .openBudgetFromPushNotification)) { notification in
       navigate(to: .budget)
-      Task { await budgetPlannerViewModel.load(force: true) }
+      let month = notification.object as? Date
+      Task {
+        await budgetPlannerViewModel.load(force: true)
+        if let month { budgetPlannerViewModel.selectMonth(month) }
+      }
     }
     // An app left open across the 1st must land on the new month without a relaunch.
     .onChange(of: scenePhase) { _, phase in
@@ -374,10 +382,10 @@ struct HomeScreen: View {
     case .money:
       ExpensesPlannerScreen(viewModel: budgetPlannerViewModel)
     case .wealth:
-      PortfolioRoot(
+      WealthRoot(
+        navigation: wealth,
         pendingOpenSymbol: $pendingPortfolioOpenSymbol,
-        pendingThesisWatchOpen: $pendingThesisWatchOpen,
-        pendingAutomationDestination: $pendingAutomationDestination
+        pendingThesisWatchOpen: $pendingThesisWatchOpen
       )
     case .plan:
       PlanHubScreen(path: $planPath)
@@ -385,8 +393,7 @@ struct HomeScreen: View {
       MoreHubScreen(
         path: $morePath,
         pendingInviteCode: $pendingInviteCode,
-        pendingSocialSection: $pendingSocialSection,
-        onSelectTab: { _, request in openFromHub(request) }
+        pendingSocialSection: $pendingSocialSection
       )
     }
   }
@@ -431,8 +438,10 @@ struct HomeScreen: View {
     pendingPortfolioOpenSymbol = nil
     let id = (notification.userInfo?["automation_id"] as? String).flatMap { $0.isEmpty ? nil : $0 }
     let destination = notification.userInfo?["automation_destination"] as? String
-    pendingAutomationDestination = AutomationNavigationDestination(pushDestination: destination, id: id)
     navigate(to: .portfolio(automation: destination))
+    if let screen = AutomationNavigationDestination(pushDestination: destination, id: id) {
+      wealth.path.append(screen)
+    }
   }
 }
 

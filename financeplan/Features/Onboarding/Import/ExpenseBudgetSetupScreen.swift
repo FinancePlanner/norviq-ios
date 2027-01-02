@@ -6,6 +6,7 @@ import SwiftUI
 struct ExpenseBudgetSetupScreen: View {
   @Environment(\.colorScheme) private var colorScheme
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.dynamicTypeSize) private var typeSize
   @StateObject private var viewModel = ExpenseBudgetSetupViewModel()
   @State private var errorMessage: String?
   var headerNamespace: Namespace.ID?
@@ -185,19 +186,28 @@ struct ExpenseBudgetSetupScreen: View {
     .padding(.horizontal, 20)
   }
 
+  /// At the accessibility sizes the text goes above the button: side by side,
+  /// "Continue" broke in the middle of the word.
+  private var bottomBarLayout: AnyLayout {
+    typeSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+      : AnyLayout(HStackLayout(spacing: 12))
+  }
+
   @ViewBuilder
   private var bottomBarSection: some View {
     VStack(spacing: 0) {
       Divider().opacity(0.3)
 
-      HStack(spacing: 12) {
+      bottomBarLayout {
         if !isValid {
           Text(totalPercent != 100 ? "Pillars must total 100%" : "Enter a valid monthly budget greater than 0")
             .typography(.small)
             .foregroundStyle(AppTheme.Colors.warning)
+            // Smaller and whole, rather than larger and cut off above the keyboard.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .fixedSize(horizontal: false, vertical: true)
         }
-
-        Spacer()
 
         Button {
           submitBudgetSetup()
@@ -219,11 +229,11 @@ struct ExpenseBudgetSetupScreen: View {
         }
         .disabled(!isValid)
         .opacity(isValid ? 1 : 0.5)
+        .frame(maxWidth: .infinity, alignment: .trailing)
       }
       .padding(.horizontal, 20)
       .padding(.vertical, 14)
-      .appGlassEffect(.rect(cornerRadius: 0))
-      .ignoresSafeArea(edges: .bottom)
+      .appBottomBarGlass()
     }
   }
 
@@ -268,7 +278,7 @@ private struct PillarAllocationCard: View {
               .typography(.label, weight: .semibold)
 
             if monthlyIncome > 0 {
-              Text(allocatedAmount.formatted(.currency(code: "USD")))
+              Text(allocatedAmount.currency)
                 .typography(.nano)
                 .foregroundStyle(.secondary)
             }
@@ -354,7 +364,7 @@ private struct ExpenseEntryCard: View {
       // Amount & Pillar row
       HStack(spacing: 0) {
         HStack(spacing: 8) {
-          Text("$")
+          Text(verbatim: Locale.current.currencySymbol ?? "$")
             .typography(.label)
             .foregroundStyle(.secondary)
 

@@ -46,7 +46,7 @@ struct EconomyHubScreen: View {
     List {
       Section {
         VigilPageHeader(
-          watch: .intelligence,
+          watch: .today,
           title: "Economy"
         )
         .vigilHeaderRowInsets()

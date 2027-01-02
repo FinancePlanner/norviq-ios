@@ -252,7 +252,7 @@ struct ScenarioPlanningScreen: View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 24) {
         VigilPageHeader(
-          watch: .wealth,
+          watch: .plan,
           title: "Scenarios"
         )
 
@@ -274,6 +274,7 @@ struct ScenarioPlanningScreen: View {
     .vigilScreenBackground()
     .vigilNavigationTitle("Scenarios")
     .vigilInlineNavigationBar()
+    .hideKeyboardButton()
     .task { await model.load() }
     .task {
       while !Task.isCancelled {

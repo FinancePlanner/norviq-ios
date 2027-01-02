@@ -9,6 +9,8 @@ public enum Typography {
   case headline
   /// Brygada 1918: page titles and the Home greeting only.
   case displayTitle
+  /// The same face at the size of a collapsed navigation bar title.
+  case inlineDisplayTitle
 
   // Financial data
   case displayNumber
@@ -40,7 +42,7 @@ extension Typography {
     switch self {
     case .button, .display, .heading, .hero, .title:
       .bold
-    case .displayNumber, .displayTitle, .headline, .metricNumber:
+    case .displayNumber, .displayTitle, .headline, .inlineDisplayTitle, .metricNumber:
       .semibold
     default:
       .regular

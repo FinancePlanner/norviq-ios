@@ -72,6 +72,7 @@ final class AppEnvironmentManager: @unchecked Sendable {
 
   init(
     environmentVariables: [String: String] = ProcessInfo.processInfo.environment,
+    arguments: [String] = ProcessInfo.processInfo.arguments,
     infoDictionary: [String: Any]? = Bundle.main.infoDictionary,
     defaults: UserDefaults = .standard,
     schemeEnvironmentValue: String? = SchemeEnvironment.value,
@@ -84,10 +85,23 @@ final class AppEnvironmentManager: @unchecked Sendable {
     let resolvedEnvironment: AppEnvironment
     let forcedEnvironment: AppEnvironment?
 
+    // 0. Unit tests never reach production. This comes before the env var: the test action
+    // inherits the scheme's launch settings, and those say `production`.
+    if
+      isDebugBuild,
+      SentryStartupPolicy.isAutomatedTestRun(arguments: [], environment: environmentVariables) {
+      forcedEnvironment = AppEnvironments.local
+      resolvedEnvironment = AppEnvironments.local
     // 1. Check runtime env var (set by Xcode LaunchAction)
-    if let runtimeEnvironment = Self.environment(from: environmentVariables["NORVIQ_ENVIRONMENT"]) {
+    } else if let runtimeEnvironment = Self.environment(from: environmentVariables["NORVIQ_ENVIRONMENT"]) {
       forcedEnvironment = runtimeEnvironment
       resolvedEnvironment = runtimeEnvironment
+    // A UI test that names no server gets the local one; its fake token means nothing to production.
+    } else if
+      isDebugBuild,
+      SentryStartupPolicy.isAutomatedTestRun(arguments: arguments, environment: [:]) {
+      forcedEnvironment = AppEnvironments.local
+      resolvedEnvironment = AppEnvironments.local
     // 2. Check build-time Info.plist value (set by build configuration for archives/TestFlight)
     } else if let bundleEnvironment = Self.environment(
       from: infoDictionary?["NorviqAPIEnvironment"] as? String

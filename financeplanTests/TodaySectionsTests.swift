@@ -67,9 +67,10 @@ final class TodaySectionsTests: XCTestCase {
     let fresh = PortfolioHeroModel.forToday(
       performance: series([100, 105, 110], endingOffset: 0), range: .month, account: eur, subtotals: [:], now: now,
       locale: locale)
-    XCTAssertTrue(
-      TodayHeroSection.accessibilityText(fresh).contains(
-        "Portfolio up 10.0 percent over 1 month, from €100.00 to €110.00"))
+    // The figure reads the change; the chart, its own element, reads the line.
+    XCTAssertTrue(TodayHeroSection.accessibilityText(fresh).contains("+€10.00 (+10.0%) 1 month"))
+    XCTAssertFalse(TodayHeroSection.accessibilityText(fresh).contains("Portfolio up"))
+    XCTAssertEqual(fresh.accessibilitySummary, "Portfolio up 10.0 percent over 1 month, from €100.00 to €110.00")
 
     let stale = PortfolioHeroModel.forToday(
       performance: series([100, 105, 110], endingOffset: -6), range: .month, account: eur,
@@ -170,7 +171,14 @@ final class TodaySectionsTests: XCTestCase {
       spent: 1587, planned: 2000, remaining: 413, daysLeft: 11, currency: "EUR")
     XCTAssertEqual(TodayThisMonthSection.spentOfText(spending, locale: locale), "€1,587.00 of €2,000.00")
     XCTAssertEqual(TodayThisMonthSection.leftText(spending, locale: locale), "€413.00 left")
-    XCTAssertEqual(TodayThisMonthSection.paceText(spending, locale: locale), "11 days · €37.55/day")
+    XCTAssertEqual(TodayThisMonthSection.paceText(spending, locale: locale), "11 days · €37.54/day")
+  }
+
+  /// As on Budget: the last day has no "per day".
+  func testThisMonthLastDayHasNoPace() {
+    let spending = TodayThisMonthSpending(
+      spent: 1587, planned: 2000, remaining: 413, daysLeft: 1, currency: "EUR")
+    XCTAssertEqual(TodayThisMonthSection.paceText(spending, locale: locale), "1 day")
   }
 
   func testThisMonthOverBudgetHasNoPace() {
@@ -238,12 +246,14 @@ final class TodayAssemblyTests: XCTestCase {
     "TodayHeaderSection(",
     "TodayHeroSection(",
     "TodayFocusSection(",
+    "TodayCadenceCard(",
     "MarketBriefCard(",
+    "HubRowsCard(rows: TodayHubModel.rows",
     "TodayThisMonthSection(",
     "UnifiedActivityFeed(limit: 5"
   ]
 
-  func testTodayRendersSixSectionsInOrder() throws {
+  func testTodayRendersItsSectionsInOrder() throws {
     let src = try dashboard()
     var previous = src.startIndex
     for marker in Self.sectionsInOrder {
@@ -320,7 +330,8 @@ final class TodayAssemblyTests: XCTestCase {
       NavigationResolver.target(for: request, groupsEnabled: true, socialEnabled: true)
     }
     XCTAssertEqual(target(.goals), NavigationTarget(tab: .plan, path: [.goals]))
-    XCTAssertEqual(target(.rebalancing(portfolioID: "P1")), NavigationTarget(tab: .wealth, path: []))
+    XCTAssertEqual(
+      target(.rebalancing(portfolioID: "P1")), NavigationTarget(tab: .wealth, path: [], segment: .portfolio))
     XCTAssertEqual(TodayLinks.link(for: item(.budget)), .navigate(.budget))
     XCTAssertEqual(TodayLinks.link(for: item(.goals)), .navigate(.goals))
     XCTAssertEqual(

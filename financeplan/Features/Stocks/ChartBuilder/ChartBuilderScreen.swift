@@ -4,7 +4,11 @@ import SwiftUI
 struct ChartBuilderScreen: View {
   @StateObject private var viewModel: ChartBuilderViewModel
 
-  init(symbol: String, companyName: String? = nil) {
+  /// The tab it is open in: the stock page is Wealth's, the hub row More's.
+  private let watch: VigilWatch
+
+  init(symbol: String, companyName: String? = nil, watch: VigilWatch = .wealth) {
+    self.watch = watch
     _viewModel = StateObject(
       wrappedValue: ChartBuilderViewModel(symbol: symbol, companyName: companyName)
     )
@@ -13,7 +17,7 @@ struct ChartBuilderScreen: View {
   var body: some View {
     VStack(spacing: 16) {
       VigilPageHeader(
-        watch: .wealth,
+        watch: watch,
         title: "Chart builder"
       )
 

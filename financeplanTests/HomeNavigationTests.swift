@@ -75,21 +75,23 @@ final class HomeNavigationTests: XCTestCase {
       enabled: true, contactsDiscovery: false, xImport: false, leaderboards: false, messaging: false)
     social.groups = true
     let hubRows = (MoreHubModel.sections(social: social, groupsBadge: 0, friendsBadge: 0) + PlanHubModel.sections())
-      .flatMap(\.rows)
+      .flatMap(\.rows) + WealthHubModel.rows + WealthMenuModel.rows + MarketsHubModel.rows
+      + TodayHubModel.rows
     var reachable = Set(
       hubRows.compactMap { row -> AppDestination? in
         if case let .push(destination) = row.action { return destination }
         return nil
       })
 
-    // Wealth's Planning menu opens Crypto.
-    let wealth = try code("Features/Portfolio/PortfolioRoot.swift")
-    let cryptoLink = wealth.contains("NavigationLink(value: PortfolioRootRoute.crypto)")
-    if cryptoLink, wealth.contains("case .crypto:\n          CryptoHomeView()") { reachable.insert(.crypto) }
+    // Portfolio, Markets and Today draw their rows from these lists.
+    XCTAssertTrue(try code("Features/Portfolio/PortfolioScreen.swift").contains("HubRowsCard(rows: WealthHubModel.rows"))
+    XCTAssertTrue(try code("Features/Portfolio/WealthRoot.swift").contains("ForEach(WealthMenuModel.rows)"))
+    XCTAssertTrue(try code("Features/Markets/MarketsScreen.swift").contains("HubRowsCard(rows: MarketsHubModel.rows"))
     // Today's bell opens the inbox; its avatar opens Settings.
     let today = try code("Features/Home/DashboardRoot.swift")
     if today.contains("path.append(AppDestination.notifications)") { reachable.insert(.notifications) }
     XCTAssertTrue(today.contains("path.append(AppDestination.settings)"), "Today's avatar opens Settings")
+    XCTAssertTrue(today.contains("HubRowsCard(rows: TodayHubModel.rows"))
 
     XCTAssertEqual(Set(AppDestination.allCases).subtracting(reachable), [])
   }
@@ -157,16 +159,16 @@ final class HomeNavigationTests: XCTestCase {
   }
 
   @MainActor
-  func testWealthHasNoGearAndToolsUseThePlanNames() async throws {
+  func testWealthHasNoGearAndNoPlanningTools() async throws {
     await Task.yield()
-    let src = try code("Features/Portfolio/PortfolioRoot.swift")
+    let src = try code("Features/Portfolio/WealthRoot.swift")
     XCTAssertFalse(src.contains("isSettingsPresented"))
     XCTAssertFalse(src.contains("gearshape"))
     for old in ["\"Portfolio simulator\"", "\"Retire\"", "\"Terminal position sizing\""] {
       XCTAssertFalse(src.contains(old), "Wealth still says \(old)")
     }
-    for name in ["\"Simulator\"", "\"Retirement\"", "\"Terminal sizing\"", "\"Crypto\""] {
-      XCTAssertTrue(src.contains(name), "Wealth's menus lack \(name)")
+    for name in ["\"Simulator\"", "\"Retirement\"", "\"Grow\"", "\"Scenarios\""] {
+      XCTAssertFalse(src.contains(name), "\(name) lives in Plan")
     }
     XCTAssertEqual(TerminalCopy.title, String(localized: "Terminal sizing"))
   }
@@ -177,11 +179,11 @@ final class HomeNavigationTests: XCTestCase {
     XCTAssertFalse(src.contains("isSettingsPresented"))
     XCTAssertFalse(src.contains("gearshape"))
     XCTAssertTrue(src.contains(".vigilNavigationTitle(\"Budget\")"))
-    XCTAssertTrue(src.contains("title: \"Budget\","), "the page header names the screen too")
+    XCTAssertTrue(src.contains("VigilPageHeader(watch: .spending, title: \"Budget\")"), "the page header names the screen too")
   }
 
-  /// Markets and Economy are pushed onto More's stack; a stack of their own
-  /// draws a second bar.
+  /// Markets sits in Wealth's stack and Economy is pushed onto Today's; a stack
+  /// of their own draws a second bar.
   func testMarketsAndEconomyDoNotWrapAStack() async throws {
     await Task.yield()
     XCTAssertFalse(try code("Features/Markets/MarketsScreen.swift").contains("NavigationStack {"))

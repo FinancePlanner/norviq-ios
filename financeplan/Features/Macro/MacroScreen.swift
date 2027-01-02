@@ -13,7 +13,7 @@ struct MacroScreen: View {
     ScrollView {
       VStack(alignment: .leading, spacing: 20) {
         VigilPageHeader(
-          watch: .intelligence,
+          watch: .today,
           title: "Inflation"
         )
 

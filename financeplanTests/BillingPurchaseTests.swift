@@ -32,6 +32,8 @@ final class BillingPurchaseTests: XCTestCase {
     /// RevenueCat's server is down, and the SDK answers from the purchases on the phone.
     var isComputedOnDevice = false
     var unfinished: [UnfinishedPurchase] = []
+    /// What the store lists from the next payment on.
+    var charged: UnfinishedPurchase?
     /// Instead of what `isActive` and `endsAt` say.
     var answer: CustomerInfo?
     var holdsLogIn = false
@@ -66,6 +68,7 @@ final class BillingPurchaseTests: XCTestCase {
     func purchase(_ package: Package) async throws -> (customerInfo: CustomerInfo, userCancelled: Bool) {
       calls.append("purchase \(appUserID)")
       while holdsPurchase { await Task.yield() }
+      if let charged { unfinished.append(charged) }
       switch purchaseAnswer {
       case let .paid(active):
         isActive = active
@@ -145,11 +148,15 @@ final class BillingPurchaseTests: XCTestCase {
   private var now = Date()
 
   override func setUp() async throws {
+    // All test objects are made at the start of the run, minutes before the last test on a slow machine.
+    now = Date()
     // These purchases are not to be counted.
     PostHogSDK.shared.close()
     // The app that hosts the tests finds nobody signed in at its launch, and clears what is stored
     // about billing. That must not happen during a test.
     for _ in 0..<500 where SignInCounter.shared.current == 0 { try await Task.sleep(for: .milliseconds(10)) }
+    // XCTest creates every test before it runs the first one, so the clock can be minutes old by now.
+    now = Date()
     let suite = "BillingPurchaseTests"
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
     defaults.removePersistentDomain(forName: suite)
@@ -502,16 +509,198 @@ final class BillingPurchaseTests: XCTestCase {
     }
   }
 
-  /// The preview has nothing to show before the server has the pack.
-  func testATaxPackChargeWithoutRevenueCatStaysAnError() async {
+  // MARK: - A tax pack was charged, and RevenueCat did not hear of it
+
+  private static let pack = "norviq_tax_pack_2026"
+
+  func testATaxPackChargeCountsWhenRevenueCatCannotBeReached() async {
     let billing = makeBillingOnPaywall(userID: Self.buyer)
     revenueCat.purchaseAnswer = .fails(Self.networkError)
-    revenueCat.unfinished = [unfinished("norviq_tax_pack_2026", expiresIn: nil)]
+    revenueCat.charged = unfinished(Self.pack, expiresIn: nil)
 
-    let bought = await billing.purchaseTaxPack(Self.package("norviq_tax_pack_2026"))
+    let bought = await billing.purchaseTaxPack(Self.package(Self.pack))
 
-    XCTAssertFalse(bought)
-    XCTAssertNotNil(billing.errorMessage)
+    XCTAssertTrue(bought)
+    XCTAssertNil(billing.errorMessage)
+    XCTAssertFalse(billing.isPro, "a pack is not Pro")
+    XCTAssertFalse(isPending)
+    XCTAssertEqual(purchases, 1)
+    // The SDK sends the payment again before it answers.
+    await wait { revenueCat.fetches == 1 }
+  }
+
+  private var purchases: Int { revenueCat.calls.filter { $0.hasPrefix("purchase") }.count }
+
+  /// RevenueCat has the payment, so the store does not list it any more. The server is still waiting.
+  func testATaxPackThatWasPaidForIsNotBoughtAgain() async {
+    let billing = makeBillingOnPaywall(userID: Self.buyer)
+    let bought = await billing.purchaseTaxPack(Self.package(Self.pack))
+    XCTAssertTrue(bought)
+
+    let isPaid = await billing.isTaxPackPaid(taxYear: 2026)
+    XCTAssertTrue(isPaid)
+    let isOtherYearPaid = await billing.isTaxPackPaid(taxYear: 2025)
+    XCTAssertFalse(isOtherYearPaid)
+    let boughtAgain = await billing.purchaseTaxPack(Self.package(Self.pack))
+    XCTAssertTrue(boughtAgain)
+    XCTAssertEqual(purchases, 1)
+
+    // The server has opened it. After a refund it is for sale again.
+    billing.forgetTaxPack(taxYear: 2026)
+    let isPaidAfterwards = await billing.isTaxPackPaid(taxYear: 2026)
+    XCTAssertFalse(isPaidAfterwards)
+    _ = await billing.purchaseTaxPack(Self.package(Self.pack))
+    XCTAssertEqual(purchases, 2)
+  }
+
+  /// The sheet is closed and opened again before the webhook has reached the server.
+  func testTheTaxPackSheetKnowsAPaymentUntilTheServerHasIt() async {
+    let billing = makeBillingOnPaywall(userID: Self.buyer)
+    _ = await billing.purchaseTaxPack(Self.package(Self.pack))
+    let service = FilingPackServiceMock()
+    for (status, isAwaited) in [(403, true), (403, true), (409, false), (403, false)] {
+      service.previewResult = .failure(TaxServiceError.http(statusCode: status, message: nil))
+      let sheet = TaxFilingPackViewModel(service: service, billing: billing, taxYear: 2026, polls: 1)
+      await sheet.open()
+      XCTAssertEqual(sheet.isAwaitingPack, isAwaited)
+    }
+  }
+
+  /// The payment of an earlier run of the app. RevenueCat gets it, and the server is still waiting.
+  func testAnUnfinishedTaxPackIsNotBoughtAgain() async {
+    let billing = makeBillingOnPaywall(userID: Self.buyer)
+    revenueCat.unfinished = [unfinished(Self.pack, expiresIn: nil)]
+    let bought = await billing.purchaseTaxPack(Self.package(Self.pack))
+    XCTAssertTrue(bought)
+
+    revenueCat.unfinished = []
+    let boughtAgain = await billing.purchaseTaxPack(Self.package(Self.pack))
+    XCTAssertTrue(boughtAgain)
+    XCTAssertEqual(purchases, 0)
+  }
+
+  func testTheNextUserCanBuyTheSameTaxPack() async {
+    let billing = makeBillingOnPaywall(userID: Self.buyer)
+    _ = await billing.purchaseTaxPack(Self.package(Self.pack))
+
+    billing.clearCache()
+    store.setCurrentUserID("USER-2")
+    let isPaid = await billing.isTaxPackPaid(taxYear: 2026)
+    XCTAssertFalse(isPaid)
+    let bought = await billing.purchaseTaxPack(Self.package(Self.pack))
+    XCTAssertTrue(bought)
+    XCTAssertEqual(revenueCat.calls.suffix(2), ["logIn USER-2", "purchase USER-2"])
+  }
+
+  func testASecondTaxPackPurchaseDoesNotStartBesideTheFirst() async {
+    let billing = makeBillingOnPaywall(userID: Self.buyer)
+    revenueCat.holdsPurchase = true
+    let first = Task { await billing.purchaseTaxPack(Self.package(Self.pack)) }
+    await wait { purchases == 1 }
+
+    let second = await billing.purchaseTaxPack(Self.package(Self.pack))
+    XCTAssertFalse(second)
+    XCTAssertTrue(billing.isPurchasing)
+
+    revenueCat.holdsPurchase = false
+    let bought = await first.value
+    XCTAssertTrue(bought)
+    XCTAssertFalse(billing.isPurchasing)
+    XCTAssertEqual(purchases, 1)
+  }
+
+  /// A purchase that never ends does not hold up the next user for good.
+  func testASignOutDuringATaxPackPurchaseBlocksNoPurchaseAfterIt() async {
+    let billing = makeBillingOnPaywall(userID: Self.buyer)
+    revenueCat.holdsPurchase = true
+    let first = Task { await billing.purchaseTaxPack(Self.package(Self.pack)) }
+    await wait { purchases == 1 }
+
+    billing.clearCache()
+    store.setCurrentUserID("USER-2")
+    XCTAssertFalse(billing.isPurchasing)
+    let second = Task { await billing.purchaseTaxPack(Self.package(Self.pack)) }
+    await wait { billing.isPurchasing }
+    revenueCat.holdsPurchase = false
+
+    let boughtByTheFirst = await first.value
+    XCTAssertFalse(boughtByTheFirst)
+    let bought = await second.value
+    XCTAssertTrue(bought)
+    XCTAssertFalse(billing.isPurchasing)
+    XCTAssertEqual(purchases, 2)
+  }
+
+  func testATaxPackErrorWithoutItsPaymentStaysAnError() async {
+    let billing = makeBillingOnPaywall(userID: Self.buyer)
+    revenueCat.purchaseAnswer = .fails(Self.networkError)
+    let others = [
+      unfinished("norviq_tax_pack_2025", expiresIn: nil),
+      unfinished("pro_yearly"),
+      unfinished(Self.pack, token: "00000000-0000-0000-0000-000000000002", expiresIn: nil),
+      unfinished(Self.pack, token: nil, expiresIn: nil)
+    ]
+    for listed in [nil] + others.map(Optional.some) {
+      revenueCat.unfinished = []
+      revenueCat.charged = listed
+
+      let bought = await billing.purchaseTaxPack(Self.package(Self.pack))
+      let isPaid = await billing.isTaxPackPaid(taxYear: 2026)
+
+      XCTAssertFalse(bought)
+      XCTAssertFalse(isPaid)
+      XCTAssertNotNil(billing.errorMessage)
+    }
+  }
+
+  func testATaxPackChargeDoesNotHideACancelOrAnApproval() async {
+    let billing = makeBillingOnPaywall(userID: Self.buyer)
+    revenueCat.charged = unfinished(Self.pack, expiresIn: nil)
+    for error in [ErrorCode.purchaseCancelledError, .paymentPendingError] {
+      revenueCat.unfinished = []
+      revenueCat.purchaseAnswer = .fails(error)
+
+      let bought = await billing.purchaseTaxPack(Self.package(Self.pack))
+
+      XCTAssertFalse(bought)
+      XCTAssertEqual(billing.errorMessage == nil, error == .purchaseCancelledError)
+    }
+  }
+
+  func testAnUnfinishedTaxPackIsKnownWhenTheSheetOpensAgain() async {
+    revenueCat.unfinished = [unfinished(Self.pack, expiresIn: nil)]
+    let billing = makeBillingOnPaywall(userID: Self.buyer)
+
+    let isPaid = await billing.isTaxPackPaid(taxYear: 2026)
+    XCTAssertTrue(isPaid)
+    let isOtherYearPaid = await billing.isTaxPackPaid(taxYear: 2025)
+    XCTAssertFalse(isOtherYearPaid)
+
+    billing.clearCache()
+    store.setCurrentUserID("00000000-0000-0000-0000-000000000002")
+    let isPaidByTheNextUser = await billing.isTaxPackPaid(taxYear: 2026)
+    XCTAssertFalse(isPaidByTheNextUser)
+  }
+
+  func testATaxPackChargeOfAnEndedSessionLeavesTheNextOneAlone() async {
+    for answer in [PurchaseAnswer.fails(Self.networkError), .paid(active: false)] {
+      let billing = makeBillingOnPaywall(userID: Self.buyer)
+      revenueCat.purchaseAnswer = answer
+      revenueCat.unfinished = []
+      revenueCat.charged = unfinished(Self.pack, expiresIn: nil)
+      revenueCat.holdsPurchase = true
+      let asked = purchases
+      let purchase = Task { await billing.purchaseTaxPack(Self.package(Self.pack)) }
+      await wait { purchases == asked + 1 }
+
+      billing.clearCache()
+      store.setCurrentUserID("USER-2")
+      revenueCat.holdsPurchase = false
+
+      let bought = await purchase.value
+      XCTAssertFalse(bought)
+      XCTAssertNil(billing.errorMessage)
+    }
   }
 
   // MARK: - RevenueCat's server is down, and the SDK answers itself

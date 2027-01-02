@@ -17,31 +17,26 @@ struct PortfolioScreen: View {
   @Environment(\.modelContext) private var modelContext
   @Environment(\.scenePhase) private var scenePhase
   @Environment(PortfolioViewModel.self) private var viewModel
+  @Environment(WealthNavigation.self) private var navigation
   @Environment(GuidedStartCoordinator.self) private var guided: GuidedStartCoordinator?
   @InjectedObservable(\Container.billingManager) private var billingManager
   @Binding var pendingOpenSymbol: String?
   @Binding var pendingThesisWatchOpen: Bool
+  @Binding var options: ListOptions
 
   @Query(sort: \SDPortfolioStock.symbol) private var stocks: [SDPortfolioStock]
 
   @State private var isAddPositionPresented = false
-  @State private var isOnePagePresented = false
   @State private var isBrokerImportPresented = false
   @State private var destructiveFeedbackTrigger = 0
-  @State private var selectedTimeRange: TimeRange = .month
-  @State private var selectedAssetFilter: AssetFilter = .all
-  @State private var selectedHoldingsSort: HoldingsSort = .name
   /// Rebuilt only when its inputs change, so a quote refresh does not
   /// reset a chart selection mid-drag.
   @State private var cachedHeroModel: PortfolioHeroModel?
-  @State private var pushNavigationRoute: PushNavigationRoute?
   @State private var pushFallbackToast: ToastData?
   @State private var refreshErrorToast: ToastData?
   @State private var targetAlertStock: TargetAlertDraftStock?
   @State private var isPaywallPresented = false
-  @State private var isEarningsCalendarPresented = false
-  @State private var isSectorGainsPresented = false
-  @State private var isThesisWatchPresented = false
+  @State private var sheet: WealthSheet?
 
   private let quoteRefreshTimer = Timer.publish(every: 20, on: .main, in: .common).autoconnect()
 
@@ -70,11 +65,17 @@ struct PortfolioScreen: View {
     var id: String { rawValue }
   }
 
-  private struct PushNavigationRoute: Identifiable, Hashable {
-    let id = UUID()
-    let stockID: String
-    let symbol: String
+  /// What the user chose here. `WealthRoot` keeps it, so it outlasts a change
+  /// of segment.
+  struct ListOptions: Equatable {
+    var timeRange: TimeRange = .month
+    var assetFilter: AssetFilter = .all
+    var holdingsSort: HoldingsSort = .name
   }
+
+  private var selectedTimeRange: TimeRange { options.timeRange }
+  private var selectedAssetFilter: AssetFilter { options.assetFilter }
+  private var selectedHoldingsSort: HoldingsSort { options.holdingsSort }
 
   private struct TargetAlertDraftStock: Identifiable, Hashable {
     let id: String
@@ -319,19 +320,17 @@ struct PortfolioScreen: View {
     .onReceive(NotificationCenter.default.publisher(for: .portfolioDataDidChange)) { notification in
       Task { await viewModel.handlePortfolioDataChange(notification) }
     }
-    .onChange(of: pendingOpenSymbol) { _, _ in
+    // Initial: a push can mount this segment under an open page.
+    .onChange(of: pendingOpenSymbol, initial: true) { _, _ in
       consumePendingOpenSymbolIfNeeded()
     }
-    .onChange(of: pendingThesisWatchOpen) { _, _ in
+    .onChange(of: pendingThesisWatchOpen, initial: true) { _, _ in
       consumePendingThesisWatchOpenIfNeeded()
     }
     .toolbar {
       ToolbarItem(placement: .topBarTrailing) {
         portfolioActionsMenu
       }
-    }
-    .navigationDestination(isPresented: $isOnePagePresented) {
-      PortfolioOnePageScreen(viewModel: viewModel)
     }
     .sheet(isPresented: isEditSheetPresented) {
       editSheetContent
@@ -361,21 +360,12 @@ struct PortfolioScreen: View {
     .sheet(isPresented: $isPaywallPresented) {
       PaywallView(billingManager: billingManager)
     }
-    .sheet(isPresented: $isEarningsCalendarPresented) {
-      EarningsCalendarScreen()
-    }
-    .sheet(isPresented: $isSectorGainsPresented) {
-      NavigationStack {
-        SectorGainsScreen()
+    .sheet(item: $sheet) { sheet in
+      switch sheet {
+      case .earnings: EarningsCalendarScreen()
+      case .sectorGains: NavigationStack { SectorGainsScreen() }
+      case .thesisWatch: NavigationStack { MarketNewsScreen() }
       }
-    }
-    .sheet(isPresented: $isThesisWatchPresented) {
-      NavigationStack {
-        MarketNewsScreen()
-      }
-    }
-    .navigationDestination(item: $pushNavigationRoute) { route in
-      StockDetailScreen(stockId: route.stockID, initialSymbol: route.symbol)
     }
     .toastOverlay($pushFallbackToast)
     .toastOverlay($refreshErrorToast)
@@ -393,7 +383,7 @@ struct PortfolioScreen: View {
       )
     }
     .onReceive(NotificationCenter.default.publisher(for: .openThesisWatchFromPushNotification)) { _ in
-      isThesisWatchPresented = true
+      sheet = .thesisWatch
     }
     .appSensoryFeedback(destructive: destructiveFeedbackTrigger)
   }
@@ -435,8 +425,15 @@ struct PortfolioScreen: View {
   @ViewBuilder
   private var mainContent: some View {
     if let loadErrorMessage {
-      PortfolioLoadErrorView(error: loadErrorMessage, onRetry: retryLoad)
-        .transition(.opacity)
+      // The tools need no holdings, so they stay in reach.
+      ScrollView {
+        VStack(spacing: 16) {
+          PortfolioLoadErrorView(error: loadErrorMessage, onRetry: retryLoad)
+          toolRows
+        }
+        .padding(16)
+      }
+      .transition(.opacity)
     } else if isShowingLoadingState {
       PortfolioSkeletonView()
         .transition(.opacity)
@@ -452,11 +449,6 @@ struct PortfolioScreen: View {
       // last-row `onAppear` sentinel in PortfolioPositionsSection relies on
       // this to fire once per page instead of once per body pass.
       LazyVStack(spacing: 16) {
-        VigilPageHeader(
-          watch: .wealth,
-          title: "Portfolio"
-        )
-
         PortfolioHeroCard(
           heroLabel: heroLabel,
           heroSubtitle: heroSubtitle,
@@ -477,7 +469,7 @@ struct PortfolioScreen: View {
           onSelectFilter: selectAssetFilter
         )
 
-        Picker("Sort", selection: $selectedHoldingsSort) {
+        Picker("Sort", selection: $options.holdingsSort) {
           ForEach(HoldingsSort.allCases) { sort in
             Text(sort.rawValue).tag(sort)
           }
@@ -499,83 +491,6 @@ struct PortfolioScreen: View {
           .accessibilityIdentifier("portfolio.sortLoading")
         }
 
-        // Revived from PortfolioSegment.earnings — teaser entry (list free, transcripts Pro)
-        Button {
-          isEarningsCalendarPresented = true
-        } label: {
-          HStack {
-            Image(systemName: "calendar")
-              .font(.title3)
-            VStack(alignment: .leading, spacing: 2) {
-              Text("Earnings Calendar")
-                .typography(.headline, weight: .semibold)
-              Text("Upcoming reports & transcripts")
-                .typography(.nano)
-                .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Image(systemName: "chevron.right")
-              .foregroundStyle(.secondary)
-          }
-          .padding()
-          .appCardSurface(cornerRadius: AppTheme.Radius.card)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("portfolio.earningsCalendarLink")
-
-        Button {
-          isThesisWatchPresented = true
-        } label: {
-          HStack {
-            Image(systemName: "newspaper.fill")
-              .font(.title3)
-            VStack(alignment: .leading, spacing: 2) {
-              Text("Thesis Watch")
-                .typography(.headline, weight: .semibold)
-              Text("News ranked by holdings, exposure & thesis")
-                .typography(.nano)
-                .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Image(systemName: "chevron.right")
-              .foregroundStyle(.secondary)
-          }
-          .padding()
-          .appCardSurface(cornerRadius: AppTheme.Radius.card)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("portfolio.thesisWatchLink")
-
-        Button {
-          if billingManager.isPro {
-            isSectorGainsPresented = true
-          } else {
-            PostHogSDK.shared.capture("paywall_viewed", properties: [
-              "source": "portfolio_sector_gains",
-            ])
-            isPaywallPresented = true
-          }
-        } label: {
-          HStack {
-            Image(systemName: "chart.bar.fill")
-              .font(.title3)
-            VStack(alignment: .leading, spacing: 2) {
-              Text("Sector Gains")
-                .typography(.headline, weight: .semibold)
-              Text("Unrealized P/L by sector")
-                .typography(.nano)
-                .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Image(systemName: "chevron.right")
-              .foregroundStyle(.secondary)
-          }
-          .padding()
-          .appCardSurface(cornerRadius: AppTheme.Radius.card)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("portfolio.sectorGainsLink")
-
         if let sentiment = viewModel.portfolioSentiment, sentiment.symbolsTotal > 0 {
           PortfolioSentimentCard(response: sentiment)
             .accessibilityIdentifier("portfolio.sentimentCard")
@@ -594,6 +509,8 @@ struct PortfolioScreen: View {
           onPresentTargetAlert: presentTargetAlert,
           onLoadMore: loadMoreIfAvailable
         )
+
+        toolRows
       }
       .padding(.horizontal, 16)
       .padding(.vertical, 12)
@@ -602,6 +519,24 @@ struct PortfolioScreen: View {
       }
     }
     .vigilScreenBackground()
+  }
+
+  private var toolRows: some View {
+    HubRowsCard(rows: WealthHubModel.rows, userIsPro: billingManager.isPro, onTap: open)
+  }
+
+  private func open(_ row: HubRow) {
+    switch row.tap(userIsPro: billingManager.isPro) {
+    case .paywall:
+      PostHogSDK.shared.capture("paywall_viewed", properties: [
+        "source": row.id == "sectorGains" ? "portfolio_sector_gains" : "portfolio_rebalancing_rules",
+      ])
+      isPaywallPresented = true
+    case let .perform(.push(destination)):
+      navigation.path.append(destination)
+    case let .perform(.present(sheet)):
+      self.sheet = sheet
+    }
   }
 
   private var addPositionSheetContent: some View {
@@ -653,11 +588,6 @@ struct PortfolioScreen: View {
       }
       .accessibilityIdentifier("portfolio.importFromBroker")
 
-      Button {
-        isOnePagePresented = true
-      } label: {
-        Label("One-page view", systemImage: "list.bullet.rectangle")
-      }
     } label: {
       Image(systemName: "plus")
     }
@@ -804,13 +734,13 @@ struct PortfolioScreen: View {
 
   private func selectTimeRange(_ range: TimeRange) {
     withAnimation(AppMotion.state) {
-      selectedTimeRange = range
+      options.timeRange = range
     }
   }
 
   private func selectAssetFilter(_ filter: AssetFilter) {
     withAnimation(AppMotion.state) {
-      selectedAssetFilter = filter
+      options.assetFilter = filter
     }
   }
 
@@ -846,7 +776,7 @@ struct PortfolioScreen: View {
   private func consumePendingThesisWatchOpenIfNeeded() {
     guard pendingThesisWatchOpen else { return }
     pendingThesisWatchOpen = false
-    isThesisWatchPresented = true
+    sheet = .thesisWatch
   }
 
   private func openStockFromPushNotification(symbol: String) {
@@ -858,12 +788,13 @@ struct PortfolioScreen: View {
 
     guard let stock = scopedStocks.first(where: { $0.symbol.uppercased() == normalizedSymbol }) else {
       Self.pushLogger.warning("push.analytics routed_failure destination=stock_detail reason=symbol_not_found symbol=\(normalizedSymbol, privacy: .public)")
+      navigation.show(.portfolio)
       showPushFallbackMessage("No holding found for \(normalizedSymbol). Open Portfolio to review positions.")
       return
     }
 
     Self.pushLogger.info("push.analytics routed_success destination=stock_detail symbol=\(stock.symbol, privacy: .public) stock_id=\(stock.id, privacy: .public)")
-    pushNavigationRoute = PushNavigationRoute(stockID: stock.id, symbol: stock.symbol)
+    navigation.open(PortfolioStockRoute(stockID: stock.id, symbol: stock.symbol))
   }
 
   private func showPushFallbackMessage(_ message: String) {

@@ -48,7 +48,7 @@ struct TaxDashboardScreen: View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 16) {
         VigilPageHeader(
-          watch: .spending,
+          watch: .plan,
           title: "Tax strategy"
         )
 

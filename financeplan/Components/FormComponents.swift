@@ -291,18 +291,8 @@ struct FormActionBar: View {
 
         // The number pad has no key that closes it.
         if isKeyboardShown {
-          Button(action: hideKeyboard) {
-            Image(systemName: "keyboard.chevron.compact.down")
-              .font(.title3)
-              .foregroundStyle(AppTheme.Colors.tint)
-              // An icon: at the largest sizes the width goes to the label.
-              .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-              .frame(minWidth: 44, minHeight: 44)
-              .contentShape(.rect)
-          }
-          .buttonStyle(PressableStyle())
-          .accessibilityLabel(Text("Hide keyboard"))
-          .accessibilityIdentifier("form.hideKeyboardButton")
+          HideKeyboardButton()
+            .buttonStyle(PressableStyle())
         }
 
         Spacer()
@@ -338,13 +328,7 @@ struct FormActionBar: View {
       }
       .padding(.horizontal, 20)
       .padding(.vertical, 14)
-      // Only the background runs to the screen's edge. On the row itself, iOS 27
-      // moves the button too: behind the keyboard, or onto the home indicator.
-      .background {
-        Color.clear
-          .appGlassEffect(.rect(cornerRadius: .zero))
-          .ignoresSafeArea(.container, edges: .bottom)
-      }
+      .appBottomBarGlass()
     }
     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
       isKeyboardShown = true
@@ -352,10 +336,6 @@ struct FormActionBar: View {
     .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
       isKeyboardShown = false
     }
-  }
-
-  private func hideKeyboard() {
-    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
   }
 }
 

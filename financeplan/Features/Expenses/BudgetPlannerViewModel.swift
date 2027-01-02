@@ -114,6 +114,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
       isSuggestionsLoading = true
       suggestionsUnavailable = false
       errorMessage = nil
+      let monthBeforeLoad = selectedMonthStart
 
       do {
           let partner = try? await expensesService.getHouseholdPartner()
@@ -124,7 +125,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
           let writes = budgetWrites
           async let snapshotsTask = expensesService.getSnapshots(year: nil, month: nil)
           async let itemsTask = expensesService.getAllPlanItems()
-          async let expensesResultTask = expensesService.getExpenses(from: nil, to: nil)
+          async let expensesTask = expensesService.getAllExpenses(from: nil, to: nil)
           async let categoriesTask = expensesService.getCategories()
           async let monthlyReportsTask = expensesService.getMonthlyExpenseReports(from: nil, to: nil)
           async let yearlyReportsTask = expensesService.getYearlyExpenseReports(from: nil, to: nil)
@@ -132,20 +133,18 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
           let (
             fetchedSnapshots,
             fetchedItems,
-            expensesResult,
+            fetchedExpenses,
             fetchedCategories,
             fetchedMonthlyReports,
             fetchedYearlyReports
           ) = try await (
             snapshotsTask,
             itemsTask,
-            expensesResultTask,
+            expensesTask,
             categoriesTask,
             monthlyReportsTask,
             yearlyReportsTask
           )
-
-          let (fetchedExpenses, _) = expensesResult
 
           self.categories = fetchedCategories
           do {
@@ -183,12 +182,14 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
           // A new calendar month lands the planner on that month (the server
           // rolls the plan forward when snapshots are listed). Only on the
           // first load or an actual month change, so a month the user picked
-          // by hand survives every other reload.
+          // by hand survives every other reload, and this one if they picked it
+          // while it ran.
           let currentMonth = self.calendar.startOfMonth(for: self.now())
           let monthChanged = self.lastObservedMonthStart.map {
             !self.calendar.isDate($0, equalTo: currentMonth, toGranularity: .month)
           } ?? true
           if monthChanged,
+             self.selectedMonthStart == monthBeforeLoad,
              availableMonths.contains(where: { self.calendar.isDate($0, equalTo: currentMonth, toGranularity: .month) }) {
               self.selectedMonthStart = currentMonth
           }
@@ -300,6 +301,11 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
     )
   }
 
+  /// The months either side of the selected one. `availableMonths` is newest
+  /// first, so a step by index went the wrong way.
+  var earlierMonth: Date? { availableMonths.filter { $0 < selectedMonthStart }.max() }
+  var laterMonth: Date? { availableMonths.filter { $0 > selectedMonthStart }.min() }
+
   var availableYears: [Int] {
     Array(
       Set(
@@ -380,11 +386,6 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
   func currencyCode(for activity: BudgetActivity) -> String? {
     let budget = snapshot(for: activity.occurredOn) ?? monthlySnapshots.last
     return MoneyFormatter.resolvedCode(budget?.currencyCode) ?? budgetCurrencyCode
-  }
-
-  /// The command deck lists the month on screen, not every expense ever.
-  var commandDeckActivities: [BudgetActivity] {
-    selectedMonthActivities
   }
 
   var selectedMonthActivities: [BudgetActivity] {
@@ -501,8 +502,23 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
     selectedMonthRemainingToAllocate
   }
 
+  /// Counts the user's share of shared amounts, as Today and Reports do.
+  var selectedMonthStanding: BudgetStanding {
+    BudgetStanding(
+      budget: selectedMonthSnapshot?.netSalary ?? 0,
+      planned: selectedMonthMyPlannedTotal,
+      spent: selectedMonthMyActualTotal
+    )
+  }
+
+  /// The partner's part of the month's spending, nil when there is none to pay.
+  var selectedMonthPartnerPart: Double? {
+    let part = selectedMonthPartnerActualTotal
+    return part > 0 ? part : nil
+  }
+
   var selectedMonthLeftAfterSpending: Double {
-    (selectedMonthSnapshot?.netSalary ?? 0) - selectedMonthActualTotal
+    selectedMonthStanding.left
   }
 
   var selectedMonthDisplayTitle: String {
@@ -952,20 +968,6 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
     return snapshot.items.filter { $0.pillar == pillar }
   }
 
-  func actualAmount(for item: BudgetPlanItem, monthStart: Date? = nil) -> Double {
-    let month = monthStart ?? selectedMonthStart
-    return activitiesForMonth(month)
-      .filter { activity in
-        if let linkedPlanItemID = activity.linkedPlanItemID {
-          return linkedPlanItemID == item.id
-        }
-
-        return activity.pillar == item.pillar
-          && activity.title.normalizedBudgetKey == item.title.normalizedBudgetKey
-      }
-      .reduce(0) { $0 + $1.amount }
-  }
-
   func actualTotal(for pillar: BudgetPillar, monthStart: Date) -> Double {
     activitiesForMonth(monthStart)
       .filter { $0.pillar == pillar }
@@ -1220,48 +1222,11 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
   }
 
   private func mapPlanItemResponse(_ item: BudgetPlanItemResponse, categoryName: String?) -> BudgetPlanItem? {
-    guard let itemID = UUID(uuidString: item.id) else { return nil }
-    return BudgetPlanItem(
-      id: itemID,
-      title: item.title,
-      plannedAmount: item.plannedAmount,
-      pillar: item.pillar,
-      categoryId: item.categoryId,
-      categoryName: categoryName,
-      splitMode: item.splitMode,
-      userSharePercent: item.userSharePercent,
-      targetType: item.targetType,
-      incomePercentage: item.incomePercentage,
-      thresholdOverride: item.thresholdOverride,
-      allocationKind: item.allocationKind,
-      reallocationEligible: item.reallocationEligible,
-      destinationFinancialGoalId: item.destinationFinancialGoalId,
-      destinationPortfolioListId: item.destinationPortfolioListId
-    )
+    BudgetPlanItem(item, categoryName: categoryName)
   }
 
   private func mapExpenseResponse(_ expense: ExpenseResponse) -> BudgetActivity? {
-    guard let expenseID = UUID(uuidString: expense.id),
-          let occurredOn = parseDayString(expense.occurredOn) else {
-      return nil
-    }
-
-    return BudgetActivity(
-      id: expenseID,
-      title: expense.title,
-      amount: expense.amount,
-      pillar: expense.pillar,
-      occurredOn: occurredOn,
-      linkedPlanItemID: expense.linkedPlanItemId.flatMap(UUID.init(uuidString:)),
-      categoryId: expense.categoryId,
-      splitMode: expense.splitMode,
-      userSharePercent: expense.userSharePercent,
-      foreignAmount: expense.foreignAmount,
-      foreignCurrency: expense.foreignCurrency,
-      exchangeRate: expense.exchangeRate,
-      notes: expense.notes,
-      receiptMetadata: expense.receiptMetadata
-    )
+    BudgetActivity(expense, calendar: calendar)
   }
 
   private func upsertSnapshot(_ snapshot: MonthlyBudgetSnapshot) {
@@ -1282,14 +1247,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
   }
 
   private func parseDayString(_ value: String) -> Date? {
-    let segments = value.split(separator: "-")
-    guard segments.count == 3,
-          let year = Int(segments[0]),
-          let month = Int(segments[1]),
-          let day = Int(segments[2]) else {
-      return nil
-    }
-    return calendar.date(from: DateComponents(year: year, month: month, day: day))
+    BudgetDay.date(value, calendar: calendar)
   }
 
   private func dayString(from date: Date) -> String {
@@ -1306,12 +1264,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
   }
 
   private func myPortion(of amount: Double, splitMode: ExpenseSplitMode, userSharePercent: Double) -> Double {
-    switch splitMode {
-    case .personal:
-      return amount
-    case .shared:
-      return amount * (userSharePercent / 100)
-    }
+    splitMode.myPart(of: amount, percent: userSharePercent)
   }
 
   private func partnerPortion(of amount: Double, splitMode: ExpenseSplitMode, userSharePercent: Double) -> Double {
@@ -1319,12 +1272,7 @@ final class BudgetPlannerViewModel: BudgetPlannerStoreProtocol, ActivityTimeline
   }
 
   private static func myPortion(of amount: Double, splitMode: ExpenseSplitMode, userSharePercent: Double) -> Double {
-    switch splitMode {
-    case .personal:
-      return amount
-    case .shared:
-      return amount * (userSharePercent / 100)
-    }
+    splitMode.myPart(of: amount, percent: userSharePercent)
   }
 
   private static func partnerPortion(of amount: Double, splitMode: ExpenseSplitMode, userSharePercent: Double) -> Double {
@@ -1488,7 +1436,7 @@ private extension Calendar {
   }
 }
 
-private extension String {
+extension String {
   var normalizedBudgetKey: String {
     String(self).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
   }

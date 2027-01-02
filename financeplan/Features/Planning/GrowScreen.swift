@@ -17,7 +17,7 @@ struct GrowScreen: View {
     ScrollView {
       VStack(alignment: .leading, spacing: AppTheme.Spacing.lg) {
         VigilPageHeader(
-          watch: .wealthPlan,
+          watch: .plan,
           title: "Grow",
           subtitle: "What a plan becomes, under assumptions you can change."
         )
@@ -35,6 +35,7 @@ struct GrowScreen: View {
     .vigilScreenBackground()
     .vigilNavigationTitle("Grow")
     .vigilInlineNavigationBar()
+    .hideKeyboardButton()
     .task { await model.loadPrefill() }
   }
 

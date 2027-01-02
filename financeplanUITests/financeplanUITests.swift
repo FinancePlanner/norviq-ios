@@ -162,8 +162,7 @@ final class FinanceplanUITests: XCTestCase {
     XCTAssertTrue(spendingSegment.waitForExistence(timeout: 10))
     spendingSegment.tap()
 
-    // Verify "Household Spending" or some charts exist
-    XCTAssertTrue(app.staticTexts["Household Spending"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.otherElements["reports.spendingChart"].waitForExistence(timeout: 10))
   }
 
   @MainActor

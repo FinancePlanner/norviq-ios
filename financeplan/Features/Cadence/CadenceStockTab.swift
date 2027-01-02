@@ -494,6 +494,9 @@ struct CadenceStockTimeframePicker: View {
             selection == tf ? AnyShapeStyle(AppTheme.Colors.tint) : AnyShapeStyle(Color.secondary.opacity(0.12)),
             in: Capsule()
           )
+          // Drawn smaller than it can be tapped.
+          .frame(minHeight: 44)
+          .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selection == tf ? .isSelected : [])

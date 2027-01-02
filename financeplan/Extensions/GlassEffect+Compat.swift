@@ -187,6 +187,17 @@ extension View {
   ) -> some View {
     modifier(GlassEffectModifier(shape: shape, tint: tint, interactive: interactive))
   }
+
+  /// Glass behind a bottom action bar, down to the screen's edge. Only the
+  /// background ignores the safe area: on the row itself, iOS 27 moves the
+  /// buttons too, behind the keyboard or onto the home indicator.
+  func appBottomBarGlass() -> some View {
+    background {
+      Color.clear
+        .appGlassEffect(.rect(cornerRadius: .zero))
+        .ignoresSafeArea(.container, edges: .bottom)
+    }
+  }
 }
 
 // MARK: - Glass container and morphing IDs

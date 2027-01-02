@@ -1,6 +1,346 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ of plan" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ do plano"
+          }
+        }
+      }
+    },
+    "%@ not in plan" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ fora do plano"
+          }
+        }
+      }
+    },
+    "No budget set for %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sem orçamento definido para %@"
+          }
+        }
+      }
+    },
+    "Budget use" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uso do orçamento"
+          }
+        }
+      }
+    },
+    "Planned and spent" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Planeado e gasto"
+          }
+        }
+      }
+    },
+    "Where it went" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para onde foi"
+          }
+        }
+      }
+    },
+    "%@ left in plan" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ por gastar no plano"
+          }
+        }
+      }
+    },
+    "Tap a bar for its plan" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toque numa barra para ver o plano"
+          }
+        }
+      }
+    },
+    "Shared with %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partilhado com %@"
+          }
+        }
+      }
+    },
+    "your part %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "a sua parte %@"
+          }
+        }
+      }
+    },
+    "your partner" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "o seu parceiro"
+          }
+        }
+      }
+    },
+    "not in plan" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "fora do plano"
+          }
+        }
+      }
+    },
+    "1 entry" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 registo"
+          }
+        }
+      }
+    },
+    "%lld entries" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld registos"
+          }
+        }
+      }
+    },
+    "No spending yet" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ainda sem despesas"
+          }
+        }
+      }
+    },
+    "Net Worth" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Património"
+          }
+        }
+      }
+    },
+    "Performance" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desempenho"
+          }
+        }
+      }
+    },
+    "Household Split" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Divisão de despesas"
+          }
+        }
+      }
+    },
+    "Cash Flow" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fluxo de caixa"
+          }
+        }
+      }
+    },
+    "%@ over plan" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ acima do plano"
+          }
+        }
+      }
+    },
+    "Within plan" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dentro do plano"
+          }
+        }
+      }
+    },
+    "Slightly over plan" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ligeiramente acima do plano"
+          }
+        }
+      }
+    },
+    "Over plan" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acima do plano"
+          }
+        }
+      }
+    },
+    "Not in plan" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fora do plano"
+          }
+        }
+      }
+    },
+    "spent" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "gastos"
+          }
+        }
+      }
+    },
+    "No planned items to compare with yet." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ainda não há itens planeados para comparar."
+          }
+        }
+      }
+    },
+    "No budget set for this month." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sem orçamento definido para este mês."
+          }
+        }
+      }
+    },
+    "%lld%% of plan" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld%% do plano"
+          }
+        }
+      }
+    },
+    "Left in plan" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restante no plano"
+          }
+        }
+      }
+    },
+    "%@, planned" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, planeado"
+          }
+        }
+      }
+    },
+    "%@, spent" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, gasto"
+          }
+        }
+      }
+    },
+    "Plan used" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plano utilizado"
+          }
+        }
+      }
+    },
+    "%@ over the plan for %@." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ acima do plano em %2$@."
+          }
+        }
+      }
+    },
+    "Budget Tracking" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acompanhamento do orçamento"
+          }
+        }
+      }
+    },
     "%lld of %lld picked" : {
       "localizations" : {
         "en" : {
@@ -61,6 +401,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Escolha duas ou três empresas."
+          }
+        }
+      }
+    },
+    "Within plan in %lld of %lld months" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dentro do plano em %1$lld de %2$lld meses"
+          }
+        }
+      }
+    },
+    "Within plan in %lld of 1 month" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dentro do plano em %lld de 1 mês"
           }
         }
       }
@@ -1260,16 +1620,6 @@
         }
       }
     },
-    "Calculators and planners for your money, in one place." : {
-      "localizations" : {
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Calculadoras e planeadores financeiros, num só lugar."
-          }
-        }
-      }
-    },
     "Check each row against your CSV. Only ticked rows are saved." : {
       "localizations" : {
         "pt-PT" : {
@@ -1630,6 +1980,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dia a dia e despesas essenciais recorrentes."
+          }
+        }
+      }
+    },
+    "Daily news sentiment history" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Histórico diário do sentimento das notícias"
           }
         }
       }
@@ -2086,6 +2446,16 @@
         }
       }
     },
+    "No headlines measured" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sem notícias medidas"
+          }
+        }
+      }
+    },
     "None of those photos could be read." : {
       "localizations" : {
         "en" : {
@@ -2412,6 +2782,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Selecionados: %1$lld de %2$lld artigos · %3$@"
+          }
+        }
+      }
+    },
+    "Sentiment describes the tone of news headlines, not whether they are right. Not investment advice." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O sentimento descreve o tom das notícias, não se estão certas. Não é aconselhamento de investimento."
+          }
+        }
+      }
+    },
+    "Sentiment reflects the tone of news headlines, not whether they are right. Not investment advice." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O sentimento reflete o tom das notícias, não se estão certas. Não é aconselhamento de investimento."
           }
         }
       }
@@ -3474,6 +3864,128 @@
         }
       }
     },
+    "%lld holdings in the %@ zone: %@" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld holding in the %2$@ zone: %3$@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld holdings in the %2$@ zone: %3$@"
+                }
+              }
+            }
+          }
+        },
+        "pt-PT" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld posição na zona %2$@: %3$@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%1$lld posições na zona %2$@: %3$@"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld in %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld in %2$@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld em %2$@"
+          }
+        }
+      }
+    },
+    "Also %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Also %@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Também %@"
+          }
+        }
+      }
+    },
+    "Indices" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Índices"
+          }
+        }
+      }
+    },
+    "Markets are warming up" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os mercados estão a preparar-se"
+          }
+        }
+      }
+    },
+    "Market data is temporarily unavailable. Pull to refresh." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os dados do mercado estão temporariamente indisponíveis. Puxe para atualizar."
+          }
+        }
+      }
+    },
+    "Loading markets…" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A carregar os mercados…"
+          }
+        }
+      }
+    },
+    "Market news" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notícias do mercado"
+          }
+        }
+      }
+    },
     "Excludes %lld unpriced holdings" : {
       "localizations" : {
         "en" : {
@@ -3654,50 +4166,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nova"
-          }
-        }
-      }
-    },
-    "How far has my portfolio drifted?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quanto se desviou a minha carteira?"
-          }
-        }
-      }
-    },
-    "How many shares does my target position take?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quantas ações exige a minha posição-alvo?"
-          }
-        }
-      }
-    },
-    "How much do I need to retire?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "De quanto preciso para me reformar?"
-          }
-        }
-      }
-    },
-    "How much will I have in X years?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quanto vou ter daqui a X anos?"
           }
         }
       }
@@ -5320,16 +5788,6 @@
         }
       }
     },
-    "Tools" : {
-      "localizations" : {
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ferramentas"
-          }
-        }
-      }
-    },
     "Total G/L" : {
       "localizations" : {
         "pt-PT" : {
@@ -5420,17 +5878,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ver todas as conquistas"
-          }
-        }
-      }
-    },
-    "What would a different portfolio look like?" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Como seria uma carteira diferente?"
           }
         }
       }
@@ -6434,9 +6881,6 @@
         }
       }
     },
-    "%lld notable posts" : {
-
-    },
     "%lld of %lld" : {
       "comment" : "A counter that shows the current index of a statement in the onboarding flow. The first argument is the current index, starting from 1. The second argument is the total number of statements.",
       "isCommentAutoGenerated" : true,
@@ -6509,24 +6953,6 @@
         }
       }
     },
-    "%lld position%@ ready" : {
-      "comment" : "A label displaying the number of valid position entries. The argument is the count of valid entries.",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$lld position%2$@ ready"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld posição anterior %@ pronto"
-          }
-        }
-      }
-    },
     "%lld positions" : {
       "comment" : "A label displaying the number of positions that have performed well.",
       "isCommentAutoGenerated" : true,
@@ -6594,6 +7020,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld posições encontradas"
+          }
+        }
+      }
+    },
+    "%lld positions ready" : {
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld position ready"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld positions ready"
+                }
+              }
+            }
+          }
+        },
+        "pt-PT" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld posição pronta"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld posições prontas"
+                }
+              }
+            }
           }
         }
       }
@@ -8980,9 +9446,6 @@
           }
         }
       }
-    },
-    "Automation" : {
-
     },
     "Available for %lld" : {
       "comment" : "A label that indicates the tax year for which the tax loss carryforward is valid. The argument is the year in which the tax loss carryforward is valid.",
@@ -11479,9 +11942,6 @@
       "comment" : "A toggle that enables or disables daily meaningful tips.",
       "isCommentAutoGenerated" : true
     },
-    "Daily retail sentiment history" : {
-
-    },
     "Dark" : {
       "localizations" : {
         "en" : {
@@ -11817,6 +12277,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Apagar memorando"
+          }
+        }
+      }
+    },
+    "Delete planned item" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete planned item"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apagar item planeado"
           }
         }
       }
@@ -12272,7 +12748,15 @@
     },
     "Earnings Calendar" : {
       "comment" : "A button that opens a calendar of upcoming earnings reports and transcripts.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calendário de resultados"
+          }
+        }
+      }
     },
     "Earnings for %@" : {
       "comment" : "A section that shows earnings for a specific date. The argument is the date.",
@@ -14847,7 +15331,15 @@
     },
     "Import spreadsheet" : {
       "comment" : "A button that imports a spreadsheet.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importar folha de cálculo"
+          }
+        }
+      }
     },
     "Import Watchlist CSV" : {
 
@@ -15805,10 +16297,6 @@
       "comment" : "A placeholder text that appears when loading inflation data.",
       "isCommentAutoGenerated" : true
     },
-    "Loading markets…" : {
-      "comment" : "A placeholder text that appears when the app is loading market data.",
-      "isCommentAutoGenerated" : true
-    },
     "Loading policy watch…" : {
 
     },
@@ -15937,7 +16425,7 @@
         "pt-PT" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Registo"
+            "value" : "Registar"
           }
         }
       }
@@ -16131,7 +16619,14 @@
       "isCommentAutoGenerated" : true
     },
     "Manage portfolios" : {
-
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gerir portefólios"
+          }
+        }
+      }
     },
     "Manage Subscription" : {
       "localizations" : {
@@ -16276,10 +16771,6 @@
         }
       }
     },
-    "Market news" : {
-      "comment" : "A label displayed above a list of market news.",
-      "isCommentAutoGenerated" : true
-    },
     "Market snapshot" : {
       "comment" : "A title for a card that shows the current market value of a stock.",
       "isCommentAutoGenerated" : true,
@@ -16313,10 +16804,6 @@
           }
         }
       }
-    },
-    "Markets are warming up" : {
-      "comment" : "A title for a view that shows when the market is loading.",
-      "isCommentAutoGenerated" : true
     },
     "Match groups" : {
       "comment" : "A label for the picker that lets the user select whether a smart screen's conditions must all be true or at least one must be true.",
@@ -16772,6 +17259,16 @@
         }
       }
     },
+    "More options" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mais opções"
+          }
+        }
+      }
+    },
     "More reporting periods are needed to calculate growth." : {
       "comment" : "A description of the reason why growth data is unavailable.",
       "isCommentAutoGenerated" : true
@@ -16820,7 +17317,14 @@
       }
     },
     "Moves next month's spending targets into the Investments budget; no money is transferred" : {
-
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passa metas de gastos do próximo mês para o orçamento de investimentos; não é transferido dinheiro"
+          }
+        }
+      }
     },
     "Must be above zero." : {
       "localizations" : {
@@ -17195,6 +17699,32 @@
     "News ranked by holdings, exposure & thesis" : {
 
     },
+    "News sentiment" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sentimento das notícias"
+          }
+        }
+      }
+    },
+    "News sentiment %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "News sentiment %1$@, %2$@"
+          }
+        },
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sentimento das notícias %1$@, %2$@"
+          }
+        }
+      }
+    },
     "News ticker" : {
 
     },
@@ -17233,7 +17763,15 @@
     },
     "Next month" : {
       "comment" : "A button that selects the next month.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mês seguinte"
+          }
+        }
+      }
     },
     "Next-month adjustments" : {
 
@@ -17509,7 +18047,15 @@
     },
     "No financed purchases are being tracked." : {
       "comment" : "A message displayed when the user has no financing commitments.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não há compras financiadas em acompanhamento."
+          }
+        }
+      }
     },
     "No financial goals" : {
 
@@ -17837,10 +18383,6 @@
       "comment" : "A message displayed when the user has not yet generated any tax reports.",
       "isCommentAutoGenerated" : true
     },
-    "No retail chatter measured" : {
-      "comment" : "A label for a sentiment that has not been measured.",
-      "isCommentAutoGenerated" : true
-    },
     "No rows" : {
 
     },
@@ -17895,7 +18437,15 @@
     },
     "No spending logged this month." : {
       "comment" : "A message displayed when a user has not logged any spending.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sem gastos registados este mês."
+          }
+        }
+      }
     },
     "No spending recorded" : {
       "comment" : "A label that describes a view that shows when a user has not recorded any spending.",
@@ -18530,7 +19080,14 @@
 
     },
     "One-page view" : {
-
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vista numa página"
+          }
+        }
+      }
     },
     "Only friends see these. Amounts of money are never shared, only percentages." : {
 
@@ -19000,7 +19557,25 @@
     },
     "Payment %lld" : {
       "comment" : "A label that indicates the installment number of a financing commitment. The argument is the installment number.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pagamento %lld"
+          }
+        }
+      }
+    },
+    "Payment received. Your tax pack will appear shortly." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pagamento recebido. O seu pacote fiscal aparecerá em breve."
+          }
+        }
+      }
     },
     "PDF" : {
       "comment" : "A label for a PDF format.",
@@ -19251,7 +19826,15 @@
     },
     "Plan a purchase" : {
       "comment" : "A button that opens a screen for planning a purchase.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Planear uma compra"
+          }
+        }
+      }
     },
     "Plan a terminal position" : {
       "localizations" : {
@@ -19439,9 +20022,6 @@
           }
         }
       }
-    },
-    "Planning" : {
-
     },
     "Planning assumptions" : {
 
@@ -19801,7 +20381,15 @@
     },
     "Previous month" : {
       "comment" : "A label for a button that selects the previous month.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mês anterior"
+          }
+        }
+      }
     },
     "Price" : {
       "comment" : "A label displayed in the \"Quantity & Price\" row.",
@@ -20958,7 +21546,14 @@
 
     },
     "Rebalancing rules" : {
-
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Regras de reequilíbrio"
+          }
+        }
+      }
     },
     "Rebalancing Rules" : {
 
@@ -21287,7 +21882,15 @@
     },
     "Remaining" : {
       "comment" : "A label describing the remaining amount of a budget.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restante"
+          }
+        }
+      }
     },
     "REMAINING" : {
       "comment" : "A label displayed under the amount remaining in a budget.",
@@ -21786,26 +22389,6 @@
     },
     "Resume following" : {
 
-    },
-    "Retail chatter" : {
-      "comment" : "A label for the sentiment of retail investors.",
-      "isCommentAutoGenerated" : true
-    },
-    "Retail sentiment" : {
-      "comment" : "A title for the page that shows the sentiment of retail investors.",
-      "isCommentAutoGenerated" : true
-    },
-    "Retail sentiment %@, %@" : {
-      "comment" : "A label that describes the sentiment and the post text.",
-      "isCommentAutoGenerated" : true,
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Retail sentiment %1$@, %2$@"
-          }
-        }
-      }
     },
     "Retire" : {
 
@@ -22611,7 +23194,15 @@
     },
     "Sector Gains" : {
       "comment" : "A label displayed above the sector gains view.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ganhos por setor"
+          }
+        }
+      }
     },
     "Sector Weighting" : {
       "comment" : "A section of the user's portfolio allocation.",
@@ -22984,14 +23575,6 @@
       "comment" : "A message that is displayed when sentiment data is not available.",
       "isCommentAutoGenerated" : true
     },
-    "Sentiment describes what retail investors are posting, not whether they are right. Not investment advice." : {
-      "comment" : "A disclaimer for the sentiment section of the app.",
-      "isCommentAutoGenerated" : true
-    },
-    "Sentiment reflects what retail investors are posting, not whether they are right. Not investment advice." : {
-      "comment" : "A disclaimer for the sentiment section.",
-      "isCommentAutoGenerated" : true
-    },
     "Series" : {
       "comment" : "Legend for the total column in the household split comparison chart.",
       "isCommentAutoGenerated" : true,
@@ -23256,7 +23839,15 @@
     },
     "Share chart" : {
       "comment" : "A button that shares a chart.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partilhar gráfico"
+          }
+        }
+      }
     },
     "Share Chart" : {
       "comment" : "A button that allows the user to share a chart.",
@@ -23962,7 +24553,15 @@
     },
     "Smart screens" : {
       "comment" : "A label for the smart screens menu item.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtros inteligentes"
+          }
+        }
+      }
     },
     "Smart Screens" : {
 
@@ -25738,7 +26337,15 @@
     },
     "Thesis Watch" : {
       "comment" : "The title of the screen.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vigia da tese"
+          }
+        }
+      }
     },
     "They won't be able to find you, message you or see your progress. They aren't told you blocked them." : {
 
@@ -27210,6 +27817,16 @@
         }
       }
     },
+    "Value over time" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valor ao longo do tempo"
+          }
+        }
+      }
+    },
     "Value wanted" : {
       "localizations" : {
         "en" : {
@@ -27359,7 +27976,15 @@
     },
     "View reallocation plan" : {
       "comment" : "A button that opens a view that shows the user's spending plan for the next month.",
-      "isCommentAutoGenerated" : true
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver plano de redistribuição"
+          }
+        }
+      }
     },
     "Vol %@" : {
       "comment" : "A volume label showing the volume of trades for a given stock. The argument is the volume of trades.",
@@ -29485,22 +30110,6 @@
         }
       }
     },
-    "Rules · %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rules · %@"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Regras · %@"
-          }
-        }
-      }
-    },
     "About" : {
       "localizations" : {
         "en" : {
@@ -29561,22 +30170,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Previsão"
-          }
-        }
-      }
-    },
-    "Smart screen" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Smart screen"
-          }
-        },
-        "pt-PT" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Filtro inteligente"
           }
         }
       }
@@ -30201,6 +30794,256 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "subiu %@"
+          }
+        }
+      }
+    },
+    "Left this month" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restante este mês"
+          }
+        }
+      }
+    },
+    "Left at the end of %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restante no fim de %@"
+          }
+        }
+      }
+    },
+    "Left in %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restante em %@"
+          }
+        }
+      }
+    },
+    "Spent this month" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gasto este mês"
+          }
+        }
+      }
+    },
+    "Spent in %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gasto em %@"
+          }
+        }
+      }
+    },
+    "Set budget" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Definir orçamento"
+          }
+        }
+      }
+    },
+    "Set a budget to see what is left each day." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Defina um orçamento para ver quanto resta por dia."
+          }
+        }
+      }
+    },
+    "%@ of %@ spent" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ de %2$@ gasto"
+          }
+        }
+      }
+    },
+    "day %lld of %lld" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "dia %1$lld de %2$lld"
+          }
+        }
+      }
+    },
+    "month ended" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "mês terminado"
+          }
+        }
+      }
+    },
+    "%@ a day for the %lld days left" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ por dia nos %2$lld dias que faltam"
+          }
+        }
+      }
+    },
+    "Your share only. %@ pays %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Só a sua parte. %1$@ paga %2$@"
+          }
+        }
+      }
+    },
+    "Your partner" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O seu parceiro"
+          }
+        }
+      }
+    },
+    "No spending matches." : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nenhum gasto corresponde."
+          }
+        }
+      }
+    },
+    "Search spending" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Procurar gastos"
+          }
+        }
+      }
+    },
+    "Clear search" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limpar pesquisa"
+          }
+        }
+      }
+    },
+    "All" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todos"
+          }
+        }
+      }
+    },
+    "Shared, your part %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partilhado, a sua parte %@"
+          }
+        }
+      }
+    },
+    "Shared, your part" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partilhado, a sua parte"
+          }
+        }
+      }
+    },
+    "No planned items yet" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ainda sem itens planeados"
+          }
+        }
+      }
+    },
+    "Log %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registar %@"
+          }
+        }
+      }
+    },
+    "Commitments" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compromissos"
+          }
+        }
+      }
+    },
+    "Paid" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pago"
+          }
+        }
+      }
+    },
+    "Due %@" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vence a %@"
+          }
+        }
+      }
+    },
+    "Alert settings" : {
+      "localizations" : {
+        "pt-PT" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Definições de alertas"
           }
         }
       }

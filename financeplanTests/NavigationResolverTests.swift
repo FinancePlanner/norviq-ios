@@ -27,15 +27,16 @@ final class NavigationResolverTests: XCTestCase {
   }
 
   func testWealthRoots() {
-    let expected = NavigationTarget(tab: .wealth, path: [])
+    let expected = NavigationTarget(tab: .wealth, path: [], segment: .portfolio)
     XCTAssertEqual(target(.stock(symbol: "AAPL")), expected)
     XCTAssertEqual(target(.portfolio(automation: nil)), expected)
     XCTAssertEqual(target(.portfolio(automation: "rebalance")), expected)
     XCTAssertEqual(target(.thesisWatch), expected)
+    XCTAssertEqual(target(.rebalancing(portfolioID: "P1")), expected)
   }
 
   func testCryptoPushesUnderWealth() {
-    XCTAssertEqual(target(.crypto), NavigationTarget(tab: .wealth, path: [.crypto]))
+    XCTAssertEqual(target(.crypto), NavigationTarget(tab: .wealth, path: [.crypto], segment: .portfolio))
   }
 
   func testBudgetIsMoney() {
@@ -50,8 +51,12 @@ final class NavigationResolverTests: XCTestCase {
     XCTAssertEqual(target(.marketBrief), NavigationTarget(tab: .today, path: []))
   }
 
-  func testMarketMoodIsMarketsUnderMore() {
-    XCTAssertEqual(target(.marketMood), NavigationTarget(tab: .more, path: [.markets]))
+  func testMarketMoodIsWealthsMarketsSegment() {
+    XCTAssertEqual(target(.marketMood), NavigationTarget(tab: .wealth, path: [], segment: .markets))
+  }
+
+  func testCadenceIsWealthsCadenceSegment() {
+    XCTAssertEqual(target(.cadence), NavigationTarget(tab: .wealth, path: [], segment: .cadence))
   }
 
   func testSocialIsFriendsUnderMore() {

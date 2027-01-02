@@ -248,6 +248,9 @@ struct BudgetMonthSummary: Identifiable {
   let partnerPillarActuals: [BudgetPillar: Double]
   let myPillarPlans: [BudgetPillar: Double]
   let partnerPillarPlans: [BudgetPillar: Double]
+  /// The month's budget currency. The report does not carry it, so whoever
+  /// maps the report looks it up; nil prints " —" (see `MoneyFormatter`).
+  let currencyCode: String?
 
   init(
     monthStart: Date,
@@ -263,7 +266,8 @@ struct BudgetMonthSummary: Identifiable {
     myPillarActuals: [BudgetPillar: Double] = [:],
     partnerPillarActuals: [BudgetPillar: Double] = [:],
     myPillarPlans: [BudgetPillar: Double] = [:],
-    partnerPillarPlans: [BudgetPillar: Double] = [:]
+    partnerPillarPlans: [BudgetPillar: Double] = [:],
+    currencyCode: String? = nil
   ) {
     self.monthStart = monthStart
     self.planned = planned
@@ -279,6 +283,17 @@ struct BudgetMonthSummary: Identifiable {
     self.partnerPillarActuals = partnerPillarActuals
     self.myPillarPlans = myPillarPlans
     self.partnerPillarPlans = partnerPillarPlans
+    self.currencyCode = currencyCode
+  }
+
+  /// Counts the user's share of shared amounts, as Budget and Today do.
+  var standing: BudgetStanding {
+    BudgetStanding(budget: salary, planned: myPlanned, spent: myActual)
+  }
+
+  /// The partner has a part in this month's plan or spending.
+  var involvesPartner: Bool {
+    partnerPlanned != 0 || partnerActual != 0
   }
 
   var shortLabel: String {
@@ -484,4 +499,22 @@ extension BudgetPillar {
   static var defaultShares: [BudgetPillar: Double] {
     Dictionary(uniqueKeysWithValues: BudgetPillar.standardPillars.map { ($0, $0.defaultTargetShare) })
   }
+}
+
+extension ExpenseSplitMode {
+  /// The user's part of an amount: all of a personal one.
+  func myPart(of amount: Double, percent: Double) -> Double {
+    switch self {
+    case .personal: amount
+    case .shared: amount * (percent / 100)
+    }
+  }
+}
+
+extension BudgetActivity {
+  var myAmount: Double { splitMode.myPart(of: amount, percent: userSharePercent) }
+}
+
+extension BudgetPlanItem {
+  var myPlannedAmount: Double { splitMode.myPart(of: plannedAmount, percent: userSharePercent) }
 }

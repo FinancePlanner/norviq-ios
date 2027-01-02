@@ -38,7 +38,7 @@ struct ChartBuilderStandaloneScreen: View {
     .navigationDestination(item: $selectedAsset) { asset in
       ProGateView(billingManager: billingManager) {
         ScrollView {
-          ChartBuilderScreen(symbol: asset.symbol, companyName: asset.name)
+          ChartBuilderScreen(symbol: asset.symbol, companyName: asset.name, watch: .intelligence)
             .padding(.horizontal, 16)
             .padding(.vertical, 20)
             .maxContentWidth(regularSizeClass: ContentWidth.dense)
@@ -53,7 +53,7 @@ struct ChartBuilderStandaloneScreen: View {
 
   private var chartBuilderHeader: some View {
     VigilPageHeader(
-      watch: .wealth,
+      watch: .intelligence,
       title: "Chart builder"
     )
   }

@@ -62,6 +62,6 @@ struct SentimentHistoryChart: View {
                     .font(.caption2)
             }
         }
-        .accessibilityLabel("Daily retail sentiment history")
+        .accessibilityLabel("Daily news sentiment history")
     }
 }

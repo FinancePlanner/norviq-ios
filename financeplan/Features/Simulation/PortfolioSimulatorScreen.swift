@@ -10,7 +10,7 @@ struct PortfolioSimulatorScreen: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: AppTheme.Spacing.lg) {
-        VigilPageHeader(watch: .wealthPlan, title: "Simulator")
+        VigilPageHeader(watch: .plan, title: "Simulator")
         positionsCard
         if let result = viewModel.result {
           allocationCard(result)
@@ -25,6 +25,7 @@ struct PortfolioSimulatorScreen: View {
     }
     .vigilScreenBackground()
     .vigilNavigationTitle("Simulator")
+    .hideKeyboardButton()
     .task { await viewModel.loadPortfolios() }
   }
 

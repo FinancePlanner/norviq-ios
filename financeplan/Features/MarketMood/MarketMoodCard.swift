@@ -159,14 +159,15 @@ struct MarketMoodScale: View {
   }
 }
 
-/// One line for Cadence, opening Markets.
+/// One line for Cadence, opening Wealth's Markets segment.
 struct MarketMoodLine: View {
   let mood: MarketMoodModel
   @Environment(\.locale) private var locale
+  @Environment(WealthNavigation.self) private var wealth: WealthNavigation?
 
   var body: some View {
-    NavigationLink {
-      MarketsScreen()
+    Button {
+      wealth?.show(.markets)
     } label: {
       HStack(spacing: AppTheme.Spacing.sm) {
         // Stacks when the text is too large, or the language too long, for one line.
@@ -185,10 +186,7 @@ struct MarketMoodLine: View {
           .multilineTextAlignment(.leading)
         }
         Spacer(minLength: 0)
-        Image(systemName: "chevron.right")
-          .imageScale(.small)
-          .foregroundStyle(.tertiary)
-          .accessibilityHidden(true)
+        RowChevron()
       }
       .typography(.small)
       .frame(minHeight: 44)

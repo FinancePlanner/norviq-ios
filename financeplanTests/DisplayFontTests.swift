@@ -75,7 +75,7 @@ final class DisplayFontTests: XCTestCase {
     }
   }
 
-  /// The two approved uses. Home keeps `navigationTitle(greetingText)` (see
+  /// The approved uses. Home keeps `navigationTitle(greetingText)` (see
   /// VigilDesignSystemTests.testHomeDropsCommandCenterTheater) and sets the
   /// display face in the iOS 26 large-title slot.
   func testPageHeaderAndHomeGreetingUseTheDisplayFace() throws {
@@ -86,6 +86,37 @@ final class DisplayFontTests: XCTestCase {
     let item = try Self.greetingItem()
     XCTAssertTrue(item.contains("Text(greetingText)"), "the large-title slot holds the greeting")
     XCTAssertTrue(item.contains(".typography(.displayTitle)"), "the greeting is the display face")
+  }
+
+  /// Once collapsed, the greeting keeps the face at a size that fits the bar.
+  func testCollapsedGreetingKeepsTheDisplayFace() throws {
+    let style = TypographyStyle(.inlineDisplayTitle)
+    XCTAssertEqual(style.uiFont(compatibleWith: Self.traits(.large)).fontName, TypographyStyle.displayFontSemiBold)
+    XCTAssertEqual(style.size, 20)
+
+    let home = try Self.source("financeplan/Features/Home/DashboardRoot.swift")
+    XCTAssertTrue(home.contains(".collapsedDisplayTitle(greetingText)"))
+    // On iOS 26 this slot also shows above the expanded title: two greetings.
+    XCTAssertFalse(home.contains("placement: .title)"))
+  }
+
+  func testCollapsedTitleReachesTheScreensNavigationItem() throws {
+    guard #available(iOS 26, *) else { throw XCTSkip("The attributed bar title needs iOS 26") }
+    let screen = UIViewController()
+    let navigation = UINavigationController(rootViewController: screen)
+    let wrapper = UIViewController()
+    screen.addChild(wrapper)
+    let controller = CollapsedDisplayTitleController()
+    wrapper.addChild(controller)
+    controller.setTitle("Good evening", dynamicTypeSize: .accessibility5)
+
+    let title = try XCTUnwrap(screen.navigationItem.attributedTitle)
+    XCTAssertEqual(String(title.characters), "Good evening")
+    let font = try XCTUnwrap(title.uiKit.font)
+    XCTAssertEqual(font.fontName, TypographyStyle.displayFontSemiBold)
+    let largest = TypographyStyle(.inlineDisplayTitle).uiFont(compatibleWith: Self.traits(.extraExtraExtraLarge))
+    XCTAssertEqual(font.pointSize, largest.pointSize, accuracy: 0.01, "it stops growing with the bar")
+    XCTAssertNil(navigation.navigationItem.attributedTitle)
   }
 
   /// A ticker is a symbol, not a title: it stays SF, like every other figure.
